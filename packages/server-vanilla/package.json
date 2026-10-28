@@ -1,0 +1,23 @@
+{
+  "name": "@prosemirror-rest/server-vanilla",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Node HTTP adapter for reading a ProseMirror document.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@prosemirror-rest/core": "0.0.0"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "@prosemirror-rest/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Read a ProseMirror document without networking.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./protocol": {
+      "types": "./dist/protocol.d.ts",
+      "import": "./dist/protocol.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "prosemirror-state": "^1.4.0"
+  }
+}

@@ -1,0 +1,107 @@
+# prosemirror-rest
+
+Read a ProseMirror document locally, expose it through a small Node HTTP server,
+and print it using a Go CLI.
+
+## Run the example
+
+Requires Node.js 24+, npm, and Go 1.24+.
+
+```sh
+npm ci
+npm run build
+npm run example
+```
+
+In another terminal:
+
+```sh
+./bin/prosemirror-rest get
+```
+
+The default URL is `http://localhost:3000/pmrest/document`. The response is the
+current document JSON, not the editor schema definition. The CLI prints formatted
+JSON to stdout, preserves custom fields and numeric literals, and writes failures
+to stderr with exit status 1.
+
+For a custom route prefix:
+
+```sh
+HOST=127.0.0.1 PORT=3001 BASE_PATH=/api/pmrest npm run example
+./bin/prosemirror-rest get --host 127.0.0.1 --port 3001 --base-path /api/pmrest
+```
+
+## Core: no networking
+
+```ts
+import { createCore } from "@prosemirror-rest/core"
+
+const core = createCore({ getState: () => editorState })
+const document = core.read()
+```
+
+The getter supplies the current `EditorState` on every read, so replacing that
+state does not leave the core reading an old snapshot. Core returns document
+`toJSON()` data checked for JSON-compatible wire values. It neither modifies the
+state nor includes the selection or plugin state. No separate schema argument
+is needed for reading.
+
+## Vanilla server
+
+```ts
+import { startServer } from "@prosemirror-rest/server-vanilla"
+
+const server = await startServer({
+  core,
+  host: "localhost",
+  port: 3000,
+  basePath: "/pmrest",
+})
+
+// Later: server.close()
+```
+
+The server uses Node's HTTP implementation without a framework. Each GET reads
+fresh document state and returns it directly, with no response envelope. Custom
+prefixes and trailing slashes are supported; `basePath: "/"` exposes `/document`.
+Unknown routes return 404, unsupported methods return 405, and read failures
+return a generic JSON error with status 500. Startup rejects if it cannot listen.
+Responses use `Cache-Control: no-store`. The CLI uses a ten-second request timeout.
+
+The Node server and state getter must run in the same process. The example uses
+headless ProseMirror state. A live editor in a separate browser requires a bridge
+that is outside this first version.
+
+## Repository
+
+```text
+packages/core/              TypeScript read API and Zod wire schemas
+packages/server-vanilla/    Node HTTP adapter
+packages/cli/               Go module and executable
+examples/read-document/    Headless document with marked text and an atomic mention
+protocol/                  Generated declarations and shared JSON fixtures
+tools/                     Type generation, unit tests, and end-to-end tests
+```
+
+The runner scaffold has been renamed to core. Both TypeScript packages are private
+npm workspaces. The Go module has no external dependencies; its local module path
+will change when a publication path is chosen.
+
+```sh
+npm run generate          # Zod -> TS declarations -> Quicktype -> Go
+npm run check             # generation drift, TS build, unit and end-to-end tests
+npm run vet:go
+npm run build             # package dist/ directories and bin/prosemirror-rest
+npm run fmt:go
+npm run clean             # retains checked-in generated sources
+```
+
+Tests use ephemeral loopback ports and the actual Go executable. Type checking
+uses TypeScript project builds so dependent package declarations are current.
+The TypeScript compiler remains pinned to 5.9.3 for generator compatibility.
+
+This version implements only document reads. Editing, references/annotations,
+schema inspection, authentication, HTTPS hosting, and browser bridging are not
+implemented. The earlier command envelope remains provisional and unused by GET.
+There is no OpenAPI or generated HTTP client. See [protocol generation](protocol/README.md),
+[architecture](docs/architecture.md), and [roadmap](docs/roadmap.md).

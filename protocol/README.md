@@ -1,0 +1,56 @@
+# Shared protocol generation
+
+The source of truth is Zod in `packages/core/src/protocol.ts`. Register each
+wire schema in `protocolSchemas`. The runner infers its TypeScript types directly
+with `z.infer`; no second hand-maintained TypeScript definition is required.
+
+```text
+Zod schemas
+  -> zod-to-ts + TypeScript printer
+  -> protocol/types.generated.ts (plain interfaces/type aliases)
+  -> Quicktype's TypeScript input
+  -> packages/cli/internal/protocol/types.gen.go
+```
+
+There is no OpenAPI generation or generated HTTP client. The vanilla server and
+Go CLI implement GET `<basePath>/document` using standard HTTP libraries.
+
+Run `npm run generate` after schema changes. Commit both generated artifacts.
+Run `npm run check:generated` to regenerate in a temporary directory and detect
+drift without overwriting files; this works before the repository's first commit.
+Generation uses the lockfile-pinned npm dependencies and requires Go's `gofmt`.
+TypeScript 5.9.3 is pinned because the declaration generator requires the
+TypeScript 5/6 compiler API, which differs from the original TypeScript 7 setup.
+
+The generator removes the converter's impossible `never` index signatures for
+strict objects: ordinary TypeScript interfaces cannot express exact-key checking
+that way. Zod remains strict at runtime. Quicktype receives TypeScript source,
+not an OpenAPI document. It emits JSON codecs as well as types so recursive JSON
+unions serialize correctly; these codecs have no network dependencies.
+
+The initial `CommandEnvelope` is a provisional scaffold with a command name,
+optional target reference, and JSON-valued arguments. It does not implement
+commands, select HTTP paths, or freeze command-specific argument schemas.
+`fixtures/command.json` is shared by the Zod and Go serialization checks.
+
+## Limits to preserve
+
+- Use JSON-compatible wire data. Unsupported conversions should fail, not widen
+  silently. Avoid transforms/coercion/defaults in wire contracts until input and
+  output behavior is explicitly specified.
+- Generated Go types describe data shapes; they do not reproduce Zod refinements
+  or ProseMirror schema checks. The server still validates commands and documents.
+- Quicktype labels its TypeScript input experimental. Keep generation pinned and
+  verify optionality, nulls, recursion, and command unions as the contract grows.
+- Custom commands travel through the generic envelope and remain validated by
+  their server-side handlers. A CLI must not reject an unfamiliar command name
+  merely because it wasn't compiled into the binary.
+
+References: [zod-to-ts](https://github.com/sachinraja/zod-to-ts),
+[Zod inference](https://zod.dev/basics), and
+[Quicktype TypeScript input](https://github.com/glideapps/quicktype#generating-code-from-typescript-experimental).
+
+`ReadDocumentResponse` describes the raw JSON document generically, preserving
+schema-specific fields. The CLI formats raw response bytes to avoid loss of
+unknown fields or numeric precision; generated definitions remain available for
+future typed clients. The server reads through core's Zod-checked JSON output.

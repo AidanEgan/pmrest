@@ -1,0 +1,36 @@
+{
+  "name": "prosemirror-rest",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Command-based ProseMirror editing: an embeddable runner and a remote CLI.",
+  "type": "module",
+  "workspaces": [
+    "packages/core",
+    "packages/server-vanilla"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "npm run build:ts && npm run build:cli",
+    "build:cli": "go -C packages/cli build -o ../../bin/prosemirror-rest ./cmd/prosemirror-rest",
+    "typecheck": "tsc -b",
+    "generate": "node tools/generate-protocol.mjs",
+    "check:generated": "node tools/generate-protocol.mjs --check",
+    "test": "npm run build && node --test tools/*.test.mjs && go -C packages/cli test ./...",
+    "check": "npm run check:generated && npm run typecheck && npm test",
+    "fmt:go": "go -C packages/cli fmt ./...",
+    "vet:go": "go -C packages/cli vet ./...",
+    "clean": "tsc -b --clean && node -e \"require('node:fs').rmSync('bin', { recursive: true, force: true })\"",
+    "build:ts": "tsc -b",
+    "example": "npm run build:ts && node examples/read-document/index.mjs"
+  },
+  "devDependencies": {
+    "quicktype": "26.0.0",
+    "typescript": "5.9.3",
+    "zod-to-ts": "2.1.0",
+    "@types/node": "^24.0.0",
+    "prosemirror-model": "^1.25.0",
+    "prosemirror-state": "^1.4.0"
+  }
+}
