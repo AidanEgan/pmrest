@@ -52,6 +52,9 @@ func TestInvalidArgumentsAndConnectionFailure(t *testing.T) {
 	for _, args := range [][]string{
 		{"unknown"}, {"get", "extra"}, {"get", "--port", "0"},
 		{"get", "--base-path", "relative"}, {"get", "--base-path", "/../api"},
+		{"get", "schema", "unknown"}, {"get", "schema", "nodes", ""},
+		{"get", "schema", "nodes", "paragraph", "extra"},
+		{"get", "schema", "marks", "--unknown"},
 	} {
 		var output bytes.Buffer
 		if err := run(args, &output, &output); err == nil {
@@ -70,5 +73,67 @@ func TestInvalidArgumentsAndConnectionFailure(t *testing.T) {
 	}
 	if stdout.Len() != 0 {
 		t.Fatal("connection failure wrote to stdout")
+	}
+}
+
+func TestSchemaDiscoveryRequests(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		path string
+	}{
+		{[]string{"schema"}, "/schema"},
+		{[]string{"schema", "nodes"}, "/schema/nodes"},
+		{[]string{"schema", "nodes", "paragraph"}, "/schema/nodes/paragraph"},
+		{[]string{"schema", "marks"}, "/schema/marks"},
+		{[]string{"schema", "marks", "link"}, "/schema/marks/link"},
+		{[]string{"schema", "marks", "custom/name?#%"}, "/schema/marks/custom%2Fname%3F%23%25"},
+		{[]string{"schema", "nodes", "--", "-custom"}, "/schema/nodes/-custom"},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if got := r.URL.EscapedPath(); got != "/api/pmrest"+tc.path {
+					t.Errorf("unexpected path %s", got)
+				}
+				_, _ = w.Write([]byte(`{"default":{"value":9007199254740993},"custom":null}`))
+			}))
+			defer server.Close()
+			host, port, err := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Connection flags work before resources (harness) and after them (CLI).
+			for _, flagsFirst := range []bool{true, false} {
+				connection := []string{"--host", host, "--port", port, "--base-path", "/api/pmrest/"}
+				args := []string{"get"}
+				if flagsFirst {
+					args = append(args, connection...)
+					args = append(args, tc.args...)
+				} else {
+					// A terminator deliberately prevents parsing subsequent flags.
+					if len(tc.args) > 1 && tc.args[len(tc.args)-2] == "--" {
+						continue
+					}
+					args = append(args, tc.args...)
+					args = append(args, connection...)
+				}
+				var stdout, stderr bytes.Buffer
+				if err := run(args, &stdout, &stderr); err != nil {
+					t.Fatal(err)
+				}
+				if stderr.Len() != 0 || !strings.Contains(stdout.String(), "9007199254740993") {
+					t.Fatalf("unexpected output: %s %s", &stdout, &stderr)
+				}
+			}
+		})
+	}
+}
+
+func TestDiscoveryHelp(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"get", "schema", "nodes", "--help"}, &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stderr.String(), "nodes|marks") || !strings.Contains(stderr.String(), "base-path") {
+		t.Fatalf("missing discovery help: %s", &stderr)
 	}
 }

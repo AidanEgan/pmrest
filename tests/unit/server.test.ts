@@ -45,3 +45,42 @@ test("server rejects invalid paths and reports occupied ports", async () => {
   const { port } = await serve(core)
   await expect(startServer({ core, host: "127.0.0.1", port })).rejects.toMatchObject({ code: "EADDRINUSE" })
 })
+
+test("schema routes return discovery data and distinguish lookup, method, and read errors", async () => {
+  let fail = false
+  const core = createCore({ getState() {
+    if (fail) throw new Error("private schema details")
+    return EditorState.create({ doc: markedDocument() })
+  } })
+  const { url } = await serve(core)
+  const base = url.replace(/document$/, "schema")
+  for (const [path, expected] of [
+    ["", core.readSchemaOverview()], ["/nodes", core.listNodeTypes()],
+    ["/marks", core.listMarkTypes()], ["/nodes/paragraph", core.readNodeType("paragraph")],
+    ["/marks/link", core.readMarkType("link")],
+  ] as const) {
+    const response = await fetch(`${base}${path}?ignored=1`)
+    expect(response.status).toBe(200)
+    expect(response.headers.get("cache-control")).toBe("no-store")
+    expect(await response.json()).toEqual(expected)
+    const method = await fetch(`${base}${path}`, { method: "POST" })
+    expect(method.status).toBe(405)
+    expect(method.headers.get("allow")).toBe("GET")
+  }
+  for (const [path, error] of [
+    ["/nodes/missing", "unknown_node_type"], ["/marks/toString", "unknown_mark_type"],
+  ]) {
+    const response = await fetch(`${base}${path}`)
+    expect(response.status).toBe(404)
+    expect(await response.json()).toEqual({ error })
+  }
+  expect((await fetch(`${base}/nodes/%70aragraph`)).status).toBe(200)
+  expect((await fetch(`${base}/nodes/%ZZ`)).status).toBe(400)
+  expect((await fetch(`${base}/nodes/paragraph/extra`)).status).toBe(404)
+  fail = true
+  for (const path of ["", "/nodes", "/marks", "/nodes/paragraph", "/marks/link"]) {
+    const response = await fetch(`${base}${path}`)
+    expect(response.status).toBe(500)
+    expect(await response.json()).toEqual({ error: "schema_read_failed" })
+  }
+})

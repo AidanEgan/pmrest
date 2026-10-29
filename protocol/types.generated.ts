@@ -8,6 +8,10 @@ type Auxiliary_3 = string | number | boolean | null | Auxiliary_3[] | {
     [key: string]: Auxiliary_3;
 };
 
+type Auxiliary_11 = string | number | boolean | null | Auxiliary_11[] | {
+    [key: string]: Auxiliary_11;
+};
+
 export interface CommandEnvelope {
     name: string;
     target?: string | undefined;
@@ -19,4 +23,95 @@ export interface CommandEnvelope {
 export interface ReadDocumentResponse {
     type: string;
     [x: string]: Auxiliary_3;
+}
+
+export interface ReadSchemaOverviewResponse {
+    topNodeType: string;
+    resources: ("nodes" | "marks")[];
+}
+
+export interface ListNodeTypesResponse {
+    nodes: string[];
+}
+
+export interface ListMarkTypesResponse {
+    marks: string[];
+}
+
+export interface ReadNodeTypeResponse {
+    name: string;
+    groups: string[];
+    contentExpression: string;
+    marksExpression?: string | undefined;
+    allowedMarks: string[];
+    attributes: {
+        [key: string]: {
+            required: boolean;
+            default: {
+                kind: "none";
+                value: null;
+            } | {
+                kind: "json";
+                value: Auxiliary_11;
+            } | {
+                kind: "unrepresentable";
+                value: null;
+            };
+            validation: {
+                kind: "none";
+            } | {
+                kind: "type";
+                expression: string;
+            } | {
+                kind: "custom";
+            };
+        };
+    };
+    isBlock: boolean;
+    isInline: boolean;
+    isText: boolean;
+    isTextblock: boolean;
+    isLeaf: boolean;
+    isAtom: boolean;
+    selectable: boolean;
+    draggable: boolean;
+    code: boolean;
+    whitespace: "normal" | "pre";
+    isolating: boolean;
+    definingAsContext: boolean;
+    definingForContent: boolean;
+    linebreakReplacement: boolean;
+}
+
+export interface ReadMarkTypeResponse {
+    name: string;
+    groups: string[];
+    attributes: {
+        [key: string]: {
+            required: boolean;
+            default: {
+                kind: "none";
+                value: null;
+            } | {
+                kind: "json";
+                value: Auxiliary_11;
+            } | {
+                kind: "unrepresentable";
+                value: null;
+            };
+            validation: {
+                kind: "none";
+            } | {
+                kind: "type";
+                expression: string;
+            } | {
+                kind: "custom";
+            };
+        };
+    };
+    excludesExpression?: string | undefined;
+    excludedMarks: string[];
+    inclusive: boolean;
+    spanning: boolean;
+    code: boolean;
 }

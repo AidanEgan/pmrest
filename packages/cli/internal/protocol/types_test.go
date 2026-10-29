@@ -41,3 +41,41 @@ func TestCommandEnvelopeJSONRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestSchemaDiscoveryJSONRoundTrip(t *testing.T) {
+	data, err := os.ReadFile("../../../../protocol/fixtures/schema-discovery.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixtures map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fixtures); err != nil {
+		t.Fatal(err)
+	}
+	for name, target := range map[string]any{
+		"overview":  &ReadSchemaOverviewResponse{},
+		"nodeTypes": &ListNodeTypesResponse{},
+		"markTypes": &ListMarkTypesResponse{},
+		"node":      &ReadNodeTypeResponse{},
+		"mark":      &ReadMarkTypeResponse{},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := json.Unmarshal(fixtures[name], target); err != nil {
+				t.Fatal(err)
+			}
+			output, err := json.Marshal(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var expected, actual any
+			if err := json.Unmarshal(fixtures[name], &expected); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(output, &actual); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(expected, actual) {
+				t.Fatalf("wire data changed:\nwant %s\ngot  %s", fixtures[name], output)
+			}
+		})
+	}
+}

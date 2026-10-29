@@ -25,7 +25,7 @@ Fixture teardown closes the server even if the test fails.
 Watch mode imports TypeScript source directly, so package builds cannot go stale.
 Go source/module changes explicitly trigger the CLI integration suite, whose
 beforeAll hook rebuilds the temporary binary on each rerun. Changes to the JSON
-protocol fixture explicitly rerun its tests. Watch mode does not run Go unit
+protocol fixtures explicitly rerun their tests. Watch mode does not run Go unit
 tests or TypeScript type checking; run `npm run test:go` and `npm run typecheck`
 for those, or use `npm run check` before finishing a change.
 
@@ -64,6 +64,18 @@ const first = await harness.cli(["get"])
 const second = await harness.cli(["get"])
 expect(JSON.parse(second.stdout)).toEqual(JSON.parse(first.stdout))
 ```
+
+Schema discovery uses the same harness and the document's actual schema:
+
+```ts
+const names = await harness.cli(["get", "schema", "nodes"])
+expect(JSON.parse(names.stdout).nodes).toContain("paragraph")
+const detail = await harness.cli(["get", "schema", "nodes", "paragraph"])
+expect(JSON.parse(detail.stdout).contentExpression).toBe("inline*")
+```
+
+`fixtures/discovery.ts` supplies a second schema with a custom top node, groups,
+content ordering, restricted marks, required attributes, and a marked inline atom.
 
 The harness supplies host, port, and prefix flags. Explicit flags after the command
 can override them for negative tests:

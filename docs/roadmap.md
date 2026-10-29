@@ -1,9 +1,10 @@
 # Implementation milestones
 
-The scaffold and first read-only slice are implemented. Editing milestones below
-remain future work, not implemented functionality or a stable public API.
+The scaffold, document read, and schema discovery are implemented. Editing
+milestones below remain future work, not implemented functionality or a stable
+public API.
 
-## Current milestone: document read — implemented
+## Document read — implemented
 
 - Network-free core `read()` using a fresh EditorState getter.
 - Vanilla Node server with configurable host, port, and route prefix.
@@ -13,8 +14,27 @@ remain future work, not implemented functionality or a stable public API.
 - Vitest harness with ProseMirror test-builder fixtures, per-test servers,
   captured CLI results, temporary Go builds, and Go-aware watch reruns.
 
-Editing, references, draft state, schema inspection, and browser bridges remain
-out of scope for this first version.
+Editing, references, draft state, and browser bridges remain unimplemented.
+
+## Current milestone: incremental schema discovery — implemented
+
+See [schema discovery](schema-discovery.md) for contracts, semantics,
+implementation order, and acceptance checks.
+
+- Core operations for a schema overview, ordered node/mark type lists, and one
+  node/mark type descriptor at a time, using the current EditorState's schema.
+- GET routes under `<basePath>/schema`, `/schema/nodes`, `/schema/nodes/:name`,
+  `/schema/marks`, and `/schema/marks/:name`.
+- Go `get schema`, `get schema nodes [name]`, and `get schema marks [name]`
+  commands, preserving the existing document `get` command and connection flags.
+- Exact content expressions, groups, effective mark permissions, node/mark
+  properties, and attribute defaults/validation descriptions in detail responses.
+- Zod contracts through the existing TS/Go generation pipeline, plus harness
+  coverage for list-to-detail discovery and lookup failures.
+
+Full-schema downloads, local validation, placement-check endpoints, and mutation
+are deferred. A schema description cannot reproduce custom JavaScript validators
+or application checks.
 
 ## 0. Scaffold — current
 

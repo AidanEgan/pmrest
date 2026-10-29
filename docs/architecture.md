@@ -1,9 +1,10 @@
 # Architecture plan
 
-Status: the first read-only slice is implemented. `@prosemirror-rest/core`
-reads current document JSON; `@prosemirror-rest/server-vanilla` exposes it through
-Node HTTP; the Go CLI fetches and formats it. The design below describes future
-editing behavior, not implemented draft/command APIs.
+Status: document reads and schema discovery are implemented.
+`@prosemirror-rest/core` reads current document JSON and describes schema types;
+`@prosemirror-rest/server-vanilla` exposes them through Node HTTP; the Go CLI
+fetches and formats them. The design below describes future editing behavior,
+not implemented draft/command APIs.
 
 ## Current read-only slice
 
@@ -16,6 +17,17 @@ No references, mutation, revisions, drafts, or persistence are needed for reads.
 The runner scaffold is now core. Vanilla server hosting is a separate package;
 applications can instead use the network-free core through their own adapter.
 The existing command envelope and the following execution lifecycle are deferred.
+
+## Schema discovery — implemented
+
+Expose a small schema overview, ordered node/mark type lists, and individual type
+descriptions through core, the vanilla server, and nested Go `get schema`
+commands. Derive each response from `getState().schema`; preserve exact content
+expressions and distinguish declarative constraints from custom validators.
+
+The [schema discovery contract](schema-discovery.md) defines the operations,
+response contents, transport mapping, and acceptance checks. This adds discovery
+without changing the document read or introducing a mutation/validation API.
 
 ## Goal and ownership
 

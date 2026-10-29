@@ -23,9 +23,11 @@ func main() {
 	}
 }
 
+const usage = "Usage: prosemirror-rest get [schema [nodes|marks [name]]] [--host localhost] [--port 3000] [--base-path /pmrest]"
+
 func run(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		fmt.Fprintln(stdout, "Usage: prosemirror-rest get [--host localhost] [--port 3000] [--base-path /pmrest]")
+		fmt.Fprintln(stdout, usage)
 		return nil
 	}
 	if args[0] != "get" {
@@ -33,17 +35,42 @@ func run(args []string, stdout, stderr io.Writer) error {
 	}
 	flags := flag.NewFlagSet("get", flag.ContinueOnError)
 	flags.SetOutput(stderr)
+	flags.Usage = func() {
+		fmt.Fprintln(stderr, usage)
+		flags.PrintDefaults()
+	}
 	host := flags.String("host", "localhost", "Server hostname or IP address")
 	port := flags.Int("port", 3000, "Server port")
 	basePath := flags.String("base-path", "/pmrest", "Server route prefix")
-	if err := flags.Parse(args[1:]); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return nil
+	// Parse flags between resource names too, keeping the last supplied value.
+	var resources []string
+	for remaining := args[1:]; len(remaining) > 0; {
+		before := remaining
+		if err := flags.Parse(remaining); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return nil
+			}
+			return err
 		}
-		return err
+		remaining = flags.Args()
+		consumed := len(before) - len(remaining)
+		if consumed > 0 && before[consumed-1] == "--" {
+			resources = append(resources, remaining...)
+			break
+		}
+		if len(remaining) > 0 {
+			resources = append(resources, remaining[0])
+			remaining = remaining[1:]
+		}
 	}
-	if flags.NArg() != 0 {
-		return fmt.Errorf("unexpected arguments: %s", strings.Join(flags.Args(), " "))
+	segments := []string{"document"}
+	if len(resources) > 0 {
+		if resources[0] != "schema" || len(resources) > 3 ||
+			(len(resources) > 1 && resources[1] != "nodes" && resources[1] != "marks") ||
+			(len(resources) == 3 && resources[2] == "") {
+			return fmt.Errorf("unexpected resource: %s; %s", strings.Join(resources, " "), usage)
+		}
+		segments = resources
 	}
 	if *host == "" || strings.ContainsAny(*host, "/?#@[]") || (*port < 1 || *port > 65535) {
 		return errors.New("provide a hostname or IP address and a port between 1 and 65535")
@@ -59,20 +86,26 @@ func run(args []string, stdout, stderr io.Writer) error {
 	endpoint := url.URL{
 		Scheme: "http",
 		Host:   net.JoinHostPort(*host, strconv.Itoa(*port)),
-		Path:   strings.TrimRight(*basePath, "/") + "/document",
+		Path:   strings.TrimRight(*basePath, "/") + "/" + strings.Join(segments, "/"),
 	}
+	escaped := make([]string, len(segments))
+	for i, segment := range segments {
+		escaped[i] = url.PathEscape(segment)
+	}
+	endpoint.RawPath = strings.TrimRight((&url.URL{Path: *basePath}).EscapedPath(), "/") + "/" + strings.Join(escaped, "/")
+	resource := strings.Join(segments, " ")
 	client := &http.Client{Timeout: 10 * time.Second}
 	response, err := client.Get(endpoint.String())
 	if err != nil {
-		return fmt.Errorf("get document: %w", err)
+		return fmt.Errorf("get %s: %w", resource, err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("get document: HTTP %s", response.Status)
+		return fmt.Errorf("get %s: HTTP %s", resource, response.Status)
 	}
 	body, err := io.ReadAll(response.Body)
 	if err != nil {
-		return fmt.Errorf("read document: %w", err)
+		return fmt.Errorf("read %s: %w", resource, err)
 	}
 	var formatted bytes.Buffer
 	if err := json.Indent(&formatted, body, "", "  "); err != nil {

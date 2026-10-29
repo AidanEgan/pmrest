@@ -9,11 +9,29 @@
 //    auxiliary3, err := UnmarshalAuxiliary3(bytes)
 //    bytes, err = auxiliary3.Marshal()
 //
+//    auxiliary11, err := UnmarshalAuxiliary11(bytes)
+//    bytes, err = auxiliary11.Marshal()
+//
 //    commandEnvelope, err := UnmarshalCommandEnvelope(bytes)
 //    bytes, err = commandEnvelope.Marshal()
 //
 //    readDocumentResponse, err := UnmarshalReadDocumentResponse(bytes)
 //    bytes, err = readDocumentResponse.Marshal()
+//
+//    readSchemaOverviewResponse, err := UnmarshalReadSchemaOverviewResponse(bytes)
+//    bytes, err = readSchemaOverviewResponse.Marshal()
+//
+//    listNodeTypesResponse, err := UnmarshalListNodeTypesResponse(bytes)
+//    bytes, err = listNodeTypesResponse.Marshal()
+//
+//    listMarkTypesResponse, err := UnmarshalListMarkTypesResponse(bytes)
+//    bytes, err = listMarkTypesResponse.Marshal()
+//
+//    readNodeTypeResponse, err := UnmarshalReadNodeTypeResponse(bytes)
+//    bytes, err = readNodeTypeResponse.Marshal()
+//
+//    readMarkTypeResponse, err := UnmarshalReadMarkTypeResponse(bytes)
+//    bytes, err = readMarkTypeResponse.Marshal()
 
 package protocol
 
@@ -42,6 +60,16 @@ func (r *Auxiliary3) Marshal() ([]byte, error) {
 	return json.Marshal(r)
 }
 
+func UnmarshalAuxiliary11(data []byte) (Auxiliary11, error) {
+	var r Auxiliary11
+	err := json.Unmarshal(data, &r)
+	return r, err
+}
+
+func (r *Auxiliary11) Marshal() ([]byte, error) {
+	return json.Marshal(r)
+}
+
 func UnmarshalCommandEnvelope(data []byte) (CommandEnvelope, error) {
 	var r CommandEnvelope
 	err := json.Unmarshal(data, &r)
@@ -64,11 +92,170 @@ func (r *ReadDocumentResponse) Marshal() ([]byte, error) {
 	return json.Marshal(r)
 }
 
+func UnmarshalReadSchemaOverviewResponse(data []byte) (ReadSchemaOverviewResponse, error) {
+	var r ReadSchemaOverviewResponse
+	err := json.Unmarshal(data, &r)
+	return r, err
+}
+
+func (r *ReadSchemaOverviewResponse) Marshal() ([]byte, error) {
+	return json.Marshal(r)
+}
+
+func UnmarshalListNodeTypesResponse(data []byte) (ListNodeTypesResponse, error) {
+	var r ListNodeTypesResponse
+	err := json.Unmarshal(data, &r)
+	return r, err
+}
+
+func (r *ListNodeTypesResponse) Marshal() ([]byte, error) {
+	return json.Marshal(r)
+}
+
+func UnmarshalListMarkTypesResponse(data []byte) (ListMarkTypesResponse, error) {
+	var r ListMarkTypesResponse
+	err := json.Unmarshal(data, &r)
+	return r, err
+}
+
+func (r *ListMarkTypesResponse) Marshal() ([]byte, error) {
+	return json.Marshal(r)
+}
+
+func UnmarshalReadNodeTypeResponse(data []byte) (ReadNodeTypeResponse, error) {
+	var r ReadNodeTypeResponse
+	err := json.Unmarshal(data, &r)
+	return r, err
+}
+
+func (r *ReadNodeTypeResponse) Marshal() ([]byte, error) {
+	return json.Marshal(r)
+}
+
+func UnmarshalReadMarkTypeResponse(data []byte) (ReadMarkTypeResponse, error) {
+	var r ReadMarkTypeResponse
+	err := json.Unmarshal(data, &r)
+	return r, err
+}
+
+func (r *ReadMarkTypeResponse) Marshal() ([]byte, error) {
+	return json.Marshal(r)
+}
+
 type CommandEnvelope struct {
 	Args   map[string]*Auxiliary1 `json:"args"`
 	Name   string                 `json:"name"`
 	Target *string                `json:"target,omitempty"`
 }
+
+type ReadSchemaOverviewResponse struct {
+	Resources   []Resource `json:"resources"`
+	TopNodeType string     `json:"topNodeType"`
+}
+
+type ListNodeTypesResponse struct {
+	Nodes []string `json:"nodes"`
+}
+
+type ListMarkTypesResponse struct {
+	Marks []string `json:"marks"`
+}
+
+type ReadNodeTypeResponse struct {
+	AllowedMarks         []string                                 `json:"allowedMarks"`
+	Attributes           map[string]ReadNodeTypeResponseAttribute `json:"attributes"`
+	Code                 bool                                     `json:"code"`
+	ContentExpression    string                                   `json:"contentExpression"`
+	DefiningAsContext    bool                                     `json:"definingAsContext"`
+	DefiningForContent   bool                                     `json:"definingForContent"`
+	Draggable            bool                                     `json:"draggable"`
+	Groups               []string                                 `json:"groups"`
+	IsAtom               bool                                     `json:"isAtom"`
+	IsBlock              bool                                     `json:"isBlock"`
+	IsInline             bool                                     `json:"isInline"`
+	IsLeaf               bool                                     `json:"isLeaf"`
+	Isolating            bool                                     `json:"isolating"`
+	IsText               bool                                     `json:"isText"`
+	IsTextblock          bool                                     `json:"isTextblock"`
+	LinebreakReplacement bool                                     `json:"linebreakReplacement"`
+	MarksExpression      *string                                  `json:"marksExpression,omitempty"`
+	Name                 string                                   `json:"name"`
+	Selectable           bool                                     `json:"selectable"`
+	Whitespace           Whitespace                               `json:"whitespace"`
+}
+
+type ReadNodeTypeResponseAttribute struct {
+	Default    PurpleDefault    `json:"default"`
+	Required   bool             `json:"required"`
+	Validation PurpleValidation `json:"validation"`
+}
+
+type PurpleDefault struct {
+	Kind  DefaultKind  `json:"kind"`
+	Value *Auxiliary11 `json:"value"`
+}
+
+type PurpleValidation struct {
+	Kind       ValidationKind `json:"kind"`
+	Expression *string        `json:"expression,omitempty"`
+}
+
+type ReadMarkTypeResponse struct {
+	Attributes         map[string]ReadMarkTypeResponseAttribute `json:"attributes"`
+	Code               bool                                     `json:"code"`
+	ExcludedMarks      []string                                 `json:"excludedMarks"`
+	ExcludesExpression *string                                  `json:"excludesExpression,omitempty"`
+	Groups             []string                                 `json:"groups"`
+	Inclusive          bool                                     `json:"inclusive"`
+	Name               string                                   `json:"name"`
+	Spanning           bool                                     `json:"spanning"`
+}
+
+type ReadMarkTypeResponseAttribute struct {
+	Default    FluffyDefault    `json:"default"`
+	Required   bool             `json:"required"`
+	Validation FluffyValidation `json:"validation"`
+}
+
+type FluffyDefault struct {
+	Kind  DefaultKind  `json:"kind"`
+	Value *Auxiliary11 `json:"value"`
+}
+
+type FluffyValidation struct {
+	Kind       ValidationKind `json:"kind"`
+	Expression *string        `json:"expression,omitempty"`
+}
+
+type Resource string
+
+const (
+	Marks Resource = "marks"
+	Nodes Resource = "nodes"
+)
+
+type DefaultKind string
+
+const (
+	JSON            DefaultKind = "json"
+	PurpleNone      DefaultKind = "none"
+	Unrepresentable DefaultKind = "unrepresentable"
+)
+
+type ValidationKind string
+
+const (
+	Custom     ValidationKind = "custom"
+	FluffyNone ValidationKind = "none"
+	Type       ValidationKind = "type"
+)
+
+type Whitespace string
+
+const (
+	Normal Whitespace = "normal"
+	Pre    Whitespace = "pre"
+)
 
 type Auxiliary3 struct {
 	Bool       *bool
@@ -115,6 +302,30 @@ func (x *Auxiliary1) UnmarshalJSON(data []byte) error {
 }
 
 func (x *Auxiliary1) MarshalJSON() ([]byte, error) {
+	return marshalUnion(nil, x.Double, x.Bool, x.String, x.UnionArray != nil, x.UnionArray, false, nil, x.UnionMap != nil, x.UnionMap, false, nil, true)
+}
+
+type Auxiliary11 struct {
+	Bool       *bool
+	Double     *float64
+	String     *string
+	UnionArray []Auxiliary11
+	UnionMap   map[string]*Auxiliary11
+}
+
+func (x *Auxiliary11) UnmarshalJSON(data []byte) error {
+	x.UnionArray = nil
+	x.UnionMap = nil
+	object, err := unmarshalUnion(data, nil, &x.Double, &x.Bool, &x.String, true, &x.UnionArray, false, nil, true, &x.UnionMap, false, nil, true)
+	if err != nil {
+		return err
+	}
+	if object {
+	}
+	return nil
+}
+
+func (x *Auxiliary11) MarshalJSON() ([]byte, error) {
 	return marshalUnion(nil, x.Double, x.Bool, x.String, x.UnionArray != nil, x.UnionArray, false, nil, x.UnionMap != nil, x.UnionMap, false, nil, true)
 }
 

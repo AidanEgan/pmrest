@@ -13,7 +13,8 @@ Zod schemas
 ```
 
 There is no OpenAPI generation or generated HTTP client. The vanilla server and
-Go CLI implement GET `<basePath>/document` using standard HTTP libraries.
+Go CLI implement document and schema discovery GET routes using standard HTTP
+libraries.
 
 Run `npm run generate` after schema changes. Commit both generated artifacts.
 Run `npm run check:generated` to regenerate in a temporary directory and detect
@@ -54,3 +55,11 @@ References: [zod-to-ts](https://github.com/sachinraja/zod-to-ts),
 schema-specific fields. The CLI formats raw response bytes to avoid loss of
 unknown fields or numeric precision; generated definitions remain available for
 future typed clients. The server reads through core's Zod-checked JSON output.
+
+Schema discovery adds overview, node/mark name lists, and individual node/mark
+descriptor response types. `fixtures/schema-discovery.json` is shared by Zod and
+Go round-trip tests. Optional expressions distinguish omitted settings from empty
+strings. Attribute defaults use an explicit `kind` and always include `value`:
+`none` and `unrepresentable` carry null, while `json` carries a JSON value. This
+avoids Quicktype's inability to preserve both an omitted JSON-valued field and an
+explicit null in the same union. The kind retains the semantic distinction.

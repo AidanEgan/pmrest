@@ -20,7 +20,7 @@ export default defineConfig({
         testsToRun: () => ["./tests/integration/cli.test.ts"],
       },
       {
-        pattern: /protocol\/fixtures\/command\.json$/,
+        pattern: /protocol\/fixtures\/.*\.json$/,
         testsToRun: () => ["./tests/unit/protocol.test.ts"],
       },
     ],

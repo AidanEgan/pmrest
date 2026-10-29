@@ -1,0 +1,44 @@
+{
+  "overview": { "topNodeType": "article", "resources": ["nodes", "marks"] },
+  "nodeTypes": { "nodes": ["article", "paragraph", "text"] },
+  "markTypes": { "marks": ["link"] },
+  "node": {
+    "name": "paragraph",
+    "groups": ["block"],
+    "contentExpression": "inline*",
+    "marksExpression": "",
+    "allowedMarks": [],
+    "attributes": {
+      "required": { "required": true, "default": { "kind": "none", "value": null }, "validation": { "kind": "type", "expression": "string|number" } },
+      "nullable": { "required": false, "default": { "kind": "json", "value": null }, "validation": { "kind": "none" } },
+      "custom": { "required": false, "default": { "kind": "json", "value": { "nested": [true, null, "Ada", 42] } }, "validation": { "kind": "custom" } },
+      "opaque": { "required": false, "default": { "kind": "unrepresentable", "value": null }, "validation": { "kind": "none" } }
+    },
+    "isBlock": true,
+    "isInline": false,
+    "isText": false,
+    "isTextblock": true,
+    "isLeaf": false,
+    "isAtom": false,
+    "selectable": true,
+    "draggable": false,
+    "code": false,
+    "whitespace": "normal",
+    "isolating": false,
+    "definingAsContext": false,
+    "definingForContent": false,
+    "linebreakReplacement": false
+  },
+  "mark": {
+    "name": "link",
+    "groups": [],
+    "attributes": {
+      "href": { "required": true, "default": { "kind": "none", "value": null }, "validation": { "kind": "type", "expression": "string" } },
+      "title": { "required": false, "default": { "kind": "json", "value": null }, "validation": { "kind": "none" } }
+    },
+    "excludedMarks": ["link"],
+    "inclusive": true,
+    "spanning": true,
+    "code": false
+  }
+}

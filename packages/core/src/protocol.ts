@@ -15,7 +15,78 @@ export const ReadDocumentResponseSchema = z.object({
 
 export type ReadDocumentResponse = z.infer<typeof ReadDocumentResponseSchema>
 
+export const AttributeDefaultSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("none"), value: z.null() }),
+  z.strictObject({ kind: z.literal("json"), value: z.json() }),
+  z.strictObject({ kind: z.literal("unrepresentable"), value: z.null() }),
+])
+
+export const AttributeDescriptorSchema = z.strictObject({
+  required: z.boolean(),
+  default: AttributeDefaultSchema,
+  validation: z.discriminatedUnion("kind", [
+    z.strictObject({ kind: z.literal("none") }),
+    z.strictObject({ kind: z.literal("type"), expression: z.string() }),
+    z.strictObject({ kind: z.literal("custom") }),
+  ]),
+})
+
+export const ReadSchemaOverviewResponseSchema = z.strictObject({
+  topNodeType: z.string(),
+  resources: z.array(z.enum(["nodes", "marks"])),
+})
+
+export const ListNodeTypesResponseSchema = z.strictObject({ nodes: z.array(z.string()) })
+export const ListMarkTypesResponseSchema = z.strictObject({ marks: z.array(z.string()) })
+
+export const ReadNodeTypeResponseSchema = z.strictObject({
+  name: z.string(),
+  groups: z.array(z.string()),
+  contentExpression: z.string(),
+  marksExpression: z.string().optional(),
+  allowedMarks: z.array(z.string()),
+  attributes: z.record(z.string(), AttributeDescriptorSchema),
+  isBlock: z.boolean(),
+  isInline: z.boolean(),
+  isText: z.boolean(),
+  isTextblock: z.boolean(),
+  isLeaf: z.boolean(),
+  isAtom: z.boolean(),
+  selectable: z.boolean(),
+  draggable: z.boolean(),
+  code: z.boolean(),
+  whitespace: z.enum(["normal", "pre"]),
+  isolating: z.boolean(),
+  definingAsContext: z.boolean(),
+  definingForContent: z.boolean(),
+  linebreakReplacement: z.boolean(),
+})
+
+export const ReadMarkTypeResponseSchema = z.strictObject({
+  name: z.string(),
+  groups: z.array(z.string()),
+  attributes: z.record(z.string(), AttributeDescriptorSchema),
+  excludesExpression: z.string().optional(),
+  excludedMarks: z.array(z.string()),
+  inclusive: z.boolean(),
+  spanning: z.boolean(),
+  code: z.boolean(),
+})
+
+export type AttributeDefault = z.infer<typeof AttributeDefaultSchema>
+export type AttributeDescriptor = z.infer<typeof AttributeDescriptorSchema>
+export type ReadSchemaOverviewResponse = z.infer<typeof ReadSchemaOverviewResponseSchema>
+export type ListNodeTypesResponse = z.infer<typeof ListNodeTypesResponseSchema>
+export type ListMarkTypesResponse = z.infer<typeof ListMarkTypesResponseSchema>
+export type ReadNodeTypeResponse = z.infer<typeof ReadNodeTypeResponseSchema>
+export type ReadMarkTypeResponse = z.infer<typeof ReadMarkTypeResponseSchema>
+
 export const protocolSchemas = {
   CommandEnvelope: CommandEnvelopeSchema,
   ReadDocumentResponse: ReadDocumentResponseSchema,
+  ReadSchemaOverviewResponse: ReadSchemaOverviewResponseSchema,
+  ListNodeTypesResponse: ListNodeTypesResponseSchema,
+  ListMarkTypesResponse: ListMarkTypesResponseSchema,
+  ReadNodeTypeResponse: ReadNodeTypeResponseSchema,
+  ReadMarkTypeResponse: ReadMarkTypeResponseSchema,
 }
