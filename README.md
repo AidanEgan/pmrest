@@ -115,6 +115,7 @@ that is outside this first version.
 
 ```text
 packages/core/              TypeScript document/schema read API and Zod wire schemas
+packages/tools-basic/       Optional editing tools, starting with insertText
 packages/server-vanilla/    Node HTTP adapter
 packages/cli/               Go module and executable
 examples/read-document/    Headless document with marked text and an atomic mention
@@ -123,7 +124,7 @@ tests/                     Vitest tests, schema-aware fixtures, and CLI harness
 tools/                     Type generation
 ```
 
-The runner scaffold has been renamed to core. Both TypeScript packages are private
+The runner scaffold has been renamed to core. The TypeScript packages are private
 npm workspaces. The Go module has no external dependencies; its local module path
 will change when a publication path is chosen.
 
@@ -145,8 +146,15 @@ automatically owns server lifecycle and connection flags. See the
 Type checking includes test code separately from package project builds.
 The TypeScript compiler remains pinned to 5.9.3 for generator compatibility.
 
-This version implements document reads and schema discovery. Editing,
-references/annotations, authentication, HTTPS hosting, and browser bridging are not
-implemented. The earlier command envelope remains provisional and unused by GET.
+Core also supports opt-in local tools through `defineTool`, `createCore({ tools })`,
+and `createTransaction(name, args)`. Configure `dispatchTransaction` to also use
+`dispatchTool(name, args)` or `dispatchTools(calls)` for host application. The optional `@pmrest/tools-basic` package supplies
+`insertText`. See [core tools](packages/core/README.md#tools) for registration and
+host application of returned transactions.
+
+The HTTP server and CLI implement document reads and schema discovery. Remote
+editing, references/annotations, authentication, HTTPS hosting, and browser
+bridging are not implemented. The earlier command envelope remains provisional
+and unused by GET.
 There is no OpenAPI or generated HTTP client. See [protocol generation](protocol/README.md),
 [architecture](docs/architecture.md), and [roadmap](docs/roadmap.md).

@@ -1,8 +1,8 @@
 # Implementation milestones
 
-The scaffold, document read, and schema discovery are implemented. Editing
-milestones below remain future work, not implemented functionality or a stable
-public API.
+The scaffold, document read, schema discovery, and local tool execution are
+implemented. Remote editing and draft lifecycle milestones below remain future
+work, not implemented functionality or a stable public API.
 
 ## Document read — implemented
 
@@ -14,7 +14,24 @@ public API.
 - Vitest harness with ProseMirror test-builder fixtures, per-test servers,
   captured CLI results, temporary Go builds, and Go-aware watch reruns.
 
-Editing, references, draft state, and browser bridges remain unimplemented.
+Remote editing, references, draft state, and browser bridges remain unimplemented.
+
+## Local tools — implemented
+
+- Core `defineTool` helper, typed Zod arguments, and explicit immutable registration.
+- `createTransaction` returns a schema-checked transaction based on the current document;
+  the host applies it and handles plugin filtering/publication.
+- Optional `dispatchTransaction` callback and `dispatchTool` convenience method
+  for forwarding validated transactions to the host.
+- `dispatchTools` stages sequential calls without plugins and dispatches once on
+  success, reporting the failing index/cause without publishing partial edits.
+  Metadata merging and tools depending on plugin state are unsupported in batches.
+- Optional `@pmrest/tools-basic` workspace with `insertText` (`text.insert`).
+- Core tests for execution, marks, argument validation, duplicate/unknown tools,
+  custom tools with multiple steps, and unrelated transaction rejection.
+
+Tool HTTP/CLI transport, discovery, drafts, and durable atomic publication remain
+future work.
 
 ## Current milestone: incremental schema discovery — implemented
 

@@ -10,6 +10,7 @@
     "declarationMap": false,
     "noEmit": true,
     "paths": {
+      "@pmrest/tools-basic": ["./packages/tools-basic/src/index.ts"],
       "@pmrest/core": ["./packages/core/src/index.ts"],
       "@pmrest/core/protocol": ["./packages/core/src/protocol.ts"],
       "@pmrest/server-vanilla": ["./packages/server-vanilla/src/index.ts"]

@@ -106,7 +106,26 @@ saves a document or publishes changes to collaborators.
   Within one batch, map unaffected targets and fail if a target is removed or its
   identity becomes ambiguous. Never silently retarget it.
 
-## Commands and extension point
+## Local tools — implemented
+
+`defineTool({ name, description, input, execute })` defines a synchronous tool.
+`createCore({ getState, tools })` snapshots explicitly installed definitions and
+rejects duplicate names. No tools are installed by default. `@pmrest/tools-basic`
+provides the opt-in `insertText` tool under the name `text.insert`.
+
+`core.createTransaction(name, args)` parses arguments through the tool's Zod schema, reads
+fresh state, invokes the handler, and validates the transaction's base document
+and resulting document. It returns the transaction for immediate application by
+the host. The host handles plugin filtering and publication; this operation does
+not implement the draft/batch lifecycle below. Alternatively, configure
+`dispatchTransaction` and call `dispatchTool(name, args)` to create, validate, and
+forward the transaction to the host callback. `dispatchTools(calls)` stages
+document/selection/marks without plugins and forwards one combined transaction
+after every call succeeds. Metadata-bearing tool transactions and tools depending
+on plugin state are outside this batch API. Final plugin handling and atomic
+publication remain the host's responsibility. See [core tools](../packages/core/README.md#tools).
+
+## Future remote commands and extension point
 
 A wire command has a string name, target reference(s), and JSON-safe arguments.
 The wire description is separate from its executable implementation. Names and

@@ -1,6 +1,6 @@
 # @pmrest/core
 
-A network-free read API over an application's current ProseMirror `EditorState`.
+A network-free document API over an application's current ProseMirror `EditorState`.
 
 ```ts
 import { createCore } from "@pmrest/core"
@@ -38,5 +38,77 @@ The `./protocol` export contains Zod wire schemas and inferred TypeScript types.
 `ReadDocumentResponseSchema` checks JSON compatibility and a document type field;
 it is not a substitute for the application's ProseMirror schema. The command
 envelope is reserved for future editing work.
+
+## Tools
+
+Tools are opt-in definitions with a name, description, Zod input schema, and
+synchronous `execute({ state }, args)` handler returning a ProseMirror transaction.
+Use `defineTool` to infer handler argument types from the input schema. Optional
+common tools live in `@pmrest/tools-basic`.
+
+Definitions may also supply prototype methods, such as a class instance's
+`execute` method. The helper preserves that handler and its original receiver.
+
+```ts
+import { createCore } from "@pmrest/core"
+import { insertText } from "@pmrest/tools-basic"
+
+const core = createCore({
+  getState: () => editorState,
+  dispatchTransaction: transaction => {
+    editorState = editorState.apply(transaction)
+  },
+  tools: [insertText],
+})
+core.dispatchTool("text.insert", { position: 1, text: "Hello " })
+```
+
+Registration defaults to no tools, rejects duplicate names, and snapshots the
+definitions for this core instance. `createTransaction` parses arguments, obtains fresh
+state, checks the returned transaction's base document, and checks its resulting
+document against the schema. It returns the transaction without applying it.
+The host applies it immediately to that state and handles editor plugin filtering
+and publication. Drafts and revision checks remain future work.
+
+`dispatchTool(name, args)` creates and validates the transaction through the same
+path, then calls the optional `dispatchTransaction(transaction)` callback once.
+For a live editor, configure `transaction => view.dispatch(transaction)` and
+`getState: () => view.state`. The callback owns application, plugin handling, and
+publication, and updates the state returned by the getter. Missing callbacks
+throw `ToolError` with code `dispatch_not_configured` before tool execution.
+Invalid tool calls are never dispatched; callback errors propagate to the caller.
+Dispatch is synchronous and returns void. `createTransaction` never dispatches.
+
+`dispatchTools(calls)` stages an ordered batch and dispatches one combined
+transaction only after all calls succeed:
+
+```ts
+core.dispatchTools([
+  { name: "text.insert", args: { position: 1, text: "Hello" } },
+  { name: "text.insert", args: { position: 6, text: " world" } },
+])
+```
+
+Each call sees the preceding result, including selection and stored marks.
+The dispatched selection matches the final staged selection, including cursor
+fallback after deletion and subsequent edits.
+Positions use that intermediate document. Scroll requests are preserved. An empty
+batch dispatches nothing; a dispatcher is still required. Failed calls throw
+`ToolBatchError` with a zero-based `index`, `toolName`, and the original `cause`.
+Staging failures leave host state untouched, provided handlers avoid side effects.
+
+Intermediate states have no plugins: tools that require plugin state are not
+supported in batches. The host runs its normal plugin handling on the final
+transaction once. Tool transactions with metadata are rejected with an
+`unsupported_batch_metadata` cause until metadata merging has a defined policy.
+Host dispatch errors propagate directly; core cannot undo state changes or side
+effects made by the host callback before it throws. Plugin rejection/acceptance
+is owned by the host, not confirmed by this void-returning API.
+
+Handlers may compose multiple steps on one transaction. They should avoid
+external side effects and must not publish state themselves. Input failures throw
+Zod errors; `ToolError` supplies stable `code` values for registration, lookup,
+transaction errors, and tool-specific failures. Tool handlers remain trusted host
+code. Tools have no HTTP or CLI interface in this milestone.
 
 See the [root README](../../README.md) and [generation pipeline](../../protocol/README.md).

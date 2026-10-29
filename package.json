@@ -6,6 +6,7 @@
   "type": "module",
   "workspaces": [
     "packages/core",
+    "packages/tools-basic",
     "packages/server-vanilla"
   ],
   "engines": {
