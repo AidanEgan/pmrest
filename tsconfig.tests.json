@@ -10,9 +10,9 @@
     "declarationMap": false,
     "noEmit": true,
     "paths": {
-      "@prosemirror-rest/core": ["./packages/core/src/index.ts"],
-      "@prosemirror-rest/core/protocol": ["./packages/core/src/protocol.ts"],
-      "@prosemirror-rest/server-vanilla": ["./packages/server-vanilla/src/index.ts"]
+      "@pmrest/core": ["./packages/core/src/index.ts"],
+      "@pmrest/core/protocol": ["./packages/core/src/protocol.ts"],
+      "@pmrest/server-vanilla": ["./packages/server-vanilla/src/index.ts"]
     }
   },
   "include": ["tests/**/*.ts", "vitest.config.ts"]

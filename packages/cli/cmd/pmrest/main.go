@@ -23,7 +23,7 @@ func main() {
 	}
 }
 
-const usage = "Usage: prosemirror-rest get [schema [nodes|marks [name]]] [--host localhost] [--port 3000] [--base-path /pmrest]"
+const usage = "Usage: pmrest get [schema [nodes|marks [name]]] [--host localhost] [--port 3000] [--base-path /pmrest]"
 
 func run(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {

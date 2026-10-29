@@ -1,4 +1,4 @@
-# prosemirror-rest
+# pmrest
 
 Read a ProseMirror document and discover its schema locally, expose them through
 a small Node HTTP server, and print the results using a Go CLI.
@@ -16,12 +16,12 @@ npm run example
 In another terminal:
 
 ```sh
-./bin/prosemirror-rest get
-./bin/prosemirror-rest get schema
-./bin/prosemirror-rest get schema nodes
-./bin/prosemirror-rest get schema nodes paragraph
-./bin/prosemirror-rest get schema marks
-./bin/prosemirror-rest get schema marks link
+./bin/pmrest get
+./bin/pmrest get schema
+./bin/pmrest get schema nodes
+./bin/pmrest get schema nodes paragraph
+./bin/pmrest get schema marks
+./bin/pmrest get schema marks link
 ```
 
 The default URL is `http://localhost:3000/pmrest/document`. The response is the
@@ -33,13 +33,13 @@ For a custom route prefix:
 
 ```sh
 HOST=127.0.0.1 PORT=3001 BASE_PATH=/api/pmrest npm run example
-./bin/prosemirror-rest get --host 127.0.0.1 --port 3001 --base-path /api/pmrest
+./bin/pmrest get --host 127.0.0.1 --port 3001 --base-path /api/pmrest
 ```
 
 ## Core: no networking
 
 ```ts
-import { createCore } from "@prosemirror-rest/core"
+import { createCore } from "@pmrest/core"
 
 const core = createCore({ getState: () => editorState })
 const document = core.read()
@@ -71,7 +71,7 @@ The runner remains responsible for validating actual edits.
 ## Vanilla server
 
 ```ts
-import { startServer } from "@prosemirror-rest/server-vanilla"
+import { startServer } from "@pmrest/server-vanilla"
 
 const server = await startServer({
   core,
@@ -104,7 +104,7 @@ Unknown type names return 404; malformed encoded names return 400. The CLI accep
 connection flags before, between, or after resource names. For example:
 
 ```sh
-./bin/prosemirror-rest get schema nodes paragraph --host 127.0.0.1 --port 3001 --base-path /api/pmrest
+./bin/pmrest get schema nodes paragraph --host 127.0.0.1 --port 3001 --base-path /api/pmrest
 ```
 
 The Node server and state getter must run in the same process. The example uses
@@ -133,7 +133,7 @@ npm run check             # generation drift, TS checks, Vitest and Go tests
 npm run test:integration  # build a temporary CLI and run server/CLI scenarios
 npm run test:watch        # Vitest; Go changes also rebuild and rerun integration
 npm run vet:go
-npm run build             # package dist/ directories and bin/prosemirror-rest
+npm run build             # package dist/ directories and bin/pmrest
 npm run fmt:go
 npm run clean             # retains checked-in generated sources
 ```

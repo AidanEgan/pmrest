@@ -1,5 +1,5 @@
 {
-  "name": "prosemirror-rest",
+  "name": "pmrest",
   "version": "0.0.0",
   "private": true,
   "description": "Command-based ProseMirror editing: an embeddable runner and a remote CLI.",
@@ -13,7 +13,7 @@
   },
   "scripts": {
     "build": "npm run build:ts && npm run build:cli",
-    "build:cli": "go -C packages/cli build -o ../../bin/prosemirror-rest ./cmd/prosemirror-rest",
+    "build:cli": "go -C packages/cli build -o ../../bin/pmrest ./cmd/pmrest",
     "typecheck": "tsc -b && tsc -p tsconfig.tests.json",
     "generate": "node tools/generate-protocol.mjs",
     "check:generated": "node tools/generate-protocol.mjs --check",

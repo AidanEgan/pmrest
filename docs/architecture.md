@@ -1,8 +1,8 @@
 # Architecture plan
 
 Status: document reads and schema discovery are implemented.
-`@prosemirror-rest/core` reads current document JSON and describes schema types;
-`@prosemirror-rest/server-vanilla` exposes them through Node HTTP; the Go CLI
+`@pmrest/core` reads current document JSON and describes schema types;
+`@pmrest/server-vanilla` exposes them through Node HTTP; the Go CLI
 fetches and formats them. The design below describes future editing behavior,
 not implemented draft/command APIs.
 
@@ -178,7 +178,7 @@ response cannot apply a command or commit twice.
 ## Tooling decisions for the scaffold
 
 - npm workspaces: core and server-vanilla, with one lockfile and compiler installation.
-- Go module: CLI entry point under `cmd/prosemirror-rest`, generated definitions
+- Go module: CLI entry point under `cmd/pmrest`, generated definitions
   under `internal/protocol`, no external Go dependencies or framework yet.
 - TypeScript project references: runner outputs and a root TypeScript build.
 - ESM / NodeNext: Node-oriented package resolution without a bundler.

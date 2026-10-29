@@ -1,7 +1,7 @@
 import { createServer } from "node:http"
 import type { Server } from "node:http"
-import type { Core } from "@prosemirror-rest/core"
-import { UnknownSchemaTypeError } from "@prosemirror-rest/core"
+import type { Core } from "@pmrest/core"
+import { UnknownSchemaTypeError } from "@pmrest/core"
 
 export interface ServerOptions {
   core: Core

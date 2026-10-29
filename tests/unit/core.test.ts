@@ -1,6 +1,6 @@
 import { EditorState } from "prosemirror-state"
 import { expect, test } from "vitest"
-import { createCore } from "@prosemirror-rest/core"
+import { createCore } from "@pmrest/core"
 import { markedDocument, doc, p } from "../fixtures/documents.js"
 
 test("core reads marked atoms and custom attrs without mutating state", () => {

@@ -4,7 +4,7 @@ import { test } from "vitest"
 import {
   CommandEnvelopeSchema, ListMarkTypesResponseSchema, ListNodeTypesResponseSchema,
   ReadMarkTypeResponseSchema, ReadNodeTypeResponseSchema, ReadSchemaOverviewResponseSchema,
-} from "@prosemirror-rest/core/protocol"
+} from "@pmrest/core/protocol"
 
 const fixture = JSON.parse(await readFile(
   new URL("../../protocol/fixtures/command.json", import.meta.url), "utf8",

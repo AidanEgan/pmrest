@@ -1,6 +1,6 @@
-# @prosemirror-rest/server-vanilla
+# @pmrest/server-vanilla
 
-Node HTTP adapter for `@prosemirror-rest/core`.
+Node HTTP adapter for `@pmrest/core`.
 
 ```ts
 const server = await startServer({ core, host: "localhost", port: 3000, basePath: "/pmrest" })

@@ -1,5 +1,5 @@
-import { createCore } from "@prosemirror-rest/core"
-import { startServer } from "@prosemirror-rest/server-vanilla"
+import { createCore } from "@pmrest/core"
+import { startServer } from "@pmrest/server-vanilla"
 import { createExampleState } from "./document.mjs"
 
 const state = createExampleState()

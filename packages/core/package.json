@@ -1,5 +1,5 @@
 {
-  "name": "@prosemirror-rest/core",
+  "name": "@pmrest/core",
   "version": "0.0.0",
   "private": true,
   "description": "Read a ProseMirror document and discover its schema without networking.",

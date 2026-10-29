@@ -1,15 +1,15 @@
-# prosemirror-rest CLI
+# pmrest CLI
 
 A Go command that reads documents and discovers schema types from an application-hosted core.
 
 ```sh
-go build -o ../../bin/prosemirror-rest ./cmd/prosemirror-rest
-../../bin/prosemirror-rest get --host localhost --port 3000 --base-path /pmrest
-../../bin/prosemirror-rest get schema
-../../bin/prosemirror-rest get schema nodes
-../../bin/prosemirror-rest get schema nodes paragraph
-../../bin/prosemirror-rest get schema marks
-../../bin/prosemirror-rest get schema marks link
+go build -o ../../bin/pmrest ./cmd/pmrest
+../../bin/pmrest get --host localhost --port 3000 --base-path /pmrest
+../../bin/pmrest get schema
+../../bin/pmrest get schema nodes
+../../bin/pmrest get schema nodes paragraph
+../../bin/pmrest get schema marks
+../../bin/pmrest get schema marks link
 ```
 
 The URL is `http://localhost:3000/pmrest/document`. All flags have the defaults

@@ -1,5 +1,5 @@
 {
-  "name": "@prosemirror-rest/server-vanilla",
+  "name": "@pmrest/server-vanilla",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -14,7 +14,7 @@
     "dist"
   ],
   "dependencies": {
-    "@prosemirror-rest/core": "0.0.0"
+    "@pmrest/core": "0.0.0"
   },
   "scripts": {
     "build": "tsc -b",

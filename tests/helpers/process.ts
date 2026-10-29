@@ -34,12 +34,12 @@ export async function runProcess(
 
 export async function buildCLI() {
   const directory = await mkdtemp(join(tmpdir(), "pmrest-cli-test-"))
-  const binary = join(directory, process.platform === "win32" ? "prosemirror-rest.exe" : "prosemirror-rest")
+  const binary = join(directory, process.platform === "win32" ? "pmrest.exe" : "pmrest")
   const close = () => rm(directory, { recursive: true, force: true })
   try {
     const result = await runProcess("go", [
       "-C", fileURLToPath(new URL("../../packages/cli", import.meta.url)),
-      "build", "-o", binary, "./cmd/prosemirror-rest",
+      "build", "-o", binary, "./cmd/pmrest",
     ], 90_000)
     if (result.exitCode !== 0) throw new Error(`Go CLI build failed:\n${result.stderr}`)
     return { binary, close }

@@ -1,8 +1,8 @@
 import type { Server } from "node:http"
 import { EditorState } from "prosemirror-state"
 import type { Node } from "prosemirror-model"
-import { createCore } from "@prosemirror-rest/core"
-import { startServer } from "@prosemirror-rest/server-vanilla"
+import { createCore } from "@pmrest/core"
+import { startServer } from "@pmrest/server-vanilla"
 import { runProcess } from "./process.js"
 
 export function closeServer(server: Server): Promise<void> {

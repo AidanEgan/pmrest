@@ -1,8 +1,8 @@
 import { EditorState } from "prosemirror-state"
 import { expect, onTestFinished, test } from "vitest"
-import { createCore } from "@prosemirror-rest/core"
-import { startServer } from "@prosemirror-rest/server-vanilla"
-import type { ServerOptions } from "@prosemirror-rest/server-vanilla"
+import { createCore } from "@pmrest/core"
+import { startServer } from "@pmrest/server-vanilla"
+import type { ServerOptions } from "@pmrest/server-vanilla"
 import { closeServer } from "../helpers/harness.js"
 import { markedDocument } from "../fixtures/documents.js"
 

@@ -1,9 +1,9 @@
-# @prosemirror-rest/core
+# @pmrest/core
 
 A network-free read API over an application's current ProseMirror `EditorState`.
 
 ```ts
-import { createCore } from "@prosemirror-rest/core"
+import { createCore } from "@pmrest/core"
 const core = createCore({ getState: () => editorState })
 const json = core.read()
 const overview = core.readSchemaOverview()

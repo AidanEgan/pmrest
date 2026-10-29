@@ -1,7 +1,7 @@
 import { Schema } from "prosemirror-model"
 import { EditorState } from "prosemirror-state"
 import { expect, test, vi } from "vitest"
-import { createCore, UnknownSchemaTypeError } from "@prosemirror-rest/core"
+import { createCore, UnknownSchemaTypeError } from "@pmrest/core"
 import { discoverySchema } from "../fixtures/discovery.js"
 
 function coreFor(schema: Schema) {
