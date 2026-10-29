@@ -63,3 +63,15 @@ strings. Attribute defaults use an explicit `kind` and always include `value`:
 `none` and `unrepresentable` carry null, while `json` carries a JSON value. This
 avoids Quicktype's inability to preserve both an omitted JSON-valued field and an
 explicit null in the same union. The kind retains the semantic distinction.
+
+`ListToolsResponse` carries ordered tool summaries with optional descriptions.
+`ReadToolResponse` adds a required, nullable `inputSchema` JSON Schema object.
+The shared `fixtures/tool-discovery.json` checks missing descriptions and null
+schemas through both Zod and generated Go codecs. This describes tool arguments;
+it does not introduce OpenAPI.
+
+`ExecuteToolRequest` is a strict `{ args: JSON }` envelope for POST `/tools/:name`.
+The name is encoded in the route; arguments are parsed by the registered tool's
+runtime schema. Success reuses the current document JSON response. The earlier
+`CommandEnvelope` remains provisional and is not used by this route. Execution
+request serialization is covered by the shared tool-discovery fixture.

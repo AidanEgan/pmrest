@@ -12,6 +12,14 @@ type Auxiliary_11 = string | number | boolean | null | Auxiliary_11[] | {
     [key: string]: Auxiliary_11;
 };
 
+type Auxiliary_27 = string | number | boolean | null | Auxiliary_27[] | {
+    [key: string]: Auxiliary_27;
+};
+
+type Auxiliary_29 = string | number | boolean | null | Auxiliary_29[] | {
+    [key: string]: Auxiliary_29;
+};
+
 export interface CommandEnvelope {
     name: string;
     target?: string | undefined;
@@ -114,4 +122,23 @@ export interface ReadMarkTypeResponse {
     inclusive: boolean;
     spanning: boolean;
     code: boolean;
+}
+
+export interface ListToolsResponse {
+    tools: {
+        name: string;
+        description?: string | undefined;
+    }[];
+}
+
+export interface ReadToolResponse {
+    name: string;
+    description?: string | undefined;
+    inputSchema: {
+        [key: string]: Auxiliary_27;
+    } | null;
+}
+
+export interface ExecuteToolRequest {
+    args: Auxiliary_29;
 }

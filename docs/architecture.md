@@ -108,7 +108,7 @@ saves a document or publishes changes to collaborators.
 
 ## Local tools — implemented
 
-`defineTool({ name, description, input, execute })` defines a synchronous tool.
+`defineTool({ name, description?, input, execute })` defines a synchronous tool.
 `createCore({ getState, tools })` snapshots explicitly installed definitions and
 rejects duplicate names. No tools are installed by default. `@pmrest/tools-basic`
 provides the opt-in `insertText` tool under the name `text.insert`.
@@ -126,6 +126,17 @@ on plugin state are outside this batch API. Final plugin handling and atomic
 publication remain the host's responsibility. See [core tools](../packages/core/README.md#tools).
 
 ## Future remote commands and extension point
+
+Tool discovery is implemented separately from execution: core `listTools()` and
+`readTool(name)` expose summaries and informational argument JSON Schema over
+GET `/tools` and `/tools/:name`. The Go CLI uses `get tools [name]`. Descriptions
+are optional, unrepresentable input schemas are null, and runtime Zod validation
+remains authoritative. Single-tool submission uses POST `/tools/:name` with
+`{ args }` and CLI `run NAME --args JSON`. The adapter dispatches through the
+host's configured callback and reads back the current document. Requests are
+bounded to 1 MiB and validated before dispatch. This basic path has no references,
+drafts, revision checks, automatic retry, or persistence; the draft lifecycle
+below remains future work.
 
 A wire command has a string name, target reference(s), and JSON-safe arguments.
 The wire description is separate from its executable implementation. Names and

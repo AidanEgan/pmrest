@@ -20,7 +20,8 @@ core.dispatchTool("text.insert", { position: 1, text: "Hello " })
 nonnegative integer `position` and a string `text`. Positions use ProseMirror's
 document coordinates and must be inside a node with inline content. Inserted text
 inherits the marks at that position using ProseMirror's `insertText` behavior.
-Empty text is a successful no-op. Invalid shapes throw Zod errors; positions
+Empty text is a successful no-op. Invalid shapes throw `ToolInputError` with a
+Zod error cause; positions
 outside inline content throw `ToolError` with code `not_applicable`.
 
 `dispatchTool` forwards a validated transaction to the host callback. For manual

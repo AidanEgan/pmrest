@@ -1,0 +1,19 @@
+{
+  "list": { "tools": [
+    { "name": "text.insert", "description": "Insert text." },
+    { "name": "custom" }
+  ] },
+  "detail": {
+    "name": "text.insert",
+    "description": "Insert text.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": { "position": { "type": "integer", "minimum": 0 }, "text": { "type": "string" } },
+      "required": ["position", "text"],
+      "additionalProperties": false
+    }
+  },
+  "opaque": { "name": "custom", "inputSchema": null },
+  "request": { "args": { "position": 1, "text": "Hello \"Ada\"\n", "custom": [null, true, 42] } }
+}

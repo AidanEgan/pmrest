@@ -1,9 +1,12 @@
 import { createCore } from "@pmrest/core"
 import { startServer } from "@pmrest/server-vanilla"
+import { insertText } from "@pmrest/tools-basic"
 import { createExampleState } from "./document.mjs"
 
-const state = createExampleState()
-const core = createCore({ getState: () => state })
+let state = createExampleState()
+const core = createCore({ getState: () => state, tools: [insertText],
+  dispatchTransaction: transaction => { state = state.apply(transaction) },
+})
 const host = process.env.HOST ?? "localhost"
 const port = Number(process.env.PORT ?? "3000")
 const basePath = process.env.BASE_PATH ?? "/pmrest"

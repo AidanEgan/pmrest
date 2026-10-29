@@ -41,7 +41,7 @@ envelope is reserved for future editing work.
 
 ## Tools
 
-Tools are opt-in definitions with a name, description, Zod input schema, and
+Tools are opt-in definitions with a name, optional description, Zod input schema, and
 synchronous `execute({ state }, args)` handler returning a ProseMirror transaction.
 Use `defineTool` to infer handler argument types from the input schema. Optional
 common tools live in `@pmrest/tools-basic`.
@@ -106,9 +106,28 @@ effects made by the host callback before it throws. Plugin rejection/acceptance
 is owned by the host, not confirmed by this void-returning API.
 
 Handlers may compose multiple steps on one transaction. They should avoid
-external side effects and must not publish state themselves. Input failures throw
-Zod errors; `ToolError` supplies stable `code` values for registration, lookup,
+external side effects and must not publish state themselves. Argument parsing
+failures throw `ToolInputError` with code `invalid_arguments` and the original
+Zod error in `cause`, retaining its validation issues. Zod errors thrown later by
+a handler or the host callback propagate unchanged as execution failures.
+`ToolError` supplies stable `code` values for registration, lookup,
 transaction errors, and tool-specific failures. Tool handlers remain trusted host
-code. Tools have no HTTP or CLI interface in this milestone.
+code. The vanilla adapter exposes single-tool dispatch over HTTP, and the CLI
+uses `run NAME --args JSON`. Core itself remains network-free.
+
+## Tool discovery
+
+`core.listTools()` returns `{ tools: [{ name, description? }] }` in registration
+order. `core.readTool(name)` returns the name, optional description, and
+`inputSchema`, an informational JSON Schema (draft 2020-12) description of the
+arguments before parsing/transforms. Field `.describe(...)` metadata is included.
+Unknown names throw `ToolError` with code `unknown_tool`. Discovery does not
+execute tool handlers or dispatch transactions.
+
+JSON Schema cannot encode every Zod rule. Custom refinements and transformation
+logic remain server-side; a returned schema does not guarantee that arguments or
+an edit will be accepted. If Zod cannot export the input schema, `inputSchema` is
+null and the tool remains listed and executable locally. No executable code or
+validator source is sent to clients.
 
 See the [root README](../../README.md) and [generation pipeline](../../protocol/README.md).

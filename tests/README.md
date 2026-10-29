@@ -87,6 +87,11 @@ expect(result.stdout).toBe("")
 expect(result.stderr).toContain("404")
 ```
 
+Integration fixtures can install tools using `test.extend({ tools: [insertText] })`.
+Run `harness.cli(["get", "tools"])` or
+`harness.cli(["get", "tools", "text.insert"])` to inspect registration and
+argument schemas without executing the tools. The default registry is empty.
+
 Normal nonzero CLI exits are returned for assertions. Missing executables,
 signals, output-buffer overflow, and timeouts are harness errors. Commands use
 argument arrays and no shell. CLI calls are asynchronous so the in-process HTTP
@@ -125,5 +130,7 @@ to the future user-facing reference table.
 Prefer explicit expected documents for edit scenarios. Snapshots are available
 through Vitest, but aren't automatically generated or updated by the harness.
 Keep HTTP-specific assertions in unit tests and user-visible CLI behavior in
-integration tests. Editing commands are not implemented yet; the harness will
-exercise them through the actual CLI/server when they are added.
+integration tests. The harness applies tool transactions to its state. A test
+can call `harness.cli(["run", "text.insert", "--args", JSON.stringify({ position: 1, text: "New " })])`
+then `harness.cli(["get"])` to assert the changed document. Rejected calls leave
+the harness document unchanged. Remote batching and references remain future work.

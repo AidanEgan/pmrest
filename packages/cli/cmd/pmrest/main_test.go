@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -55,6 +56,8 @@ func TestInvalidArgumentsAndConnectionFailure(t *testing.T) {
 		{"get", "schema", "unknown"}, {"get", "schema", "nodes", ""},
 		{"get", "schema", "nodes", "paragraph", "extra"},
 		{"get", "schema", "marks", "--unknown"},
+		{"get", "tools", ""}, {"get", "tools", "text.insert", "extra"},
+		{"run"}, {"run", ""}, {"run", "a", "b"}, {"run", "a", "--args", "{broken"},
 	} {
 		var output bytes.Buffer
 		if err := run(args, &output, &output); err == nil {
@@ -88,6 +91,9 @@ func TestSchemaDiscoveryRequests(t *testing.T) {
 		{[]string{"schema", "marks", "link"}, "/schema/marks/link"},
 		{[]string{"schema", "marks", "custom/name?#%"}, "/schema/marks/custom%2Fname%3F%23%25"},
 		{[]string{"schema", "nodes", "--", "-custom"}, "/schema/nodes/-custom"},
+		{[]string{"tools"}, "/tools"},
+		{[]string{"tools", "text.insert"}, "/tools/text.insert"},
+		{[]string{"tools", "custom/name?#%"}, "/tools/custom%2Fname%3F%23%25"},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -135,5 +141,37 @@ func TestDiscoveryHelp(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "nodes|marks") || !strings.Contains(stderr.String(), "base-path") {
 		t.Fatalf("missing discovery help: %s", &stderr)
+	}
+}
+
+func TestRunTool(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.EscapedPath() != "/api/pmrest/tools/custom%2Fname" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.EscapedPath())
+		}
+		if r.Header.Get("Content-Type") != "application/json" {
+			t.Error("missing JSON content type")
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(body) != `{"args":{"text":"Hi","number":9007199254740993}}` {
+			t.Errorf("unexpected body %s", body)
+		}
+		_, _ = w.Write([]byte(`{"type":"doc"}`))
+	}))
+	defer server.Close()
+	host, port, err := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	err = run([]string{"run", "custom/name", "--args", `{"text":"Hi","number":9007199254740993}`, "--host", host, "--port", port, "--base-path", "/api/pmrest/"}, &stdout, &stderr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stdout.String(), `"type": "doc"`) || stderr.Len() != 0 {
+		t.Fatalf("unexpected output %s %s", &stdout, &stderr)
 	}
 }

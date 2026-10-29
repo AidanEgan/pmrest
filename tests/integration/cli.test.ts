@@ -1,7 +1,8 @@
 import { expect } from "vitest"
 import { test } from "../helpers/integration.js"
-import { markedDocument } from "../fixtures/documents.js"
+import { doc, p, markedDocument } from "../fixtures/documents.js"
 import { discoveryDocument } from "../fixtures/discovery.js"
+import { insertText } from "@pmrest/tools-basic"
 
 for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
   const scenario = test.extend({ basePath })
@@ -45,6 +46,63 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
 }
 
 const marked = test.extend({ document: markedDocument() })
+
+for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
+  const discovery = test.extend({ basePath, tools: [insertText] })
+  discovery(`CLI lists tools and their input schemas at ${basePath}`, async ({ harness, document }) => {
+    const list = await harness.cli(["get", "tools"])
+    expect(list.exitCode).toBe(0)
+    expect(list.stderr).toBe("")
+    expect(JSON.parse(list.stdout)).toEqual({ tools: [{ name: "text.insert", description: insertText.description }] })
+    const detail = await harness.cli(["get", "tools", "text.insert"])
+    expect(detail.exitCode).toBe(0)
+    expect(detail.stderr).toBe("")
+    expect(JSON.parse(detail.stdout)).toMatchObject({ name: "text.insert", inputSchema: {
+      required: ["position", "text"], properties: { position: { type: "integer", minimum: 0 }, text: { type: "string" } },
+    } })
+    const missing = await harness.cli(["get", "tools", "missing"])
+    expect(missing.exitCode).toBe(1)
+    expect(missing.stdout).toBe("")
+    expect(missing.stderr).toContain("404")
+    expect(JSON.parse((await harness.cli(["get"])).stdout)).toEqual(document.toJSON())
+  })
+}
+
+test("CLI discovers an empty tool registry", async ({ harness }) => {
+  const result = await harness.cli(["get", "tools"])
+  expect(result.exitCode).toBe(0)
+  expect(JSON.parse(result.stdout)).toEqual({ tools: [] })
+})
+
+for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
+  const editing = test.extend({ basePath, tools: [insertText] })
+  editing(`CLI inserts text and subsequent reads observe the edit at ${basePath}`, async ({ harness }) => {
+    const initial = await harness.cli(["get"])
+    expect(JSON.parse(initial.stdout)).toEqual(doc(p("Hello Ada")).toJSON())
+    const first = await harness.cli(["run", "text.insert", "--args", JSON.stringify({ position: 1, text: "New " })])
+    expect(first.exitCode).toBe(0)
+    expect(first.stderr).toBe("")
+    expect(JSON.parse(first.stdout)).toEqual(doc(p("New Hello Ada")).toJSON())
+    const second = await harness.cli(["run", "text.insert", "--args", JSON.stringify({ position: 14, text: "!" })])
+    expect(second.exitCode).toBe(0)
+    expect(JSON.parse(second.stdout)).toEqual(doc(p("New Hello Ada!")).toJSON())
+    const read = await harness.cli(["get"])
+    expect(read.exitCode).toBe(0)
+    expect(JSON.parse(read.stdout)).toEqual(doc(p("New Hello Ada!")).toJSON())
+    for (const [name, args, error] of [
+      ["missing", "{}", "unknown_tool"],
+      ["text.insert", '{"position":1,"text":42}', "invalid_arguments"],
+      ["text.insert", '{"position":0,"text":"x"}', "not_applicable"],
+      ["text.insert", "{broken", "valid JSON"],
+    ]) {
+      const result = await harness.cli(["run", name!, "--args", args!])
+      expect(result.exitCode).toBe(1)
+      expect(result.stdout).toBe("")
+      expect(result.stderr).toContain(error!)
+    }
+    expect(JSON.parse((await harness.cli(["get"])).stdout)).toEqual(doc(p("New Hello Ada!")).toJSON())
+  })
+}
 
 marked("get preserves marks, an atom, and custom attributes across repeated commands", async ({ harness, document }) => {
   for (let i = 0; i < 2; i++) {

@@ -1,18 +1,20 @@
 import type { EditorState, Transaction } from "prosemirror-state"
 import {
   ListMarkTypesResponseSchema, ListNodeTypesResponseSchema, ReadDocumentResponseSchema,
+  ListToolsResponseSchema, ReadToolResponseSchema,
   ReadMarkTypeResponseSchema, ReadNodeTypeResponseSchema, ReadSchemaOverviewResponseSchema,
 } from "./protocol.js"
 import type {
   ListMarkTypesResponse, ListNodeTypesResponse, ReadDocumentResponse,
+  ListToolsResponse, ReadToolResponse,
   ReadMarkTypeResponse, ReadNodeTypeResponse, ReadSchemaOverviewResponse,
 } from "./protocol.js"
 import { describeAttributes, markTypeNames, nodeTypeNames, UnknownSchemaTypeError } from "./schema.js"
-import { defineTool, ToolBatchError, ToolError } from "./tools.js"
+import { defineTool, describeTool, parseToolInput, summarizeTool, ToolBatchError, ToolError } from "./tools.js"
 import type { ToolCall, ToolDefinition } from "./tools.js"
 
 export { UnknownSchemaTypeError } from "./schema.js"
-export { defineTool, ToolBatchError, ToolError } from "./tools.js"
+export { defineTool, ToolBatchError, ToolError, ToolInputError } from "./tools.js"
 export type { ToolCall, ToolContext, ToolDefinition } from "./tools.js"
 
 export interface Core {
@@ -25,6 +27,8 @@ export interface Core {
   createTransaction(name: string, args: unknown): Transaction
   dispatchTool(name: string, args: unknown): void
   dispatchTools(calls: readonly ToolCall[]): void
+  listTools(): ListToolsResponse
+  readTool(name: string): ReadToolResponse
 }
 
 export function createCore({ getState, dispatchTransaction, tools = [] }: {
@@ -41,7 +45,7 @@ export function createCore({ getState, dispatchTransaction, tools = [] }: {
   function executeTool(name: string, args: unknown, state: EditorState): Transaction {
     const tool = registry.get(name)
     if (!tool) throw new ToolError("unknown_tool", `Unknown tool: ${name}`)
-    const input = tool.input.parse(args)
+    const input = parseToolInput(tool, args)
     const transaction = tool.execute({ state }, input)
     // ProseMirror's ESM and CommonJS exports have distinct constructors.
     if (!transaction || typeof transaction.before?.eq !== "function" ||
@@ -54,6 +58,16 @@ export function createCore({ getState, dispatchTransaction, tools = [] }: {
     return transaction
   }
   return {
+    listTools() {
+      return ListToolsResponseSchema.parse({ tools: [...registry.values()].map(summarizeTool) })
+    },
+    readTool(name) {
+      const tool = registry.get(name)
+      if (!tool) throw new ToolError("unknown_tool", `Unknown tool: ${name}`)
+      const description = describeTool(tool)
+      ReadToolResponseSchema.parse(description)
+      return structuredClone(description)
+    },
     createTransaction(name, args) {
       return executeTool(name, args, getState())
     },

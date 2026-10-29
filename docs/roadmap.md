@@ -1,7 +1,7 @@
 # Implementation milestones
 
 The scaffold, document read, schema discovery, and local tool execution are
-implemented. Remote editing and draft lifecycle milestones below remain future
+implemented, along with single-tool HTTP/CLI dispatch. Draft lifecycle milestones below remain future
 work, not implemented functionality or a stable public API.
 
 ## Document read — implemented
@@ -14,7 +14,7 @@ work, not implemented functionality or a stable public API.
 - Vitest harness with ProseMirror test-builder fixtures, per-test servers,
   captured CLI results, temporary Go builds, and Go-aware watch reruns.
 
-Remote editing, references, draft state, and browser bridges remain unimplemented.
+References, draft state, and browser bridges remain unimplemented.
 
 ## Local tools — implemented
 
@@ -30,8 +30,27 @@ Remote editing, references, draft state, and browser bridges remain unimplemente
 - Core tests for execution, marks, argument validation, duplicate/unknown tools,
   custom tools with multiple steps, and unrelated transaction rejection.
 
-Tool HTTP/CLI transport, discovery, drafts, and durable atomic publication remain
-future work.
+Drafts and durable atomic publication remain future work.
+
+## Tool discovery — implemented
+
+- Core `listTools()` summaries and `readTool(name)` detail, with optional tool
+  descriptions and input-side JSON Schema exported from Zod.
+- GET `<basePath>/tools` and `/tools/:name`, exposed through Go `get tools [name]`.
+- Unrepresentable inputs are reported as null without hiding the tool; JSON
+  Schema descriptions do not reproduce custom runtime checks.
+- Shared TS/Go protocol fixtures and CLI harness coverage. Discovery executes no
+  tool handlers.
+
+## Basic remote tool execution — implemented
+
+- Go `run NAME --args JSON` sends POST `/tools/:name` with a strict `{ args }`
+  envelope. The server invokes core dispatch and returns current document JSON.
+- The example and harness configure a host callback that applies transactions.
+- CLI tests insert text and read the changed document, including custom prefixes
+  and rejected calls. Shared protocol checks cover the execution request.
+- Arguments still use positions. References, remote batches, revisions, retry
+  deduplication, durable persistence, and authorization remain future work.
 
 ## Current milestone: incremental schema discovery — implemented
 

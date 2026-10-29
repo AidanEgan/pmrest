@@ -10,6 +10,8 @@ go build -o ../../bin/pmrest ./cmd/pmrest
 ../../bin/pmrest get schema nodes paragraph
 ../../bin/pmrest get schema marks
 ../../bin/pmrest get schema marks link
+../../bin/pmrest get tools
+../../bin/pmrest get tools text.insert
 ```
 
 The URL is `http://localhost:3000/pmrest/document`. All flags have the defaults
@@ -24,6 +26,26 @@ Discovery uses `/schema`, `/schema/nodes[/name]`, and `/schema/marks[/name]` und
 the chosen prefix. Connection flags can appear before, between, or after resource
 names, and repeated flags use the last value. Missing types fail with HTTP 404.
 The CLI does not load an executable schema or validate document edits locally.
+
+`get tools` lists registered tool names and any descriptions. `get tools NAME`
+prints that tool's details, including its informational JSON Schema `inputSchema`
+with argument names, types, required fields, and available descriptions. Custom
+Zod validation remains on the host; unrepresentable input schemas are null.
+These commands use GET `/tools` and `/tools/:name` under the configured prefix.
+
+Run a registered tool using JSON arguments (default `{}`):
+
+```sh
+../../bin/pmrest run text.insert --args '{"position":1,"text":"Hello "}'
+../../bin/pmrest get
+```
+
+`run` posts `{ "args": ... }` to `/tools/:name` and prints the document read back
+from the host after dispatch. It uses the same connection flags as `get`, makes
+no assumptions about custom tool argument shapes, and preserves JSON numbers in
+the outgoing request. HTTP failures include the server's error code on stderr.
+There are no automatic retries. Position arguments are the current document's
+ProseMirror coordinates; references and remote batches are not implemented.
 
 Use Go 1.24+. There are no external Go dependencies. The module path is local
 until a repository publication path is chosen. Generated protocol code comes from

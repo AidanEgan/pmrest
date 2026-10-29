@@ -2,6 +2,7 @@ import type { Server } from "node:http"
 import { EditorState } from "prosemirror-state"
 import type { Node } from "prosemirror-model"
 import { createCore } from "@pmrest/core"
+import type { ToolDefinition } from "@pmrest/core"
 import { startServer } from "@pmrest/server-vanilla"
 import { runProcess } from "./process.js"
 
@@ -14,11 +15,13 @@ export function closeServer(server: Server): Promise<void> {
 }
 
 export async function startHarness({
-  document, binary, basePath = "/pmrest",
-}: { document: Node; binary: string; basePath?: string }) {
+  document, binary, basePath = "/pmrest", tools = [],
+}: { document: Node; binary: string; basePath?: string; tools?: readonly ToolDefinition[] }) {
   document.check()
-  const state = EditorState.create({ doc: document })
-  const core = createCore({ getState: () => state })
+  let state = EditorState.create({ doc: document })
+  const core = createCore({ getState: () => state, tools,
+    dispatchTransaction: transaction => { state = state.apply(transaction) },
+  })
   const server = await startServer({ core, host: "127.0.0.1", port: 0, basePath })
   const address = server.address()
   if (!address || typeof address === "string") {

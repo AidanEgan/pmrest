@@ -81,6 +81,20 @@ export type ListMarkTypesResponse = z.infer<typeof ListMarkTypesResponseSchema>
 export type ReadNodeTypeResponse = z.infer<typeof ReadNodeTypeResponseSchema>
 export type ReadMarkTypeResponse = z.infer<typeof ReadMarkTypeResponseSchema>
 
+export const ToolSummarySchema = z.strictObject({
+  name: z.string(),
+  description: z.string().optional(),
+})
+export const ListToolsResponseSchema = z.strictObject({ tools: z.array(ToolSummarySchema) })
+export const ReadToolResponseSchema = ToolSummarySchema.extend({
+  inputSchema: z.record(z.string(), z.json()).nullable(),
+})
+export type ListToolsResponse = z.infer<typeof ListToolsResponseSchema>
+export type ReadToolResponse = z.infer<typeof ReadToolResponseSchema>
+
+export const ExecuteToolRequestSchema = z.strictObject({ args: z.json() })
+export type ExecuteToolRequest = z.infer<typeof ExecuteToolRequestSchema>
+
 export const protocolSchemas = {
   CommandEnvelope: CommandEnvelopeSchema,
   ReadDocumentResponse: ReadDocumentResponseSchema,
@@ -89,4 +103,7 @@ export const protocolSchemas = {
   ListMarkTypesResponse: ListMarkTypesResponseSchema,
   ReadNodeTypeResponse: ReadNodeTypeResponseSchema,
   ReadMarkTypeResponse: ReadMarkTypeResponseSchema,
+  ListToolsResponse: ListToolsResponseSchema,
+  ReadToolResponse: ReadToolResponseSchema,
+  ExecuteToolRequest: ExecuteToolRequestSchema,
 }

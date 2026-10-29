@@ -4,7 +4,7 @@ import { createRequire } from "node:module"
 import type { ToolContext } from "@pmrest/core"
 import { expect, test, vi } from "vitest"
 import * as z from "zod"
-import { createCore, defineTool, ToolBatchError, ToolError } from "@pmrest/core"
+import { createCore, defineTool, ToolBatchError, ToolError, ToolInputError } from "@pmrest/core"
 import { insertText } from "@pmrest/tools-basic"
 import { doc, p, strong } from "../fixtures/documents.js"
 
@@ -35,7 +35,7 @@ test("dispatch requires a callback and never forwards rejected transactions", ()
   const dispatchTransaction = vi.fn()
   const dispatching = createCore({ getState: () => state, dispatchTransaction, tools: [insertText] })
   expect(() => dispatching.dispatchTool("missing", {})).toThrow(/Unknown tool/)
-  expect(() => dispatching.dispatchTool("text.insert", { text: "x" })).toThrow(z.ZodError)
+  expect(() => dispatching.dispatchTool("text.insert", { text: "x" })).toThrow(ToolInputError)
   expect(() => dispatching.dispatchTool("text.insert", { position: 0, text: "x" })).toThrow(ToolError)
   expect(dispatchTransaction).not.toHaveBeenCalled()
   const failure = new Error("Host dispatch failed")
@@ -49,7 +49,9 @@ test("insertText preserves marks and rejects invalid arguments and positions", (
   const core = createCore({ getState: () => state, tools: [insertText] })
   expect(core.createTransaction("text.insert", { position: 3, text: "!" }).doc.toJSON()).toEqual(doc(p(strong("He!llo"))).toJSON())
   for (const args of [{ position: -1, text: "x" }, { position: 1.5, text: "x" }, { position: 1, text: 5 }, { text: "x" }, { position: 1, text: "x", extra: true }]) {
-    expect(() => core.createTransaction("text.insert", args)).toThrow(z.ZodError)
+    expect(() => core.createTransaction("text.insert", args)).toThrow(expect.objectContaining({
+      code: "invalid_arguments", cause: expect.any(z.ZodError),
+    }))
   }
   for (const position of [0, state.doc.content.size, 100]) {
     expect(() => core.createTransaction("text.insert", { position, text: "x" })).toThrow(ToolError)
@@ -78,7 +80,7 @@ test("custom tools receive parsed arguments and can compose multiple editing ste
   })
   const custom = defineTool({ name: "custom", description: "Insert a greeting", input: z.strictObject({ text: z.string().trim() }), execute })
   const core = createCore({ getState: () => state, tools: [insertText, custom] })
-  expect(() => core.createTransaction("custom", {})).toThrow(z.ZodError)
+  expect(() => core.createTransaction("custom", {})).toThrow(ToolInputError)
   expect(execute).not.toHaveBeenCalled()
   expect(core.createTransaction("custom", { text: " Hi " }).doc.textContent).toBe("HiHello!")
 })

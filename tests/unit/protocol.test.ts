@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises"
 import { test } from "vitest"
 import {
   CommandEnvelopeSchema, ListMarkTypesResponseSchema, ListNodeTypesResponseSchema,
+  ListToolsResponseSchema, ReadToolResponseSchema,
+  ExecuteToolRequestSchema,
   ReadMarkTypeResponseSchema, ReadNodeTypeResponseSchema, ReadSchemaOverviewResponseSchema,
 } from "@pmrest/core/protocol"
 
@@ -32,6 +34,14 @@ test("schema discovery fixtures preserve descriptor variants and optional fields
 test("a command can omit its target for document-level operations", () => {
   const { target, ...withoutTarget } = fixture
   assert.deepEqual(CommandEnvelopeSchema.parse(withoutTarget), withoutTarget)
+})
+
+test("tool discovery fixtures preserve optional descriptions and nullable input schemas", async () => {
+  const fixture = JSON.parse(await readFile(new URL("../../protocol/fixtures/tool-discovery.json", import.meta.url), "utf8"))
+  assert.deepEqual(ListToolsResponseSchema.parse(fixture.list), fixture.list)
+  assert.deepEqual(ReadToolResponseSchema.parse(fixture.detail), fixture.detail)
+  assert.deepEqual(ReadToolResponseSchema.parse(fixture.opaque), fixture.opaque)
+  assert.deepEqual(ExecuteToolRequestSchema.parse(fixture.request), fixture.request)
 })
 
 test("the envelope rejects malformed input and non-JSON arguments", () => {

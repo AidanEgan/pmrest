@@ -22,6 +22,10 @@ In another terminal:
 ./bin/pmrest get schema nodes paragraph
 ./bin/pmrest get schema marks
 ./bin/pmrest get schema marks link
+./bin/pmrest get tools
+./bin/pmrest get tools text.insert
+./bin/pmrest run text.insert --args '{"position":1,"text":"Hello "}'
+./bin/pmrest get
 ```
 
 The default URL is `http://localhost:3000/pmrest/document`. The response is the
@@ -99,6 +103,8 @@ Discovery uses these routes under the same configurable prefix:
 | `GET /pmrest/schema/nodes/:name` | Node type descriptor |
 | `GET /pmrest/schema/marks` | Ordered mark type names |
 | `GET /pmrest/schema/marks/:name` | Mark type descriptor |
+| `GET /pmrest/tools` | Registered tools with optional descriptions |
+| `GET /pmrest/tools/:name` | Tool description and informational input JSON Schema |
 
 Unknown type names return 404; malformed encoded names return 400. The CLI accepts
 connection flags before, between, or after resource names. For example:
@@ -152,8 +158,14 @@ and `createTransaction(name, args)`. Configure `dispatchTransaction` to also use
 `insertText`. See [core tools](packages/core/README.md#tools) for registration and
 host application of returned transactions.
 
-The HTTP server and CLI implement document reads and schema discovery. Remote
-editing, references/annotations, authentication, HTTPS hosting, and browser
+The example registers `insertText` so its arguments can be inspected with
+`pmrest get tools text.insert`. Tool discovery returns argument JSON Schema;
+custom runtime checks remain authoritative. See [tool discovery](packages/core/README.md#tool-discovery).
+
+The HTTP server and CLI implement reads, discovery, and single-tool execution.
+`pmrest run NAME --args JSON` posts to `/tools/:name` and prints the current
+document after host dispatch. Position arguments are temporary; references will
+come later. Drafts, revision checks, references/annotations, authentication, HTTPS hosting, and browser
 bridging are not implemented. The earlier command envelope remains provisional
 and unused by GET.
 There is no OpenAPI or generated HTTP client. See [protocol generation](protocol/README.md),
