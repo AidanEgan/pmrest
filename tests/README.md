@@ -1,0 +1,117 @@
+# Test harness
+
+Vitest runs the TypeScript tests. Integration tests use the real core, vanilla
+HTTP server, and compiled Go CLI. ProseMirror's test builders make documents
+concise without introducing HTML parsing into fixture construction.
+
+## Running tests
+
+```sh
+npm ci
+npm test                           # Vitest + Go unit tests
+npm run test:unit                  # core, HTTP, protocol, and harness helpers
+npm run test:integration           # actual CLI against the actual server
+npm run test:integration -- -t "get returns"
+npm run test:watch                 # interactive Vitest watch mode
+npm run typecheck                  # package and test TypeScript checks
+npm run check                      # generated-file drift + typecheck + all tests
+```
+
+No manually started server or prebuilt binary is required. Each integration file
+builds one CLI into a temporary directory before its tests, then removes it.
+Every scenario gets a fresh EditorState and a loopback server on an assigned port.
+Fixture teardown closes the server even if the test fails.
+
+Watch mode imports TypeScript source directly, so package builds cannot go stale.
+Go source/module changes explicitly trigger the CLI integration suite, whose
+beforeAll hook rebuilds the temporary binary on each rerun. Changes to the JSON
+protocol fixture explicitly rerun its tests. Watch mode does not run Go unit
+tests or TypeScript type checking; run `npm run test:go` and `npm run typecheck`
+for those, or use `npm run check` before finishing a change.
+
+## Defining a document and running commands
+
+Add a file under `tests/integration/`:
+
+```ts
+import { expect } from "vitest"
+import { test } from "../helpers/integration.js"
+import { doc, p, strong } from "../fixtures/documents.js"
+
+const scenario = test.extend({
+  document: doc(p("Hello ", strong("Ada"))),
+  basePath: "/api/pmrest",
+})
+
+scenario("get returns marked text", async ({ harness, document }) => {
+  const result = await harness.cli(["get"])
+
+  expect(result.exitCode).toBe(0)
+  expect(result.stderr).toBe("")
+  expect(JSON.parse(result.stdout)).toEqual(document.toJSON())
+})
+```
+
+The fixture can be a directly constructed ProseMirror Node, as above, or a
+test-scoped factory using Vitest's fixture callback. Nodes are immutable; each
+scenario still creates its own EditorState. `document.check()` runs before server
+startup, so structurally invalid fixture documents fail immediately.
+
+Use one harness for an ordered sequence of commands:
+
+```ts
+const first = await harness.cli(["get"])
+const second = await harness.cli(["get"])
+expect(JSON.parse(second.stdout)).toEqual(JSON.parse(first.stdout))
+```
+
+The harness supplies host, port, and prefix flags. Explicit flags after the command
+can override them for negative tests:
+
+```ts
+const result = await harness.cli(["get", "--base-path", "/missing"])
+expect(result.exitCode).toBe(1)
+expect(result.stdout).toBe("")
+expect(result.stderr).toContain("404")
+```
+
+Normal nonzero CLI exits are returned for assertions. Missing executables,
+signals, output-buffer overflow, and timeouts are harness errors. Commands use
+argument arrays and no shell. CLI calls are asynchronous so the in-process HTTP
+server can respond. The default CLI execution deadline is 15 seconds; Go builds
+have a 90-second deadline. Deadline termination uses SIGKILL so a child's SIGTERM
+handler cannot keep the test waiting. Server cleanup also closes active connections.
+
+## Custom schemas, atoms, and positions
+
+`fixtures/documents.ts` defines a small schema and exports builders for it:
+
+```ts
+doc(p(
+  { note: { custom: true } },
+  "Hello ",
+  strong(link({ href: "/people/42" }, mention({ userId: "u42", label: "Ada" }))),
+))
+```
+
+For another schema, use `builders(yourSchema)` from `prosemirror-test-builder`.
+The resulting document carries its own schema; the harness doesn't assume the
+shared fixture schema. Raw JSON can be loaded through that schema before passing
+a Node to the harness, but HTML conversion is not part of this version.
+
+Builders also allow named positions:
+
+```ts
+const document = doc(p("Hello <start>Ada<end>"))
+expect(document.tag.start).toBe(7)
+expect(document.tag.end).toBe(10)
+```
+
+Tags are fixture metadata and do not appear in document JSON. They are unrelated
+to the future user-facing reference table.
+
+Prefer explicit expected documents for edit scenarios. Snapshots are available
+through Vitest, but aren't automatically generated or updated by the harness.
+Keep HTTP-specific assertions in unit tests and user-visible CLI behavior in
+integration tests. Editing commands are not implemented yet; the harness will
+exercise them through the actual CLI/server when they are added.

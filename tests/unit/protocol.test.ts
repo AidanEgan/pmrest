@@ -1,10 +1,10 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
-import test from "node:test"
-import { CommandEnvelopeSchema } from "../packages/core/src/protocol.ts"
+import { test } from "vitest"
+import { CommandEnvelopeSchema } from "@prosemirror-rest/core/protocol"
 
 const fixture = JSON.parse(await readFile(
-  new URL("../protocol/fixtures/command.json", import.meta.url), "utf8",
+  new URL("../../protocol/fixtures/command.json", import.meta.url), "utf8",
 ))
 
 test("the shared wire fixture preserves nested JSON and null values", () => {

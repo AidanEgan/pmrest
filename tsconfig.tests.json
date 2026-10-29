@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM"],
+    "types": ["node"],
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "noEmit": true,
+    "paths": {
+      "@prosemirror-rest/core": ["./packages/core/src/index.ts"],
+      "@prosemirror-rest/core/protocol": ["./packages/core/src/protocol.ts"],
+      "@prosemirror-rest/server-vanilla": ["./packages/server-vanilla/src/index.ts"]
+    }
+  },
+  "include": ["tests/**/*.ts", "vitest.config.ts"]
+}

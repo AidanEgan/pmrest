@@ -23,5 +23,6 @@ go test ./...
 go vet ./...
 ```
 
-From the repository root, `npm run check` also verifies generation and exercises
-the actual executable against the Node server. See [the root README](../../README.md).
+From the repository root, `npm run test:integration` uses Vitest to build a
+temporary executable and run it against the Node server. `npm run check` also
+checks generation, TypeScript, and Go tests. See [the harness guide](../../tests/README.md).

@@ -80,7 +80,8 @@ packages/server-vanilla/    Node HTTP adapter
 packages/cli/               Go module and executable
 examples/read-document/    Headless document with marked text and an atomic mention
 protocol/                  Generated declarations and shared JSON fixtures
-tools/                     Type generation, unit tests, and end-to-end tests
+tests/                     Vitest tests, schema-aware fixtures, and CLI harness
+tools/                     Type generation
 ```
 
 The runner scaffold has been renamed to core. Both TypeScript packages are private
@@ -89,15 +90,20 @@ will change when a publication path is chosen.
 
 ```sh
 npm run generate          # Zod -> TS declarations -> Quicktype -> Go
-npm run check             # generation drift, TS build, unit and end-to-end tests
+npm run check             # generation drift, TS checks, Vitest and Go tests
+npm run test:integration  # build a temporary CLI and run server/CLI scenarios
+npm run test:watch        # Vitest; Go changes also rebuild and rerun integration
 npm run vet:go
 npm run build             # package dist/ directories and bin/prosemirror-rest
 npm run fmt:go
 npm run clean             # retains checked-in generated sources
 ```
 
-Tests use ephemeral loopback ports and the actual Go executable. Type checking
-uses TypeScript project builds so dependent package declarations are current.
+Tests use Vitest, ProseMirror test builders, ephemeral loopback ports, and the
+actual Go executable. The reusable harness accepts a ProseMirror document and
+automatically owns server lifecycle and connection flags. See the
+[test harness guide](tests/README.md) for fixture and command examples.
+Type checking includes test code separately from package project builds.
 The TypeScript compiler remains pinned to 5.9.3 for generator compatibility.
 
 This version implements only document reads. Editing, references/annotations,

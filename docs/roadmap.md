@@ -10,6 +10,8 @@ remain future work, not implemented functionality or a stable public API.
 - Go `get` command preserving the original JSON data.
 - Headless example, core/server/CLI tests, and actual binary end-to-end checks.
 - Read response added to the existing Zod -> TypeScript -> Quicktype -> Go pipeline.
+- Vitest harness with ProseMirror test-builder fixtures, per-test servers,
+  captured CLI results, temporary Go builds, and Go-aware watch reruns.
 
 Editing, references, draft state, schema inspection, and browser bridges remain
 out of scope for this first version.
