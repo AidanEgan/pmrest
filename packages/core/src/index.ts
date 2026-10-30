@@ -12,12 +12,15 @@ import type {
 } from "./protocol.js"
 import { describeAttributes, markTypeNames, nodeTypeNames, UnknownSchemaTypeError } from "./schema.js"
 import { defineTool, describeTool, parseToolInput, summarizeTool, ToolBatchError, ToolError } from "./tools.js"
-import type { ToolCall, ToolDefinition } from "./tools.js"
+import type { ToolCall, ToolDefinition, ToolExecutionOptions } from "./tools.js"
 import { labelDocument } from "./labeling.js"
+import type { LabelTarget } from "./labeling.js"
+import { createReferenceResolver } from "./references.js"
 
 export { UnknownSchemaTypeError } from "./schema.js"
 export { defineTool, ToolBatchError, ToolError, ToolInputError } from "./tools.js"
-export type { ToolCall, ToolContext, ToolDefinition } from "./tools.js"
+export type { ToolCall, ToolContext, ToolDefinition, ToolExecutionOptions } from "./tools.js"
+export type { ReferenceResolver, ResolvedNode, ResolvedMark } from "./references.js"
 
 export interface Core {
   read(): ReadDocumentResponse
@@ -26,9 +29,9 @@ export interface Core {
   listMarkTypes(): ListMarkTypesResponse
   readNodeType(name: string): ReadNodeTypeResponse
   readMarkType(name: string): ReadMarkTypeResponse
-  createTransaction(name: string, args: unknown): Transaction
-  dispatchTool(name: string, args: unknown): void
-  dispatchTools(calls: readonly ToolCall[]): void
+  createTransaction(name: string, args: unknown, options: ToolExecutionOptions): Transaction
+  dispatchTool(name: string, args: unknown, options: ToolExecutionOptions): void
+  dispatchTools(calls: readonly ToolCall[], options: ToolExecutionOptions): void
   listTools(): ListToolsResponse
   readTool(name: string): ReadToolResponse
 }
@@ -38,19 +41,29 @@ export function createCore({ getState, dispatchTransaction, tools = [] }: {
   dispatchTransaction?: (transaction: Transaction) => void
   tools?: readonly ToolDefinition[]
 }): Core {
-  let observedDocument: Node | undefined
-  let snapshot: string | undefined
+  let observed: { document: Node; snapshot: string; references: ReadonlyMap<string, LabelTarget> } | undefined
   const registry = new Map<string, ToolDefinition>()
   for (const definition of tools) {
     const tool = defineTool(definition)
     if (registry.has(tool.name)) throw new ToolError("duplicate_tool", `Duplicate tool: ${tool.name}`)
     registry.set(tool.name, tool)
   }
-  function executeTool(name: string, args: unknown, state: EditorState): Transaction {
+  function beginExecution(options: ToolExecutionOptions) {
+    if (!options?.snapshot) throw new ToolError("snapshot_required", "Provide the snapshot associated with the tool arguments")
+    if (!observed) throw new ToolError("snapshot_unavailable", "Read the document before executing tools")
+    const state = getState()
+    if (options.snapshot !== observed.snapshot || !state.doc.eq(observed.document)) {
+      throw new ToolError("stale_snapshot", "The document snapshot is no longer current; read the document again")
+    }
+    return { state, references: observed.references }
+  }
+  function executeTool(name: string, args: unknown, state: EditorState,
+    references: ReadonlyMap<string, LabelTarget>, referencesAvailable = true): Transaction {
     const tool = registry.get(name)
     if (!tool) throw new ToolError("unknown_tool", `Unknown tool: ${name}`)
     const input = parseToolInput(tool, args)
-    const transaction = tool.execute({ state }, input)
+    const refs = createReferenceResolver(state.doc, references, referencesAvailable)
+    const transaction = tool.execute({ state, refs }, input)
     // ProseMirror's ESM and CommonJS exports have distinct constructors.
     if (!transaction || typeof transaction.before?.eq !== "function" ||
         typeof transaction.doc?.check !== "function" || !Array.isArray(transaction.steps) ||
@@ -72,32 +85,37 @@ export function createCore({ getState, dispatchTransaction, tools = [] }: {
       ReadToolResponseSchema.parse(description)
       return structuredClone(description)
     },
-    createTransaction(name, args) {
-      return executeTool(name, args, getState())
+    createTransaction(name, args, options) {
+      const { state, references } = beginExecution(options)
+      return executeTool(name, args, state, references)
     },
-    dispatchTool(name, args) {
+    dispatchTool(name, args, options) {
       if (!dispatchTransaction) {
         throw new ToolError("dispatch_not_configured", "Provide dispatchTransaction to dispatch tools")
       }
-      dispatchTransaction(executeTool(name, args, getState()))
+      const { state, references } = beginExecution(options)
+      dispatchTransaction(executeTool(name, args, state, references))
     },
-    dispatchTools(calls) {
+    dispatchTools(calls, options) {
       if (!dispatchTransaction) {
         throw new ToolError("dispatch_not_configured", "Provide dispatchTransaction to dispatch tools")
       }
+      const { state: initial, references } = beginExecution(options)
       if (!calls.length) return
-      const initial = getState()
       const combined = initial.tr
       // Plugin hooks run once in the host, never against intermediate candidates.
       let candidate = initial.reconfigure({ plugins: [] })
+      // shortcut: batch reference mapping arrives in stage 2's next increment.
+      let referencesAvailable = true
       for (const [index, call] of calls.entries()) {
         try {
-          const transaction = executeTool(call.name, call.args, candidate)
+          const transaction = executeTool(call.name, call.args, candidate, references, referencesAvailable)
           if (!transaction.isGeneric) {
             throw new ToolError("unsupported_batch_metadata", "Batched tool transactions must not contain metadata")
           }
           for (const step of transaction.steps) combined.step(step)
           candidate = candidate.apply(transaction)
+          referencesAvailable &&= !transaction.docChanged
           const selection = candidate.selection.getBookmark().resolve(combined.doc)
           if (transaction.selectionSet || !combined.selection.eq(selection)) {
             combined.setSelection(selection)
@@ -115,13 +133,12 @@ export function createCore({ getState, dispatchTransaction, tools = [] }: {
     },
     read() {
       const source = getState().doc
-      const { document } = labelDocument(source)
-      const unchanged = observedDocument?.eq(source)
-      const response = { snapshot: unchanged ? snapshot! : crypto.randomUUID(), document }
+      const { document, references } = labelDocument(source)
+      const unchanged = observed?.document.eq(source)
+      const response = { snapshot: unchanged ? observed!.snapshot : crypto.randomUUID(), document }
       // Validate without using Zod's clone, which drops reserved JSON keys.
       ReadDocumentResponseSchema.parse(response)
-      observedDocument = source
-      snapshot = response.snapshot
+      observed = { document: source, snapshot: response.snapshot, references }
       return response
     },
     readSchemaOverview() {

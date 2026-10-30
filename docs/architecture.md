@@ -1,7 +1,8 @@
 # Architecture plan
 
 Status: labeled document reads, schema/tool discovery, and local/remote tool
-execution are implemented. Draft/session APIs below remain future work.
+execution are implemented, including stage 2 increment 1 reference resolution.
+Batch reference tracking and draft/session APIs below remain future work.
 `@pmrest/core` reads current document snapshots and describes schema types;
 `@pmrest/server-vanilla` exposes them through Node HTTP; the Go CLI
 fetches and formats them. The design below describes future editing behavior,
@@ -13,7 +14,8 @@ not implemented draft/command APIs.
 basePath })` serves GET at `<basePath>/document`; defaults are localhost, 3000,
 and /pmrest. The Go `get` command accepts matching flags. The server and current
 EditorState live in one Node process; no separate browser connection is assumed.
-Reads add snapshot-scoped labels without draft state, persistence, or target resolution.
+Reads add snapshot-scoped labels; single-call tools resolve them against the
+current observed document without draft state or persistence.
 
 The runner scaffold is now core. Vanilla server hosting is a separate package;
 applications can instead use the network-free core through their own adapter.
@@ -99,8 +101,12 @@ returned node and mark JSON; runtime documents and attributes remain untouched.
 host's raw `doc.toJSON()`; no alternate raw CLI mode is planned.
 
 Stage 1 labels are deterministic occurrence identifiers scoped to a snapshot.
-They do not yet identify tool targets. The draft-lifecycle bullets below describe
-future reference behavior, not guarantees of persistent stage 1 labels.
+They identify tool targets through the implemented snapshot checks and selectors
+in [stage 2 increment 1](reference-targeting.md). Within-batch tracking and
+invalidation rules in that plan remain future work. It retains host-owned state and
+final plugin dispatch without introducing durable drafts. The draft-lifecycle
+bullets below describe future reference behavior, not guarantees of persistent
+stage 1 labels.
 
 - Label nodes and individual mark occurrences in an output view, using reserved
   metadata such as `$ref`. Metadata never becomes document attributes.
@@ -125,17 +131,18 @@ future reference behavior, not guarantees of persistent stage 1 labels.
 rejects duplicate names. No tools are installed by default. `@pmrest/tools-basic`
 provides the opt-in `insertText` tool under the name `text.insert`.
 
-`core.createTransaction(name, args)` parses arguments through the tool's Zod schema, reads
+`core.createTransaction(name, args, { snapshot })` parses arguments through the tool's Zod schema, reads
 fresh state, invokes the handler, and validates the transaction's base document
 and resulting document. It returns the transaction for immediate application by
 the host. The host handles plugin filtering and publication; this operation does
 not implement the draft/batch lifecycle below. Alternatively, configure
-`dispatchTransaction` and call `dispatchTool(name, args)` to create, validate, and
-forward the transaction to the host callback. `dispatchTools(calls)` stages
+`dispatchTransaction` and call `dispatchTool(name, args, { snapshot })` to create, validate, and
+forward the transaction to the host callback. `dispatchTools(calls, { snapshot })` stages
 document/selection/marks without plugins and forwards one combined transaction
 after every call succeeds. Metadata-bearing tool transactions and tools depending
 on plugin state are outside this batch API. Final plugin handling and atomic
-publication remain the host's responsibility. See [core tools](../packages/core/README.md#tools).
+publication remain the host's responsibility. References cannot yet resolve after
+a prior staged transaction changes the document. See [core tools](../packages/core/README.md#tools).
 
 ## Future remote commands and extension point
 
@@ -144,11 +151,11 @@ Tool discovery is implemented separately from execution: core `listTools()` and
 GET `/tools` and `/tools/:name`. The Go CLI uses `get tools [name]`. Descriptions
 are optional, unrepresentable input schemas are null, and runtime Zod validation
 remains authoritative. Single-tool submission uses POST `/tools/:name` with
-`{ args }` and CLI `run NAME --args JSON`. The adapter dispatches through the
+`{ snapshot, args }` and CLI `run NAME --snapshot ID --args JSON`. The adapter dispatches through the
 host's configured callback and reads back the current document. Requests are
-bounded to 1 MiB and validated before dispatch. This basic path has no references,
-drafts, revision checks, automatic retry, or persistence; the draft lifecycle
-below remains future work.
+bounded to 1 MiB and validated before dispatch. Reference selectors and observed
+snapshot checks are implemented. Drafts, durable revision checks, automatic retry,
+and persistence belong to the future draft lifecycle below.
 
 A wire command has a string name, target reference(s), and JSON-safe arguments.
 The wire description is separate from its executable implementation. Names and

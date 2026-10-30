@@ -23,7 +23,7 @@ func main() {
 	}
 }
 
-const usage = "Usage: pmrest get [schema [nodes|marks [name]] | tools [name]] [connection flags]\n       pmrest run NAME [--args JSON] [connection flags]\nConnection flags: --host localhost --port 3000 --base-path /pmrest"
+const usage = "Usage: pmrest get [schema [nodes|marks [name]] | tools [name]] [connection flags]\n       pmrest run NAME --snapshot ID [--args JSON] [connection flags]\nConnection flags: --host localhost --port 3000 --base-path /pmrest"
 
 func run(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
@@ -44,8 +44,10 @@ func run(args []string, stdout, stderr io.Writer) error {
 	port := flags.Int("port", 3000, "Server port")
 	basePath := flags.String("base-path", "/pmrest", "Server route prefix")
 	var toolArgs *string
+	var snapshot *string
 	if command == "run" {
 		toolArgs = flags.String("args", "{}", "Tool arguments as JSON")
+		snapshot = flags.String("snapshot", "", "Snapshot identifier from the document used to select targets")
 	}
 	// Parse flags between resource names too, keeping the last supplied value.
 	var resources []string
@@ -75,12 +77,16 @@ func run(args []string, stdout, stderr io.Writer) error {
 		if len(resources) != 1 || resources[0] == "" {
 			return fmt.Errorf("run requires one tool name; %s", usage)
 		}
+		if *snapshot == "" {
+			return errors.New("run requires --snapshot from the document read")
+		}
 		if !json.Valid([]byte(*toolArgs)) {
 			return errors.New("args must be valid JSON")
 		}
 		body, err := json.Marshal(struct {
-			Args json.RawMessage `json:"args"`
-		}{json.RawMessage(*toolArgs)})
+			Snapshot string          `json:"snapshot"`
+			Args     json.RawMessage `json:"args"`
+		}{*snapshot, json.RawMessage(*toolArgs)})
 		if err != nil {
 			return err
 		}

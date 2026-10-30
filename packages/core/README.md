@@ -29,8 +29,9 @@ Scopes are local to this core lifetime and are not persisted revisions.
 
 The returned JSON is detached from the document state. It is the default read
 format, with no raw read mode. Verify source content using `state.doc.toJSON()`.
-An internal pure projection builds a path index without adding a target resolver;
-tools still accept positions. See [stage 1 labeling](../../docs/document-labeling.md).
+Core retains the snapshot's source document and path index for tool resolution.
+See [stage 1 labeling](../../docs/document-labeling.md) and
+[reference-based editing](../../docs/reference-targeting.md).
 The application supplies its ProseMirror runtime through the peer dependency.
 
 Schema operations also call the getter afresh. Lists preserve declaration order;
@@ -58,7 +59,7 @@ envelope is reserved for future editing work.
 ## Tools
 
 Tools are opt-in definitions with a name, optional description, Zod input schema, and
-synchronous `execute({ state }, args)` handler returning a ProseMirror transaction.
+synchronous `execute({ state, refs }, args)` handler returning a ProseMirror transaction.
 Use `defineTool` to infer handler argument types from the input schema. Optional
 common tools live in `@pmrest/tools-basic`.
 
@@ -76,17 +77,29 @@ const core = createCore({
   },
   tools: [insertText],
 })
-core.dispatchTool("text.insert", { position: 1, text: "Hello " })
+const { snapshot } = core.read()
+core.dispatchTool("text.insert", {
+  at: { ref: "@n2", edge: "start" }, text: "Hello ",
+}, { snapshot })
 ```
 
 Registration defaults to no tools, rejects duplicate names, and snapshots the
-definitions for this core instance. `createTransaction` parses arguments, obtains fresh
-state, checks the returned transaction's base document, and checks its resulting
+definitions for this core instance. All execution methods require a final
+`{ snapshot }` argument from a document read, even for tools without selectors.
+Before parsing tool arguments or executing handlers, core captures fresh state
+once and checks that the supplied snapshot and its source document are current.
+Missing context throws `snapshot_required`; execution before any read throws
+`snapshot_unavailable`; an obsolete identifier or changed host document throws
+`stale_snapshot`. Selection-only updates and structurally equal copies of the
+document remain valid. Only the current observed snapshot is retained.
+
+`createTransaction(name, args, { snapshot })` parses arguments,
+checks the returned transaction's base document, and checks its resulting
 document against the schema. It returns the transaction without applying it.
 The host applies it immediately to that state and handles editor plugin filtering
-and publication. Drafts and revision checks remain future work.
+and publication. Durable drafts and host revision checks remain future work.
 
-`dispatchTool(name, args)` creates and validates the transaction through the same
+`dispatchTool(name, args, { snapshot })` creates and validates the transaction through the same
 path, then calls the optional `dispatchTransaction(transaction)` callback once.
 For a live editor, configure `transaction => view.dispatch(transaction)` and
 `getState: () => view.state`. The callback owns application, plugin handling, and
@@ -95,21 +108,27 @@ throw `ToolError` with code `dispatch_not_configured` before tool execution.
 Invalid tool calls are never dispatched; callback errors propagate to the caller.
 Dispatch is synchronous and returns void. `createTransaction` never dispatches.
 
-`dispatchTools(calls)` stages an ordered batch and dispatches one combined
+`dispatchTools(calls, { snapshot })` stages an ordered batch and dispatches one combined
 transaction only after all calls succeed:
 
 ```ts
 core.dispatchTools([
-  { name: "text.insert", args: { position: 1, text: "Hello" } },
-  { name: "text.insert", args: { position: 6, text: " world" } },
-])
+  { name: "text.insert", args: { at: { ref: "@n2", edge: "end" }, text: "Hello" } },
+], { snapshot: core.read().snapshot })
 ```
+
+Reference tracking through document edits is the next increment. Currently,
+resolving any reference after a prior staged transaction has document steps throws
+`reference_tracking_not_supported`; the entire staged batch is discarded. A
+single-call batch, or resolution after selection/stored-mark-only calls, works.
+Custom tools that do not resolve references can continue using intermediate state
+in multi-call batches. No intermediate label regeneration occurs.
 
 Each call sees the preceding result, including selection and stored marks.
 The dispatched selection matches the final staged selection, including cursor
 fallback after deletion and subsequent edits.
 Positions use that intermediate document. Scroll requests are preserved. An empty
-batch dispatches nothing; a dispatcher is still required. Failed calls throw
+batch dispatches nothing; a dispatcher and valid snapshot are still required. Failed calls throw
 `ToolBatchError` with a zero-based `index`, `toolName`, and the original `cause`.
 Staging failures leave host state untouched, provided handlers avoid side effects.
 
@@ -129,7 +148,32 @@ a handler or the host callback propagate unchanged as execution failures.
 `ToolError` supplies stable `code` values for registration, lookup,
 transaction errors, and tool-specific failures. Tool handlers remain trusted host
 code. The vanilla adapter exposes single-tool dispatch over HTTP, and the CLI
-uses `run NAME --args JSON`. Core itself remains network-free.
+uses `run NAME --snapshot ID --args JSON`. Core itself remains network-free.
+
+## Reference helpers
+
+The `./protocol` export provides strict `NodeSelectorSchema`, `MarkSelectorSchema`,
+and `PointSelectorSchema`, plus their inferred types. A node/mark selector is
+`{ ref }`; a point selector adds `edge: "before" | "after" | "start" | "end"`.
+Use these schemas in tool input definitions so discovery describes the arguments.
+Literal strings and attribute data are never resolved implicitly.
+
+`refs.node(selector)` returns the runtime node, its detached occurrence path,
+`position` before it, outer `from`/`to` bounds, and `contentFrom`/`contentTo`.
+The root has `position: null` and content bounds spanning the document. Text
+content bounds equal its outer bounds. Non-text leaf nodes have null content
+bounds. Non-leaf atoms have normal content boundaries.
+
+`refs.mark(selector)` returns the exact runtime mark, its `index`, and its resolved
+`owner` node. It identifies one occurrence, including marks on atoms, rather than
+a visually continuous formatting range. `refs.point(selector)` returns the
+ProseMirror position for that edge. Root before/after and leaf-atom start/end
+throw `invalid_reference_edge`. Missing labels throw `unknown_reference`, and
+using the wrong kind with a helper throws `reference_kind_mismatch`.
+
+Helpers resolve against the state passed to the handler. A handler composing
+multiple transaction steps must map any resolved positions through its own steps.
+Do not retain a resolver for use against later document states.
 
 ## Tool discovery
 

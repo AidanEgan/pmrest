@@ -139,6 +139,8 @@ Prefer explicit expected documents for edit scenarios. Snapshots are available
 through Vitest, but aren't automatically generated or updated by the harness.
 Keep HTTP-specific assertions in unit tests and user-visible CLI behavior in
 integration tests. The harness applies tool transactions to its state. A test
-can call `harness.cli(["run", "text.insert", "--args", JSON.stringify({ position: 1, text: "New " })])`
+can read the document, then call `harness.cli(["run", "text.insert", "--snapshot",
+snapshot, "--args", JSON.stringify({ at: { ref: "@n2", edge: "start" }, text: "New " })])`
 then `harness.cli(["get"])` to assert the changed document. Rejected calls leave
-the harness document unchanged. Remote batching and references remain future work.
+the harness document unchanged. Batch reference tracking and remote multi-call
+submission remain future work.

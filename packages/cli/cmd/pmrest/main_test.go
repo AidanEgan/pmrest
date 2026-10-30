@@ -60,7 +60,8 @@ func TestInvalidArgumentsAndConnectionFailure(t *testing.T) {
 		{"get", "schema", "nodes", "paragraph", "extra"},
 		{"get", "schema", "marks", "--unknown"},
 		{"get", "tools", ""}, {"get", "tools", "text.insert", "extra"},
-		{"run"}, {"run", ""}, {"run", "a", "b"}, {"run", "a", "--args", "{broken"},
+		{"run"}, {"run", ""}, {"run", "a", "b"}, {"run", "a"},
+		{"run", "a", "--snapshot", "s1", "--args", "{broken"},
 	} {
 		var output bytes.Buffer
 		if err := run(args, &output, &output); err == nil {
@@ -159,7 +160,7 @@ func TestRunTool(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(body) != `{"args":{"text":"Hi","number":9007199254740993}}` {
+		if string(body) != `{"snapshot":"s1","args":{"text":"Hi","number":9007199254740993}}` {
 			t.Errorf("unexpected body %s", body)
 		}
 		_, _ = w.Write([]byte(`{"snapshot":"fixture","document":{"$ref":"@n1","type":"doc"}}`))
@@ -170,7 +171,7 @@ func TestRunTool(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
-	err = run([]string{"run", "custom/name", "--args", `{"text":"Hi","number":9007199254740993}`, "--host", host, "--port", port, "--base-path", "/api/pmrest/"}, &stdout, &stderr)
+	err = run([]string{"run", "custom/name", "--snapshot", "s1", "--args", `{"text":"Hi","number":9007199254740993}`, "--host", host, "--port", port, "--base-path", "/api/pmrest/"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatal(err)
 	}

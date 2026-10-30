@@ -16,8 +16,8 @@ test("tool discovery lists installed tools in order and describes input without 
   const detail = core.readTool("text.insert")
   expect(detail).toMatchObject({ name: "text.insert", description: insertText.description,
     inputSchema: {
-      type: "object", required: ["position", "text"], additionalProperties: false,
-      properties: { position: { type: "integer", minimum: 0 }, text: { type: "string", description: expect.any(String) } },
+      type: "object", required: ["at", "text"], additionalProperties: false,
+      properties: { at: { type: "object", required: ["ref", "edge"], properties: { ref: { type: "string" }, edge: { enum: ["before", "after", "start", "end"] } } }, text: { type: "string", description: expect.any(String) } },
     },
   })
   expect(core.readTool("custom")).not.toHaveProperty("description")
@@ -25,7 +25,7 @@ test("tool discovery lists installed tools in order and describes input without 
   detail.name = "changed"
   detail.inputSchema!.type = "changed"
   expect(core.readTool("text.insert").inputSchema).toMatchObject({ type: "object" })
-  expect(core.createTransaction("text.insert", { position: 1, text: "New " }).doc.textContent).toBe("New Hello")
+  expect(core.createTransaction("text.insert", { at: { ref: "@n2", edge: "start" }, text: "New " }, { snapshot: core.read().snapshot }).doc.textContent).toBe("New Hello")
 })
 
 test("empty registries, unknown names, and unrepresentable inputs remain discoverable", () => {

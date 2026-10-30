@@ -80,8 +80,13 @@ The shared `fixtures/tool-discovery.json` checks missing descriptions and null
 schemas through both Zod and generated Go codecs. This describes tool arguments;
 it does not introduce OpenAPI.
 
-`ExecuteToolRequest` is a strict `{ args: JSON }` envelope for POST `/tools/:name`.
+`ExecuteToolRequest` is a strict `{ snapshot: string, args: JSON }` envelope for POST `/tools/:name`.
 The name is encoded in the route; arguments are parsed by the registered tool's
 runtime schema. Success reuses the current document JSON response. The earlier
 `CommandEnvelope` remains provisional and is not used by this route. Execution
 request serialization is covered by the shared tool-discovery fixture.
+
+`NodeSelector`, `MarkSelector`, and `PointSelector` are generated from shared Zod
+schemas. Node/mark selectors carry a `ref`; point selectors also carry a semantic
+`edge`. Zod enforces label syntax and the server resolves existence/applicability
+against the supplied snapshot. Generated Go types do not replace these checks.

@@ -92,16 +92,18 @@ export async function startServer({
         return
       }
       let args: unknown
+      let snapshot: string
       try {
         ExecuteToolRequestSchema.parse(input)
         // Zod's clone strips reserved keys; pass the validated original JSON.
         args = (input as ExecuteToolRequest).args
+        snapshot = (input as ExecuteToolRequest).snapshot
       } catch {
         response.writeHead(400).end(JSON.stringify({ error: "invalid_request" }))
         return
       }
       try {
-        core.dispatchTool(executionName!, args)
+        core.dispatchTool(executionName!, args, { snapshot })
       } catch (error) {
         if (error instanceof ToolInputError) {
           response.writeHead(400).end(JSON.stringify({ error: "invalid_arguments" }))
@@ -109,6 +111,8 @@ export async function startServer({
           response.writeHead(404).end(JSON.stringify({ error: "unknown_tool" }))
         } else if (error instanceof ToolError && error.code === "dispatch_not_configured") {
           response.writeHead(503).end(JSON.stringify({ error: "dispatch_not_configured" }))
+        } else if (error instanceof ToolError && (error.code === "stale_snapshot" || error.code === "snapshot_unavailable")) {
+          response.writeHead(409).end(JSON.stringify({ error: error.code }))
         } else if (error instanceof ToolError && error.code !== "invalid_transaction") {
           response.writeHead(422).end(JSON.stringify({ error: error.code }))
         } else {

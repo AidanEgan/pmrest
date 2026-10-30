@@ -1,8 +1,9 @@
 # Document labeling: stage 1 plan
 
 Status: implemented. Stage 1 adds labels and CLI visualization.
-Stage 2 will accept labels as tool targets; this milestone does not resolve them
-for editing or change the position-based tool arguments.
+[Stage 2](reference-targeting.md) plans label-based tool targeting and reference
+tracking within submissions; this milestone does not resolve labels for editing
+or change the position-based tool arguments.
 
 ## Default read contract
 
@@ -139,8 +140,9 @@ must leave snapshot scope unchanged too.
 - Shared Zod/Go fixtures preserve the representation. Run generation checks,
   type checking, the existing unit/integration suites, and the build.
 
-## Deferred stage 2
+## Next stage
 
-Label-based tool arguments, snapshot mismatch rejection during execution,
-reference resolution, ranges, reference mapping through batches, stale-write
-protection, durable draft identities, and persistence require a subsequent plan.
+The [stage 2 reference-based editing plan](reference-targeting.md) covers
+label-based arguments, snapshot checks, semantic selectors, reference tracking
+through batches, and failure behavior. General range selectors, durable draft
+identities, and persistence remain later work.

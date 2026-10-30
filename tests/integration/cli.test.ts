@@ -59,7 +59,7 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
     expect(detail.exitCode).toBe(0)
     expect(detail.stderr).toBe("")
     expect(JSON.parse(detail.stdout)).toMatchObject({ name: "text.insert", inputSchema: {
-      required: ["position", "text"], properties: { position: { type: "integer", minimum: 0 }, text: { type: "string" } },
+      required: ["at", "text"], properties: { at: { type: "object", required: ["ref", "edge"], properties: { ref: { type: "string" }, edge: { enum: ["before", "after", "start", "end"] } } }, text: { type: "string" } },
     } })
     const missing = await harness.cli(["get", "tools", "missing"])
     expect(missing.exitCode).toBe(1)
@@ -80,13 +80,21 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
   editing(`CLI inserts text and subsequent reads observe the edit at ${basePath}`, async ({ harness }) => {
     const initial = await harness.cli(["get"])
     expectDocument(JSON.parse(initial.stdout), doc(p("Hello Ada")).toJSON())
-    const first = await harness.cli(["run", "text.insert", "--args", JSON.stringify({ position: 1, text: "New " })])
+    const first = await harness.cli(["run", "text.insert", "--snapshot", JSON.parse(initial.stdout).snapshot, "--args", JSON.stringify({ at: { ref: "@n2", edge: "start" }, text: "New " })])
     expect(first.exitCode).toBe(0)
     expect(first.stderr).toBe("")
     expectDocument(JSON.parse(first.stdout), doc(p("New Hello Ada")).toJSON())
-    const second = await harness.cli(["run", "text.insert", "--args", JSON.stringify({ position: 14, text: "!" })])
+    const second = await harness.cli(["run", "text.insert", "--snapshot", JSON.parse(first.stdout).snapshot, "--args", JSON.stringify({ at: { ref: "@n2", edge: "end" }, text: "!" })])
     expect(second.exitCode).toBe(0)
     expectDocument(JSON.parse(second.stdout), doc(p("New Hello Ada!")).toJSON())
+    const stale = await harness.cli(["run", "text.insert", "--snapshot", JSON.parse(initial.stdout).snapshot,
+      "--args", JSON.stringify({ at: { ref: "@n2", edge: "end" }, text: "stale" })])
+    expect(stale.exitCode).toBe(1)
+    expect(stale.stdout).toBe("")
+    expect(stale.stderr).toContain("stale_snapshot")
+    const missingSnapshot = await harness.cli(["run", "text.insert", "--args", "{}"])
+    expect(missingSnapshot.exitCode).toBe(1)
+    expect(missingSnapshot.stderr).toContain("--snapshot")
     const read = await harness.cli(["get"])
     expect(read.exitCode).toBe(0)
     expectDocument(JSON.parse(read.stdout), doc(p("New Hello Ada!")).toJSON())
@@ -95,11 +103,11 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
     expect(JSON.parse(read.stdout)).toEqual(JSON.parse(second.stdout))
     for (const [name, args, error] of [
       ["missing", "{}", "unknown_tool"],
-      ["text.insert", '{"position":1,"text":42}', "invalid_arguments"],
-      ["text.insert", '{"position":0,"text":"x"}', "not_applicable"],
+      ["text.insert", '{"at":{"ref":"@n2","edge":"start"},"text":42}', "invalid_arguments"],
+      ["text.insert", '{"at":{"ref":"@n1","edge":"start"},"text":"x"}', "not_applicable"],
       ["text.insert", "{broken", "valid JSON"],
     ]) {
-      const result = await harness.cli(["run", name!, "--args", args!])
+      const result = await harness.cli(["run", name!, "--snapshot", JSON.parse(second.stdout).snapshot, "--args", args!])
       expect(result.exitCode).toBe(1)
       expect(result.stdout).toBe("")
       expect(result.stderr).toContain(error!)

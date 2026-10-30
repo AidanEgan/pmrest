@@ -15,7 +15,7 @@ Document reads and successful tool execution both return `{ snapshot, document }
 The document contains `$ref` labels on every node and mark occurrence by default.
 The adapter forwards core's snapshot; it does not allocate its own labels or
 snapshot identifiers. A subsequent GET of an unchanged document returns the same
-snapshot scope. Label-based tool targeting remains future work.
+snapshot scope. Single-tool execution accepts labels from that snapshot.
 
 Schema discovery uses the same prefix:
 
@@ -40,10 +40,11 @@ GET requests only describe tools. Individual tool routes also accept POST:
 POST /pmrest/tools/text.insert
 Content-Type: application/json
 
-{"args":{"position":1,"text":"Hello "}}
+{"snapshot":"ID_FROM_DOCUMENT_GET","args":{"at":{"ref":"@n2","edge":"start"},"text":"Hello "}}
 ```
 
-The server validates the JSON envelope, calls `core.dispatchTool`, then returns
+The server validates the JSON envelope, forwards its snapshot and arguments to
+`core.dispatchTool`, then returns
 `core.read()` as document JSON. Configure core's `dispatchTransaction` callback
 to apply the transaction through the host. A read-only core returns 503
 `dispatch_not_configured` for execution. Lists remain GET-only; individual tool
@@ -53,7 +54,10 @@ Execution requires `application/json` with valid UTF-8 and limits bodies to 1 Mi
 Envelope validation preserves argument values, including reserved JSON keys.
 Bad JSON, envelopes, or tool arguments return 400; unknown tools return 404; inapplicable
 tool calls return 422; unsupported content types return 415; oversized bodies
-return 413. Unexpected execution/readback errors return a generic 500
+return 413. Missing/empty snapshot fields are invalid requests (400); unavailable
+or stale snapshots return 409 with `snapshot_unavailable` or `stale_snapshot`.
+Read the document before submitting a tool. Unknown labels and invalid edges are
+422 errors. Unexpected execution/readback errors return a generic 500
 `tool_execution_failed`.
 Only core argument-parsing failures map to `invalid_arguments`; Zod errors from
 handlers or dispatch callbacks are execution failures, including after mutation.

@@ -24,7 +24,8 @@ In another terminal:
 ./bin/pmrest get schema marks link
 ./bin/pmrest get tools
 ./bin/pmrest get tools text.insert
-./bin/pmrest run text.insert --args '{"position":1,"text":"Hello "}'
+# Use the snapshot ID from the preceding get.
+./bin/pmrest run text.insert --snapshot ID_FROM_GET --args '{"at":{"ref":"@n2","edge":"start"},"text":"Hello "}'
 ./bin/pmrest get
 ```
 
@@ -49,8 +50,9 @@ Labels appear directly beside the nodes and mark occurrences they identify:
 This excerpt illustrates the envelope; actual output retains all text,
 attributes, children, and marks. Labels are always included. Snapshot scope stays
 stable for an unchanged observed document and changes after an observed edit.
-Labels are output metadata, not attributes stored in the editor. Tools still
-accept positions; label-based targeting is a later stage.
+Labels are output metadata, not attributes stored in the editor. `text.insert`
+accepts a node label and semantic edge, with the snapshot from the read. Reference
+tracking across multiple staged edits is the next increment.
 
 For a custom route prefix:
 
@@ -172,8 +174,8 @@ Type checking includes test code separately from package project builds.
 The TypeScript compiler remains pinned to 5.9.3 for generator compatibility.
 
 Core also supports opt-in local tools through `defineTool`, `createCore({ tools })`,
-and `createTransaction(name, args)`. Configure `dispatchTransaction` to also use
-`dispatchTool(name, args)` or `dispatchTools(calls)` for host application. The optional `@pmrest/tools-basic` package supplies
+and `createTransaction(name, args, { snapshot })`. Configure `dispatchTransaction` to also use
+`dispatchTool(name, args, { snapshot })` or `dispatchTools(calls, { snapshot })` for host application. The optional `@pmrest/tools-basic` package supplies
 `insertText`. See [core tools](packages/core/README.md#tools) for registration and
 host application of returned transactions.
 
@@ -182,9 +184,10 @@ The example registers `insertText` so its arguments can be inspected with
 custom runtime checks remain authoritative. See [tool discovery](packages/core/README.md#tool-discovery).
 
 The HTTP server and CLI implement reads, discovery, and single-tool execution.
-`pmrest run NAME --args JSON` posts to `/tools/:name` and prints the current
-snapshot after host dispatch. Position arguments are temporary; label-based
-targeting comes later. Drafts, revision checks, authentication, HTTPS hosting, and browser
+`pmrest run NAME --snapshot ID --args JSON` posts to `/tools/:name` and prints the current
+snapshot after host dispatch. Snapshot checks reject obsolete document context;
+`text.insert` resolves label-based selectors on the host. Batch reference mapping,
+drafts, durable revision checks, authentication, HTTPS hosting, and browser
 bridging are not implemented. The earlier command envelope remains provisional
 and unused by GET.
 There is no OpenAPI or generated HTTP client. See [protocol generation](protocol/README.md),

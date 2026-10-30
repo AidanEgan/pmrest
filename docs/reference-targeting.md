@@ -1,0 +1,289 @@
+# Reference-based editing: stage 2 plan
+
+Status: increment 1 (reference resolution) is implemented. Batch tracking and
+multi-call server/CLI submission below remain planned. This extends
+[stage 1 document labeling](document-labeling.md) with reference-based tool
+arguments and reference tracking within a submission.
+Built-in CLI tools should accept labels and semantic selectors so users do not
+need to calculate ProseMirror positions. Tools still use positions internally.
+
+## Implemented increment: reference resolution
+
+Core retains the current snapshot index and requires `{ snapshot }` for
+`createTransaction`, `dispatchTool`, and `dispatchTools`. Tools receive
+`refs.node`, `refs.mark`, and `refs.point`; shared selector schemas live in the
+`./protocol` export. `text.insert` accepts `{ at: { ref, edge }, text }`.
+
+The existing single-call HTTP/CLI path carries snapshot context so the converted
+built-in tool remains usable: POST `/tools/:name` accepts `{ snapshot, args }`,
+and `pmrest run` requires `--snapshot ID`. Unavailable/stale snapshots return 409.
+This plumbing does not add remote batches or automatic CLI context storage.
+
+Until increment 2 implements tracking, any reference resolution after a previous
+staged transaction with document steps fails with
+`reference_tracking_not_supported`, discarding the batch. Single-call batches and
+resolution following selection-only calls work. Custom tools without reference
+resolution retain existing staged batch behavior. The lifecycle and continuity
+rules below describe the intended completed milestone.
+
+## Execution contract
+
+Every submission contains the snapshot the client read and one or more ordered
+tool calls. A single call uses the same execution path as a batch. Proposed shape:
+
+```json
+{
+  "snapshot": "s1",
+  "calls": [
+    {
+      "name": "text.insert",
+      "args": {
+        "at": { "ref": "@n2", "edge": "start" },
+        "text": "Hello "
+      }
+    },
+    {
+      "name": "text.insert",
+      "args": {
+        "at": { "ref": "@n4", "edge": "end" },
+        "text": "!"
+      }
+    }
+  ]
+}
+```
+
+Both labels refer to occurrences in `s1`. During execution, their namespace stays
+fixed while their targets are tracked through edits. Do not regenerate traversal
+labels between calls or reuse an invalidated label for new content.
+
+After dispatch, return the ordinary `{ snapshot, document }` read of the actual
+host document. Changed documents get a new snapshot scope and labels may be
+reallocated. An unchanged result retains its existing scope. The client uses the
+returned snapshot for its next submission.
+
+## Snapshot validation
+
+Retain the current observed snapshot's source document and reference index in
+core. Capture the host state once at submission start. Before running any tools,
+require a known snapshot identifier and verify that its source document matches
+the current document. Reject a stale or unavailable snapshot without dispatch.
+Keeping a history of old snapshots is unnecessary for this milestone.
+
+The CLI must carry the snapshot associated with its labels. An explicit snapshot
+argument or a saved read context can supply it. Never fetch a newer snapshot
+automatically and attach it to labels taken from an earlier read.
+
+This follows stage 1's observed-document scope, not a durable saved revision.
+Selection-only changes do not invalidate the scope. Detecting unobserved A/B/A
+changes or providing concurrency guarantees across asynchronous execution would
+require host revision tracking and an atomic publication check. Keep execution
+synchronous under the current core contract; do not introduce automatic rebasing.
+
+## Semantic target selectors
+
+Export shared Zod schemas and inferred types for selectors. A reference identifies
+an occurrence; a point selector also specifies where relative to that occurrence
+an operation should act.
+
+| Selector | Meaning |
+| --- | --- |
+| `{ "ref": "@n2" }` | The node itself, for operations such as attribute updates or deletion |
+| `{ "ref": "@n2", "edge": "before" }` | Immediately before the node |
+| `{ "ref": "@n2", "edge": "after" }` | Immediately after the node |
+| `{ "ref": "@n2", "edge": "start" }` | Start of the node's text or content |
+| `{ "ref": "@n2", "edge": "end" }` | End of the node's text or content |
+| `{ "ref": "@m3" }` | One specific mark occurrence |
+
+Resolve selectors against the current candidate immediately before each call.
+For example, two insertions at a paragraph's `end` both use its current end,
+including text inserted by the preceding call.
+
+Applicability remains tool-specific. Text insertion requires a position in
+inline content. A leaf atom has no interior text position, and the root has no
+`before` or `after` position. Use ProseMirror's actual node sizes and content
+boundaries: an atomic node can have children and is not necessarily size one.
+Represent the root explicitly rather than inventing a position before it.
+
+Tool input schemas explicitly declare selector fields and describe their meaning
+for discovery. Do not scan arbitrary strings or JSON objects for references:
+`"@n2"` can be literal text or ordinary application data. Runtime resolution must
+check reference existence, kind, liveness, and operation applicability.
+
+Extend the tool context with reference helpers. Illustrative handler shape:
+
+```ts
+execute({ state, refs }, { at, text }) {
+  const position = refs.point(at)
+  return state.tr.insertText(text, position)
+}
+```
+
+Convert `text.insert` from its public `position` argument to a point selector.
+Fine-grained text matching within a referenced node can be added later; this
+milestone does not require users to count character offsets.
+
+## Reference tracking
+
+Use the snapshot's path index to locate initial occurrences, then build a private
+tracker for the candidate state. Paths alone cannot remain authoritative because
+inserting a sibling changes child indexes.
+
+Track node boundaries, node type, and the structural context needed to establish
+continuity. Track a mark through its owning occurrence and mark value, rather
+than relying on its original array index. Every reference has a live, deleted, or
+ambiguous status. Repeated/shared immutable nodes and marks remain distinct
+occurrences throughout tracking.
+
+Process transaction steps in order using ProseMirror position mappings and
+reconcile their results against the intermediate documents. Preserve deletion
+history: removing a target and later inserting identical content must not revive
+its old reference automatically.
+
+Mapping coordinates is insufficient to establish identity. For example, adding
+italic formatting to the middle of a bold text node produces three text nodes
+while leaving positions unchanged. Mark changes can therefore require reference
+updates even when their position maps are empty. See ProseMirror's
+[mapping implementation](https://github.com/ProseMirror/prosemirror-transform/blob/master/src/map.ts)
+and [mark steps](https://github.com/ProseMirror/prosemirror-transform/blob/master/src/mark_step.ts).
+
+## Continuity rules
+
+Preserve a label's meaning, including invalidating it when that meaning no longer
+has one unambiguous target. Start with conservative rules:
+
+| Earlier edit | Effect on an existing reference |
+| --- | --- |
+| Insert or delete content before its target | Preserve it and map its location |
+| Edit a paragraph's contents | Preserve the paragraph; reconcile descendants |
+| Insert text while one identifiable text occurrence survives | Preserve the occurrence and update its boundaries |
+| Update attributes on the same node | Preserve the node reference |
+| Delete a node | Invalidate it and its descendants, including their mark references |
+| Replace a node with newly created content | Invalidate the old reference by default |
+| Remove a mark | Invalidate that mark reference |
+| Remove another mark on the same owner | Preserve surviving mark references despite changed array indexes |
+| Split or merge occurrences ambiguously | Invalidate the affected references |
+| Add nodes or marks | Never assign them a previously existing label within the batch |
+
+Resolve exact mark occurrences, including marks on atoms. A mark label is not an
+inferred continuous formatting range. If its owner splits into multiple marked
+nodes, do not silently expand that label into a reference to all of them. The
+enclosing paragraph can remain addressable even when descendant references become
+ambiguous.
+
+Invalidating a reference does not itself reject the edit that caused the change.
+A later call that attempts to use that reference rejects the whole staged batch.
+This allows destructive edits when no subsequent call depends on the removed or
+ambiguous target.
+
+Generic tracking cannot infer every tool's intent. Allow trusted tool definitions
+to provide explicit continuity effects alongside their transaction when they
+intentionally reconstruct an existing target, such as an attribute update
+implemented by replacement. Validate declared effects against the resulting
+document and reference kind/cardinality. Client arguments cannot declare these
+effects or resurrect references invalidated by earlier calls.
+
+Custom tools that compose supported standard steps use the same tracker. Reject
+unsupported custom steps clearly until a tracking rule or adapter is supplied.
+The exact tool-result/adapter API remains an implementation decision; reference
+effects must not rely on arbitrary transaction metadata, whose merging is already
+unsupported by the current batch API.
+
+## Staging and host publication
+
+Extend the existing staged `dispatchTools` execution path:
+
+1. Capture the starting state and verify the supplied snapshot.
+2. Create a candidate state and a private reference tracker from that snapshot.
+3. Parse the next call's arguments and resolve its selectors against the candidate.
+4. Execute the tool and validate its transaction and resulting document.
+5. Update the tracker through the transaction before resolving the next call.
+6. If any call fails, discard the candidate and tracker without host dispatch.
+7. After all calls succeed, dispatch one combined transaction.
+8. Read the actual host document and return its labeled snapshot.
+
+Staging failures leave host state and its observed snapshot unchanged. Handlers
+must avoid external side effects and must not publish state themselves.
+
+Retain current batch restrictions: intermediate candidates have no plugins, tools
+depending on plugin state are unsupported, and transaction metadata merging is
+unsupported. The host runs plugins at final dispatch. Appended changes must appear
+in the response; a filtered transaction must not cause core to return an unaccepted
+candidate snapshot. The existing void dispatch callback does not distinguish
+filtering from a successful no-op; do not claim confirmed acceptance from it.
+
+Core cannot undo state changes or external effects performed by a host callback
+that subsequently throws. Staging atomicity does not promise durable atomic
+publication or persistence.
+
+## Errors and transport
+
+Expose structured errors distinguishing stale/unavailable snapshots, unknown
+references, wrong reference kinds, invalidated targets, inapplicable selectors,
+unsupported tracking, and ordinary tool validation/execution failures. Batch
+errors identify the failing zero-based call index and reference when applicable.
+Illustrative payload:
+
+```json
+{
+  "error": "reference_invalidated",
+  "callIndex": 1,
+  "ref": "@n3",
+  "reason": "target_deleted"
+}
+```
+
+Core owns resolution and tracking. The server forwards submissions and errors;
+the CLI sends selectors and displays responses without implementing ProseMirror
+coordinates or reference mapping. Use the same core path for local and remote
+execution, including single-call submissions.
+
+Extend Zod wire contracts and regenerate TypeScript/Go artifacts through the
+existing pipeline. Update tool discovery to describe reference arguments. Select
+the batch endpoint, CLI batch-input syntax, snapshot flag/read-context behavior,
+and further error codes/statuses during implementation. Single-tool execution
+already carries explicit snapshot context. Keep the current no-automatic-retry
+policy.
+
+## Implementation increments
+
+1. **Reference resolution — implemented:** retain the current snapshot index, validate snapshot
+   context, add shared selectors/context helpers, and convert `text.insert`.
+2. **Batch tracking:** preserve surviving references, record invalidations, support
+   explicit continuity where necessary, and discard candidate tracking on failure.
+3. **Server and CLI:** carry snapshot context for single and multiple calls,
+   expose structured errors and updated discovery, and exercise actual CLI edits.
+
+## Acceptance checks
+
+- Resolve node/mark occurrences, node edges, and root content boundaries under
+  custom schemas. Cover text nodes, marked inline atoms, and non-leaf atoms.
+- Reject stale/unavailable snapshots before tool execution; selection-only changes
+  preserve scope. Do not rebind old labels to an automatically fetched snapshot.
+- Inserting or deleting earlier siblings preserves the intended later target.
+  Repeated edits using a paragraph's `end` use the intermediate document's end.
+- Shared nodes/marks at different paths remain distinct targets.
+- Deleting a target invalidates its reference and descendant references. A later
+  use fails the batch; inserting identical content does not revive the reference.
+- Removing one mark does not retarget labels for other marks on that owner.
+- Formatting that splits text with an empty position map invalidates ambiguous
+  node/mark references. Unaffected container references remain usable.
+- Replacement, split, merge, and explicit continuity effects follow documented
+  rules. Unsupported steps and invalid continuity declarations fail clearly.
+- Literal reference-like strings and attribute data are never resolved implicitly.
+- A later failure dispatches nothing and leaves document, snapshot, and reference
+  state unchanged. A successful batch dispatches once.
+- Host-appended edits appear in the returned snapshot. Host filtering returns the
+  actual unchanged snapshot rather than the staged candidate.
+- CLI single-call and batch edits require no absolute positions and work under
+  default, custom, and root prefixes. Shared protocol fixtures and generated Go
+  representations cover the new contract.
+- Run generation checks, type checking, unit/integration suites, and the build.
+
+## Deferred work
+
+Durable identity across requests, automatic split/merge identity recovery,
+command-result aliases for targeting newly created content within the same batch,
+text-search/range selectors, automatic rebasing, asynchronous revision-aware
+publication, durable drafts, and persistence remain later work. Newly created
+content becomes addressable through the returned snapshot for the next request.

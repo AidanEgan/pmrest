@@ -4,41 +4,41 @@ type Auxiliary_1 = string | number | boolean | null | Auxiliary_1[] | {
     [key: string]: Auxiliary_1;
 };
 
-type Auxiliary_3 = {
+type Auxiliary_6 = {
     $ref: string;
     type: string;
     text?: string | undefined;
     attrs?: {
-        [key: string]: Auxiliary_4;
+        [key: string]: Auxiliary_7;
     } | undefined;
     marks?: {
         $ref: string;
         type: string;
         attrs?: {
-            [key: string]: Auxiliary_6;
+            [key: string]: Auxiliary_9;
         } | undefined;
     }[] | undefined;
-    content?: Auxiliary_3[] | undefined;
+    content?: Auxiliary_6[] | undefined;
 };
 
-type Auxiliary_4 = string | number | boolean | null | Auxiliary_4[] | {
-    [key: string]: Auxiliary_4;
+type Auxiliary_7 = string | number | boolean | null | Auxiliary_7[] | {
+    [key: string]: Auxiliary_7;
 };
 
-type Auxiliary_6 = string | number | boolean | null | Auxiliary_6[] | {
-    [key: string]: Auxiliary_6;
+type Auxiliary_9 = string | number | boolean | null | Auxiliary_9[] | {
+    [key: string]: Auxiliary_9;
 };
 
-type Auxiliary_14 = string | number | boolean | null | Auxiliary_14[] | {
-    [key: string]: Auxiliary_14;
+type Auxiliary_17 = string | number | boolean | null | Auxiliary_17[] | {
+    [key: string]: Auxiliary_17;
 };
 
-type Auxiliary_30 = string | number | boolean | null | Auxiliary_30[] | {
-    [key: string]: Auxiliary_30;
+type Auxiliary_33 = string | number | boolean | null | Auxiliary_33[] | {
+    [key: string]: Auxiliary_33;
 };
 
-type Auxiliary_32 = string | number | boolean | null | Auxiliary_32[] | {
-    [key: string]: Auxiliary_32;
+type Auxiliary_35 = string | number | boolean | null | Auxiliary_35[] | {
+    [key: string]: Auxiliary_35;
 };
 
 export interface CommandEnvelope {
@@ -49,9 +49,26 @@ export interface CommandEnvelope {
     };
 }
 
+export interface NodeSelector {
+    /** Node occurrence label from the supplied snapshot. */
+    ref: string;
+}
+
+export interface MarkSelector {
+    /** Mark occurrence label from the supplied snapshot. */
+    ref: string;
+}
+
+export interface PointSelector {
+    /** Node occurrence label from the supplied snapshot. */
+    ref: string;
+    /** Before/after the node, or the start/end of its text or content. */
+    edge: "before" | "after" | "start" | "end";
+}
+
 export interface ReadDocumentResponse {
     snapshot: string;
-    document: Auxiliary_3;
+    document: Auxiliary_6;
 }
 
 export interface ReadSchemaOverviewResponse {
@@ -81,7 +98,7 @@ export interface ReadNodeTypeResponse {
                 value: null;
             } | {
                 kind: "json";
-                value: Auxiliary_14;
+                value: Auxiliary_17;
             } | {
                 kind: "unrepresentable";
                 value: null;
@@ -123,7 +140,7 @@ export interface ReadMarkTypeResponse {
                 value: null;
             } | {
                 kind: "json";
-                value: Auxiliary_14;
+                value: Auxiliary_17;
             } | {
                 kind: "unrepresentable";
                 value: null;
@@ -156,10 +173,11 @@ export interface ReadToolResponse {
     name: string;
     description?: string | undefined;
     inputSchema: {
-        [key: string]: Auxiliary_30;
+        [key: string]: Auxiliary_33;
     } | null;
 }
 
 export interface ExecuteToolRequest {
-    args: Auxiliary_32;
+    snapshot: string;
+    args: Auxiliary_35;
 }

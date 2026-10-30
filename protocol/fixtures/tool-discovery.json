@@ -9,11 +9,20 @@
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
-      "properties": { "position": { "type": "integer", "minimum": 0 }, "text": { "type": "string" } },
-      "required": ["position", "text"],
+      "properties": {
+        "at": {
+          "type": "object", "properties": { "ref": { "type": "string" }, "edge": { "enum": ["before", "after", "start", "end"] } },
+          "required": ["ref", "edge"], "additionalProperties": false
+        },
+        "text": { "type": "string" }
+      },
+      "required": ["at", "text"],
       "additionalProperties": false
     }
   },
   "opaque": { "name": "custom", "inputSchema": null },
-  "request": { "args": { "position": 1, "text": "Hello \"Ada\"\n", "custom": [null, true, 42] } }
+  "request": { "snapshot": "fixture-snapshot", "args": { "at": { "ref": "@n2", "edge": "start" }, "text": "Hello \"Ada\"\n", "custom": [null, true, 42] } },
+  "nodeSelector": { "ref": "@n2" },
+  "markSelector": { "ref": "@m1" },
+  "pointSelector": { "ref": "@n2", "edge": "end" }
 }

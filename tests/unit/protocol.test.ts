@@ -5,6 +5,7 @@ import {
   CommandEnvelopeSchema, ListMarkTypesResponseSchema, ListNodeTypesResponseSchema,
   ListToolsResponseSchema, ReadToolResponseSchema,
   ExecuteToolRequestSchema,
+  NodeSelectorSchema, MarkSelectorSchema, PointSelectorSchema,
   ReadDocumentResponseSchema,
   ReadMarkTypeResponseSchema, ReadNodeTypeResponseSchema, ReadSchemaOverviewResponseSchema,
 } from "@pmrest/core/protocol"
@@ -43,6 +44,9 @@ test("tool discovery fixtures preserve optional descriptions and nullable input 
   assert.deepEqual(ReadToolResponseSchema.parse(fixture.detail), fixture.detail)
   assert.deepEqual(ReadToolResponseSchema.parse(fixture.opaque), fixture.opaque)
   assert.deepEqual(ExecuteToolRequestSchema.parse(fixture.request), fixture.request)
+  assert.deepEqual(NodeSelectorSchema.parse(fixture.nodeSelector), fixture.nodeSelector)
+  assert.deepEqual(MarkSelectorSchema.parse(fixture.markSelector), fixture.markSelector)
+  assert.deepEqual(PointSelectorSchema.parse(fixture.pointSelector), fixture.pointSelector)
 })
 
 test("the envelope rejects malformed input and non-JSON arguments", () => {
@@ -66,4 +70,10 @@ test("the labeled document fixture validates node and mark labels recursively", 
     assert.equal(ReadDocumentResponseSchema.safeParse(invalid).success, false)
   }
   assert.equal(ReadDocumentResponseSchema.safeParse(fixture.document).success, false)
+})
+
+test("execution requests require an explicit nonempty snapshot", () => {
+  for (const invalid of [{ args: {} }, { snapshot: "", args: {} }, { snapshot: 42, args: {} }]) {
+    assert.equal(ExecuteToolRequestSchema.safeParse(invalid).success, false)
+  }
 })

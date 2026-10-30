@@ -131,15 +131,18 @@ test("HTTP tool execution validates requests and applies edits through the host"
   for (const [name, body, type, status, error] of [
     ["text.insert", "{broken", "application/json", 400, "invalid_json"],
     ["text.insert", "{}", "application/json", 400, "invalid_request"],
-    ["text.insert", '{"args":{"text":42,"position":1}}', "application/json", 400, "invalid_arguments"],
-    ["text.insert", '{"args":{"text":"x","position":0}}', "application/json", 422, "not_applicable"],
+    ["text.insert", '{"args":{"text":42,"at":{"ref":"@n2","edge":"start"}}}', "application/json", 400, "invalid_arguments"],
+    ["text.insert", '{"args":{"text":"x","at":{"ref":"@n1","edge":"start"}}}', "application/json", 422, "not_applicable"],
+    ["text.insert", '{"args":{"text":"x","at":{"ref":"@n999","edge":"start"}}}', "application/json", 422, "unknown_reference"],
     ["missing", '{"args":{}}', "application/json", 404, "unknown_tool"],
     ["%ZZ", '{"args":{}}', "application/json", 400, "invalid_tool_name"],
     ["failing", '{"args":{}}', "application/json", 500, "tool_execution_failed"],
     ["text.insert", '{"args":{}}', "text/plain", 415, "unsupported_media_type"],
     ["text.insert", "x".repeat(1024 * 1024 + 1), "application/json", 413, "request_too_large"],
   ] as const) {
-    const response = await fetch(`${base}/${name}`, { method: "POST", headers: { "Content-Type": type }, body })
+    const requestBody = body.startsWith('{"args"')
+      ? JSON.stringify({ ...JSON.parse(body), snapshot: initial.snapshot }) : body
+    const response = await fetch(`${base}/${name}`, { method: "POST", headers: { "Content-Type": type }, body: requestBody })
     expect(response.status).toBe(status)
     expect(await response.json()).toEqual({ error })
     expect(core.read()).toEqual(initial)
@@ -147,7 +150,7 @@ test("HTTP tool execution validates requests and applies edits through the host"
   expect(dispatchTransaction).not.toHaveBeenCalled()
   const response = await fetch(`${base}/text.insert`, {
     method: "POST", headers: { "Content-Type": "application/json; charset=utf-8" },
-    body: JSON.stringify({ args: { position: 1, text: "New " } }),
+    body: JSON.stringify({ snapshot: initial.snapshot, args: { at: { ref: "@n2", edge: "start" }, text: "New " } }),
   })
   expect(response.status).toBe(200)
   expect(await response.json()).toEqual(core.read())
@@ -156,10 +159,39 @@ test("HTTP tool execution validates requests and applies edits through the host"
   expect(await (await fetch(url)).json()).toEqual(core.read())
   const readonly = await serve(createCore({ getState: () => state, tools: [insertText] }))
   const unavailable = await fetch(readonly.url.replace(/document$/, "tools/text.insert"), {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: '{"args":{"position":1,"text":"x"}}',
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ snapshot: "unavailable", args: { at: { ref: "@n2", edge: "start" }, text: "x" } }),
   })
   expect(unavailable.status).toBe(503)
   expect(await unavailable.json()).toEqual({ error: "dispatch_not_configured" })
+})
+
+test("HTTP execution requires snapshot context and rejects host edits before running tools", async () => {
+  let state = EditorState.create({ doc: markedDocument() })
+  const execute = vi.fn(({ state }) => state.tr)
+  const dispatchTransaction = vi.fn()
+  const tool = defineTool({ name: "inspect", input: z.strictObject({}), execute })
+  const core = createCore({ getState: () => state, tools: [tool], dispatchTransaction })
+  const { url } = await serve(core)
+  async function submit(body: unknown) {
+    return fetch(url.replace(/document$/, "tools/inspect"), {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    })
+  }
+  for (const body of [{ args: {} }, { snapshot: "", args: {} }, { snapshot: 42, args: {} }]) {
+    const response = await submit(body)
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error: "invalid_request" })
+  }
+  const unavailable = await submit({ snapshot: "not-read", args: {} })
+  expect(unavailable.status).toBe(409)
+  expect(await unavailable.json()).toEqual({ error: "snapshot_unavailable" })
+  const original = await (await fetch(url)).json()
+  state = state.apply(state.tr.insertText("Host ", 1))
+  const stale = await submit({ snapshot: original.snapshot, args: {} })
+  expect(stale.status).toBe(409)
+  expect(await stale.json()).toEqual({ error: "stale_snapshot" })
+  expect(execute).not.toHaveBeenCalled()
+  expect(dispatchTransaction).not.toHaveBeenCalled()
 })
 
 test("HTTP envelope validation preserves reserved argument keys for custom tools", async () => {
@@ -172,9 +204,9 @@ test("HTTP envelope validation preserves reserved argument keys for custom tools
   })
   const { url } = await serve(core)
   const args = JSON.parse('{"nested":{"__proto__":{"custom":true},"safe":1}}')
-  const expected = core.createTransaction("inspect", args).doc.toJSON()
+  const expected = core.createTransaction("inspect", args, { snapshot: core.read().snapshot }).doc.toJSON()
   const response = await fetch(url.replace(/document$/, "tools/inspect"), {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ args }),
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ snapshot: core.read().snapshot, args }),
   })
   expect(response.status).toBe(200)
   expectDocument(await response.json(), expected)
@@ -199,7 +231,7 @@ test("Zod errors from handlers and host callbacks are execution failures", async
     const name = failAt === "handler" ? "handler" : "text.insert"
     const response = await fetch(url.replace(/document$/, `tools/${name}`), {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ args: failAt === "handler" ? {} : { position: 1, text: "Applied " } }),
+      body: JSON.stringify({ snapshot: core.read().snapshot, args: failAt === "handler" ? {} : { at: { ref: "@n2", edge: "start" }, text: "Applied " } }),
     })
     expect(response.status).toBe(500)
     expect(await response.json()).toEqual({ error: "tool_execution_failed" })
@@ -242,7 +274,7 @@ test("execution snapshots describe actual host plugin results and preserve scope
     const { url } = await serve(core)
     const response = await fetch(url.replace(/document$/, "tools/text.insert"), {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ args: { position: 1, text: "CLI " } }),
+      body: JSON.stringify({ snapshot: before.snapshot, args: { at: { ref: "@n2", edge: "start" }, text: "CLI " } }),
     })
     expect(response.status).toBe(200)
     const snapshot = await response.json()

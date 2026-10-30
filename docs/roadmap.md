@@ -14,9 +14,10 @@ work, not implemented functionality or a stable public API.
 - Vitest harness with ProseMirror test-builder fixtures, per-test servers,
   captured CLI results, temporary Go builds, and Go-aware watch reruns.
 
-Label-based targeting, draft state, and browser bridges remain unimplemented.
+Single-call label-based targeting is implemented. Batch reference tracking, draft
+state, and browser bridges remain unimplemented.
 
-## Current milestone: document labeling, stage 1 — implemented
+## Document labeling, stage 1 — implemented
 
 See the [document labeling plan](document-labeling.md) for the default response
 contract, label allocation, snapshot scope, visualization, and acceptance checks.
@@ -29,7 +30,29 @@ contract, label allocation, snapshot scope, visualization, and acceptance checks
   with an internal path index and pretty-printed JSON visualization.
 - Update Zod/TS/Go contracts, examples, and harness assertions together.
 
-Tools continue using positions until stage 2 adds label-based targeting.
+`text.insert` now uses labels and semantic edges under stage 2 increment 1.
+
+## Current milestone: reference-based editing, stage 2 — in progress
+
+See the [reference-based editing plan](reference-targeting.md) for selectors,
+snapshot checks, continuity rules, staged execution, and acceptance checks.
+
+- Require the snapshot associated with submitted labels for single and batch calls.
+- Add node/mark selectors and semantic edges so CLI users need no absolute positions.
+- Track the original references through staged edits without relabeling between
+  calls; invalidate deleted or ambiguous targets instead of silently retargeting.
+- Discard staged edits and tracking on failure; dispatch once on success and return
+  the actual host document's labeled snapshot.
+- Extend tool discovery, Zod/TS/Go contracts, server/CLI submission, and harness tests.
+
+Increment 1 is implemented: core retains the snapshot index, validates execution
+context, and provides node/mark/point resolvers. `text.insert` accepts a selector;
+the existing single-call HTTP/CLI path forwards explicit snapshot context.
+Resolution after an earlier staged document edit currently fails safely until
+increment 2 adds tracking. Remote batch submission remains increment 3.
+
+Durable identities across requests and aliases for newly created batch content
+remain deferred.
 
 ## Local tools — implemented
 
@@ -59,12 +82,13 @@ Drafts and durable atomic publication remain future work.
 
 ## Basic remote tool execution — implemented
 
-- Go `run NAME --args JSON` sends POST `/tools/:name` with a strict `{ args }`
+- Go `run NAME --snapshot ID --args JSON` sends POST `/tools/:name` with a strict `{ snapshot, args }`
   envelope. The server invokes core dispatch and returns current document JSON.
 - The example and harness configure a host callback that applies transactions.
 - CLI tests insert text and read the changed document, including custom prefixes
   and rejected calls. Shared protocol checks cover the execution request.
-- Arguments still use positions. References, remote batches, revisions, retry
+- `text.insert` uses reference selectors and rejects stale snapshots. Remote
+  batches, durable revisions, retry
   deduplication, durable persistence, and authorization remain future work.
 
 ## Schema discovery — implemented

@@ -25,7 +25,8 @@ has an `@n...` `$ref` and each mark occurrence has an `@m...` `$ref`, directly i
 the pretty-printed document JSON. Labels are always present, with no raw mode.
 An unchanged document keeps its snapshot scope; edits observed by the next read
 create a new scope. Use the snapshot and label together when interpreting output;
-labels are not stable identities across edits and are not yet tool arguments.
+labels are not stable identities across edits. Tools accept selectors from the
+snapshot supplied with the command.
 
 `get schema` returns a small overview; `nodes` and `marks` list names in schema
 order. Supplying a name returns that type's attributes, constraints, and behavior.
@@ -43,16 +44,21 @@ These commands use GET `/tools` and `/tools/:name` under the configured prefix.
 Run a registered tool using JSON arguments (default `{}`):
 
 ```sh
-../../bin/pmrest run text.insert --args '{"position":1,"text":"Hello "}'
+../../bin/pmrest get
+# Copy the snapshot ID from this read, and select a node label from its document.
+../../bin/pmrest run text.insert --snapshot ID_FROM_GET --args '{"at":{"ref":"@n2","edge":"start"},"text":"Hello "}'
 ../../bin/pmrest get
 ```
 
-`run` posts `{ "args": ... }` to `/tools/:name` and prints the document read back
+`run` requires `--snapshot` and posts `{ "snapshot": "...", "args": ... }` to
+`/tools/:name`, then prints the document read back
 from the host after dispatch. It uses the same connection flags as `get`, makes
 no assumptions about custom tool argument shapes, and preserves JSON numbers in
 the outgoing request. HTTP failures include the server's error code on stderr.
-There are no automatic retries. Position arguments are the current document's
-ProseMirror coordinates; label-based targeting and remote batches are not implemented.
+There are no automatic retries or automatic snapshot refreshes. An obsolete
+snapshot returns HTTP 409; read again and choose labels from the new document.
+`text.insert` takes a node edge (`before`, `after`, `start`, or `end`) instead of
+an absolute position. Remote batches and automatic context storage remain future work.
 
 Use Go 1.24+. There are no external Go dependencies. The module path is local
 until a repository publication path is chosen. Generated protocol code comes from

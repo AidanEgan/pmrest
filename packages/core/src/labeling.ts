@@ -2,7 +2,7 @@ import type { Node } from "prosemirror-model"
 import * as z from "zod"
 import type { LabeledNode } from "./protocol.js"
 
-type LabelTarget = { kind: "node"; path: number[] } | { kind: "mark"; path: number[]; markIndex: number }
+export type LabelTarget = { kind: "node"; path: number[] } | { kind: "mark"; path: number[]; markIndex: number }
 
 const documentJSONSchema = z.json()
 type JSONValue = z.infer<typeof documentJSONSchema>

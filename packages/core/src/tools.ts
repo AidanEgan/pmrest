@@ -1,9 +1,15 @@
 import type { EditorState, Transaction } from "prosemirror-state"
 import * as z from "zod"
 import type { ReadToolResponse } from "./protocol.js"
+import type { ReferenceResolver } from "./references.js"
 
 export interface ToolContext {
   readonly state: EditorState
+  readonly refs: ReferenceResolver
+}
+
+export interface ToolExecutionOptions {
+  readonly snapshot: string
 }
 
 export interface ToolCall {
