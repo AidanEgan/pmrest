@@ -5,6 +5,7 @@ import {
   CommandEnvelopeSchema, ListMarkTypesResponseSchema, ListNodeTypesResponseSchema,
   ListToolsResponseSchema, ReadToolResponseSchema,
   ExecuteToolRequestSchema,
+  ReadDocumentResponseSchema,
   ReadMarkTypeResponseSchema, ReadNodeTypeResponseSchema, ReadSchemaOverviewResponseSchema,
 } from "@pmrest/core/protocol"
 
@@ -54,4 +55,15 @@ test("the envelope rejects malformed input and non-JSON arguments", () => {
   ]) {
     assert.equal(CommandEnvelopeSchema.safeParse(invalid).success, false)
   }
+})
+
+test("the labeled document fixture validates node and mark labels recursively", async () => {
+  const fixture = JSON.parse(await readFile(new URL("../../protocol/fixtures/labeled-document.json", import.meta.url), "utf8"))
+  assert.deepEqual(ReadDocumentResponseSchema.parse(fixture), fixture)
+  for (const field of ["$ref", "type"]) {
+    const invalid = structuredClone(fixture)
+    delete invalid.document.content[0].content[1].marks[0][field]
+    assert.equal(ReadDocumentResponseSchema.safeParse(invalid).success, false)
+  }
+  assert.equal(ReadDocumentResponseSchema.safeParse(fixture.document).success, false)
 })

@@ -1,4 +1,5 @@
-import { EditorState } from "prosemirror-state"
+import { expectDocument } from "../helpers/labeled-document.js"
+import { EditorState, Plugin } from "prosemirror-state"
 import { expect, onTestFinished, test, vi } from "vitest"
 import { createCore, defineTool } from "@pmrest/core"
 import * as z from "zod"
@@ -28,7 +29,7 @@ test("HTTP reads use fresh state and return 404, 405, and safe 500 errors", asyn
   expect(response.status).toBe(200)
   expect(response.headers.get("content-type")).toContain("application/json")
   expect(response.headers.get("cache-control")).toBe("no-store")
-  expect(await response.json()).toEqual(state.doc.toJSON())
+  expectDocument(await response.json(), state.doc.toJSON())
   expect((await fetch(`${url}/missing`)).status).toBe(404)
   const method = await fetch(url, { method: "POST" })
   expect(method.status).toBe(405)
@@ -121,10 +122,10 @@ test("HTTP tool discovery handles names, methods, and safe errors without execut
 
 test("HTTP tool execution validates requests and applies edits through the host", async () => {
   let state = EditorState.create({ doc: markedDocument() })
-  const initial = state.doc.toJSON()
   const failing = defineTool({ name: "failing", input: z.strictObject({}), execute: () => { throw new Error("private failure") } })
   const dispatchTransaction = vi.fn((transaction) => { state = state.apply(transaction) })
   const core = createCore({ getState: () => state, dispatchTransaction, tools: [insertText, failing] })
+  const initial = core.read()
   const { url } = await serve(core)
   const base = url.replace(/document$/, "tools")
   for (const [name, body, type, status, error] of [
@@ -176,8 +177,8 @@ test("HTTP envelope validation preserves reserved argument keys for custom tools
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ args }),
   })
   expect(response.status).toBe(200)
-  expect(await response.json()).toEqual(expected)
-  expect(core.read()).toEqual(expected)
+  expectDocument(await response.json(), expected)
+  expectDocument(core.read(), expected)
 })
 
 test("Zod errors from handlers and host callbacks are execution failures", async () => {
@@ -219,4 +220,39 @@ test("HTTP execution rejects malformed UTF-8 before invoking a tool", async () =
   expect(response.status).toBe(400)
   expect(await response.json()).toEqual({ error: "invalid_json" })
   expect(dispatchTransaction).not.toHaveBeenCalled()
+})
+
+test("execution snapshots describe actual host plugin results and preserve scope on rejection", async () => {
+  for (const reject of [false, true]) {
+    const plugin = new Plugin({
+      filterTransaction: () => !reject,
+      appendTransaction(transactions, _oldState, state) {
+        if (transactions.some(transaction => transaction.docChanged) &&
+            !transactions.some(transaction => transaction.getMeta("host"))) {
+          return state.tr.insertText("Host ", 1).setMeta("host", true)
+        }
+        return null
+      },
+    })
+    let state = EditorState.create({ doc: markedDocument(), plugins: [plugin] })
+    const core = createCore({ getState: () => state, tools: [insertText],
+      dispatchTransaction: transaction => { state = state.apply(transaction) },
+    })
+    const before = core.read()
+    const { url } = await serve(core)
+    const response = await fetch(url.replace(/document$/, "tools/text.insert"), {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ args: { position: 1, text: "CLI " } }),
+    })
+    expect(response.status).toBe(200)
+    const snapshot = await response.json()
+    expectDocument(snapshot, state.doc.toJSON())
+    expect(snapshot).toEqual(core.read())
+    expect(await (await fetch(url)).json()).toEqual(snapshot)
+    if (reject) expect(snapshot).toEqual(before)
+    else {
+      expect(state.doc.textContent).toContain("Host CLI Hello")
+      expect(snapshot.snapshot).not.toBe(before.snapshot)
+    }
+  }
 })

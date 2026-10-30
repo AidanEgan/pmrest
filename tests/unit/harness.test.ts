@@ -1,3 +1,4 @@
+import { expectDocument } from "../helpers/labeled-document.js"
 import { expect, test } from "vitest"
 import { Schema } from "prosemirror-model"
 import { startHarness } from "../helpers/harness.js"
@@ -28,7 +29,7 @@ test("the harness uses the supplied document's schema", async () => {
   const document = custom.node("article", null, [custom.text("Custom schema")])
   const harness = await startHarness({ document, binary: "unused" })
   try {
-    expect(await (await fetch(harness.url)).json()).toEqual(document.toJSON())
+    expectDocument(await (await fetch(harness.url)).json(), document.toJSON())
   } finally {
     await harness.close()
   }
@@ -45,9 +46,9 @@ test("harness instances isolate documents and release resources independently", 
     const second = await startHarness({ document: doc(p("Second")), binary: "unused" })
     try {
       expect(first.url).not.toBe(second.url)
-      expect(await (await fetch(first.url)).json()).toEqual(doc(p("First")).toJSON())
+      expectDocument(await (await fetch(first.url)).json(), doc(p("First")).toJSON())
       await first.close()
-      expect(await (await fetch(second.url)).json()).toEqual(doc(p("Second")).toJSON())
+      expectDocument(await (await fetch(second.url)).json(), doc(p("Second")).toJSON())
     } finally {
       await second.close()
     }

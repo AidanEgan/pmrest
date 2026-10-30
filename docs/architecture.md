@@ -1,7 +1,8 @@
 # Architecture plan
 
-Status: document reads and schema discovery are implemented.
-`@pmrest/core` reads current document JSON and describes schema types;
+Status: labeled document reads, schema/tool discovery, and local/remote tool
+execution are implemented. Draft/session APIs below remain future work.
+`@pmrest/core` reads current document snapshots and describes schema types;
 `@pmrest/server-vanilla` exposes them through Node HTTP; the Go CLI
 fetches and formats them. The design below describes future editing behavior,
 not implemented draft/command APIs.
@@ -12,7 +13,7 @@ not implemented draft/command APIs.
 basePath })` serves GET at `<basePath>/document`; defaults are localhost, 3000,
 and /pmrest. The Go `get` command accepts matching flags. The server and current
 EditorState live in one Node process; no separate browser connection is assumed.
-No references, mutation, revisions, drafts, or persistence are needed for reads.
+Reads add snapshot-scoped labels without draft state, persistence, or target resolution.
 
 The runner scaffold is now core. Vanilla server hosting is a separate package;
 applications can instead use the network-free core through their own adapter.
@@ -89,6 +90,17 @@ state is separate from the saved/live document. No runner operation implicitly
 saves a document or publishes changes to collaborators.
 
 ## References and annotated JSON
+
+Stage 1 is specified in the [document labeling plan](document-labeling.md).
+It makes `{ snapshot, document }` the default core/HTTP document response,
+including successful tool execution responses. `$ref` fields are embedded in
+returned node and mark JSON; runtime documents and attributes remain untouched.
+`pmrest get` displays this representation automatically. Verification uses the
+host's raw `doc.toJSON()`; no alternate raw CLI mode is planned.
+
+Stage 1 labels are deterministic occurrence identifiers scoped to a snapshot.
+They do not yet identify tool targets. The draft-lifecycle bullets below describe
+future reference behavior, not guarantees of persistent stage 1 labels.
 
 - Label nodes and individual mark occurrences in an output view, using reserved
   metadata such as `$ref`. Metadata never becomes document attributes.

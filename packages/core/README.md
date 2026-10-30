@@ -5,7 +5,7 @@ A network-free document API over an application's current ProseMirror `EditorSta
 ```ts
 import { createCore } from "@pmrest/core"
 const core = createCore({ getState: () => editorState })
-const json = core.read()
+const snapshot = core.read()
 const overview = core.readSchemaOverview()
 const nodes = core.listNodeTypes()
 const node = core.readNodeType("paragraph")
@@ -13,8 +13,24 @@ const marks = core.listMarkTypes()
 const mark = core.readMarkType("link")
 ```
 
-Reads call the getter afresh and return document JSON with marks and custom
-attributes intact. The returned JSON is detached from the document state.
+Reads capture the getter's current document once and return `{ snapshot, document }`.
+`document` preserves ProseMirror JSON, adding `$ref` directly to each node and
+mark occurrence. `@n1`, `@n2`, ... label nodes in traversal order; `@m1`, `@m2`, ...
+label marks on each node before traversing children. Root, text, and atomic nodes
+all receive labels, including the children of non-leaf atoms. Labels identify
+occurrences: shared immutable nodes or equal marks at different paths get
+different labels. Attributes, including application `$ref` keys, are preserved.
+
+`snapshot` is opaque, stable for an unchanged observed document, and renewed on
+an observed document change. Selection or plugin-state updates alone do not
+change it. Observing A, then B, then A creates distinct scopes. The pair
+`(snapshot, $ref)` scopes a label; labels alone do not promise durable identity.
+Scopes are local to this core lifetime and are not persisted revisions.
+
+The returned JSON is detached from the document state. It is the default read
+format, with no raw read mode. Verify source content using `state.doc.toJSON()`.
+An internal pure projection builds a path index without adding a target resolver;
+tools still accept positions. See [stage 1 labeling](../../docs/document-labeling.md).
 The application supplies its ProseMirror runtime through the peer dependency.
 
 Schema operations also call the getter afresh. Lists preserve declaration order;
@@ -35,7 +51,7 @@ descriptors have `kind: "none"`, `kind: "type"` plus an `expression`, or
 does not run validators or guarantee that an edit fits a particular position.
 
 The `./protocol` export contains Zod wire schemas and inferred TypeScript types.
-`ReadDocumentResponseSchema` checks JSON compatibility and a document type field;
+`ReadDocumentResponseSchema` checks the envelope and recursive labeled node/mark JSON;
 it is not a substitute for the application's ProseMirror schema. The command
 envelope is reserved for future editing work.
 

@@ -51,10 +51,20 @@ References: [zod-to-ts](https://github.com/sachinraja/zod-to-ts),
 [Zod inference](https://zod.dev/basics), and
 [Quicktype TypeScript input](https://github.com/glideapps/quicktype#generating-code-from-typescript-experimental).
 
-`ReadDocumentResponse` describes the raw JSON document generically, preserving
-schema-specific fields. The CLI formats raw response bytes to avoid loss of
+`ReadDocumentResponse` is `{ snapshot, document }`, with recursive labeled node
+and mark JSON. The canonical ProseMirror fields are validated, with arbitrary
+JSON attributes preserved. The CLI formats raw response bytes to avoid loss of
 unknown fields or numeric precision; generated definitions remain available for
 future typed clients. The server reads through core's Zod-checked JSON output.
+
+`fixtures/labeled-document.json` is shared by Zod and Go round-trip checks and
+contains text, attributes, multiple marks, and a marked inline atom. `$ref` is
+projection metadata on nodes and marks; an attribute named `$ref` is ordinary
+application data. Snapshot identifiers are opaque, not persisted revisions.
+Core validates the projection without adopting Zod's record clone, which strips
+reserved JSON keys. Consumers requiring exact JSON should likewise retain the
+original validated response. Labels and snapshot scope are the default contract
+for both document GET and successful execution responses.
 
 Schema discovery adds overview, node/mark name lists, and individual node/mark
 descriptor response types. `fixtures/schema-discovery.json` is shared by Zod and

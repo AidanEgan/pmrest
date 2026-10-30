@@ -20,6 +20,13 @@ The CLI formats raw JSON without decoding it into fixed node types, preserving
 unknown attributes and large numeric literals. Errors go to stderr and exit 1.
 The request timeout is ten seconds. `get --help` lists options.
 
+`get` and successful `run` responses print `{ snapshot, document }`. Each node
+has an `@n...` `$ref` and each mark occurrence has an `@m...` `$ref`, directly in
+the pretty-printed document JSON. Labels are always present, with no raw mode.
+An unchanged document keeps its snapshot scope; edits observed by the next read
+create a new scope. Use the snapshot and label together when interpreting output;
+labels are not stable identities across edits and are not yet tool arguments.
+
 `get schema` returns a small overview; `nodes` and `marks` list names in schema
 order. Supplying a name returns that type's attributes, constraints, and behavior.
 Discovery uses `/schema`, `/schema/nodes[/name]`, and `/schema/marks[/name]` under
@@ -45,7 +52,7 @@ from the host after dispatch. It uses the same connection flags as `get`, makes
 no assumptions about custom tool argument shapes, and preserves JSON numbers in
 the outgoing request. HTTP failures include the server's error code on stderr.
 There are no automatic retries. Position arguments are the current document's
-ProseMirror coordinates; references and remote batches are not implemented.
+ProseMirror coordinates; label-based targeting and remote batches are not implemented.
 
 Use Go 1.24+. There are no external Go dependencies. The module path is local
 until a repository publication path is chosen. Generated protocol code comes from

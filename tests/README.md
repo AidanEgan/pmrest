@@ -37,6 +37,7 @@ Add a file under `tests/integration/`:
 import { expect } from "vitest"
 import { test } from "../helpers/integration.js"
 import { doc, p, strong } from "../fixtures/documents.js"
+import { expectDocument } from "../helpers/labeled-document.js"
 
 const scenario = test.extend({
   document: doc(p("Hello ", strong("Ada"))),
@@ -48,7 +49,7 @@ scenario("get returns marked text", async ({ harness, document }) => {
 
   expect(result.exitCode).toBe(0)
   expect(result.stderr).toBe("")
-  expect(JSON.parse(result.stdout)).toEqual(document.toJSON())
+  expectDocument(JSON.parse(result.stdout), document.toJSON())
 })
 ```
 
@@ -125,7 +126,14 @@ expect(document.tag.end).toBe(10)
 ```
 
 Tags are fixture metadata and do not appear in document JSON. They are unrelated
-to the future user-facing reference table.
+to the snapshot-scoped `$ref` labels returned by document reads.
+
+`expectDocument(response, expectedJSON)` validates the labeled envelope and then
+compares its document after stripping only node/mark labels. It preserves
+attribute data, including application `$ref` fields. Tests can also compare
+snapshot identifiers directly to verify scope changes after edits or stable
+scope across unchanged reads. `unit/labeling.test.ts` checks the projection index,
+shared occurrences, atoms, and source immutability.
 
 Prefer explicit expected documents for edit scenarios. Snapshots are available
 through Vitest, but aren't automatically generated or updated by the harness.

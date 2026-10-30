@@ -11,6 +11,12 @@ trailing slashes in the prefix are normalized. Port 0 is supported for tests.
 The promise resolves after listening, rejects on startup errors, and returns the
 Node `http.Server`, which the caller owns and closes using `server.close()`.
 
+Document reads and successful tool execution both return `{ snapshot, document }`.
+The document contains `$ref` labels on every node and mark occurrence by default.
+The adapter forwards core's snapshot; it does not allocate its own labels or
+snapshot identifiers. A subsequent GET of an unchanged document returns the same
+snapshot scope. Label-based tool targeting remains future work.
+
 Schema discovery uses the same prefix:
 
 - `GET /pmrest/schema`: top node type and discovery resources.

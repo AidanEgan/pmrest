@@ -1,4 +1,5 @@
 import type { EditorState, Transaction } from "prosemirror-state"
+import type { Node } from "prosemirror-model"
 import {
   ListMarkTypesResponseSchema, ListNodeTypesResponseSchema, ReadDocumentResponseSchema,
   ListToolsResponseSchema, ReadToolResponseSchema,
@@ -12,6 +13,7 @@ import type {
 import { describeAttributes, markTypeNames, nodeTypeNames, UnknownSchemaTypeError } from "./schema.js"
 import { defineTool, describeTool, parseToolInput, summarizeTool, ToolBatchError, ToolError } from "./tools.js"
 import type { ToolCall, ToolDefinition } from "./tools.js"
+import { labelDocument } from "./labeling.js"
 
 export { UnknownSchemaTypeError } from "./schema.js"
 export { defineTool, ToolBatchError, ToolError, ToolInputError } from "./tools.js"
@@ -36,6 +38,8 @@ export function createCore({ getState, dispatchTransaction, tools = [] }: {
   dispatchTransaction?: (transaction: Transaction) => void
   tools?: readonly ToolDefinition[]
 }): Core {
+  let observedDocument: Node | undefined
+  let snapshot: string | undefined
   const registry = new Map<string, ToolDefinition>()
   for (const definition of tools) {
     const tool = defineTool(definition)
@@ -110,7 +114,15 @@ export function createCore({ getState, dispatchTransaction, tools = [] }: {
       dispatchTransaction(combined)
     },
     read() {
-      return ReadDocumentResponseSchema.parse(getState().doc.toJSON())
+      const source = getState().doc
+      const { document } = labelDocument(source)
+      const unchanged = observedDocument?.eq(source)
+      const response = { snapshot: unchanged ? snapshot! : crypto.randomUUID(), document }
+      // Validate without using Zod's clone, which drops reserved JSON keys.
+      ReadDocumentResponseSchema.parse(response)
+      observedDocument = source
+      snapshot = response.snapshot
+      return response
     },
     readSchemaOverview() {
       return ReadSchemaOverviewResponseSchema.parse({

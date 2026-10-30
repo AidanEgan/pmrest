@@ -114,3 +114,28 @@ func TestToolDiscoveryJSONRoundTrip(t *testing.T) {
 		})
 	}
 }
+
+func TestLabeledDocumentJSONRoundTrip(t *testing.T) {
+	data, err := os.ReadFile("../../../../protocol/fixtures/labeled-document.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var response ReadDocumentResponse
+	if err := json.Unmarshal(data, &response); err != nil {
+		t.Fatal(err)
+	}
+	output, err := json.Marshal(response)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var expected, actual any
+	if err := json.Unmarshal(data, &expected); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(output, &actual); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(expected, actual) {
+		t.Fatalf("document data changed:\nwant %s\ngot %s", data, output)
+	}
+}

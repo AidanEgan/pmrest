@@ -29,9 +29,28 @@ In another terminal:
 ```
 
 The default URL is `http://localhost:3000/pmrest/document`. The response is the
-current document JSON, not the editor schema definition. The CLI prints formatted
+current labeled snapshot, `{ snapshot, document }`. The CLI prints formatted
 JSON to stdout, preserves custom fields and numeric literals, and writes failures
 to stderr with exit status 1.
+
+Labels appear directly beside the nodes and mark occurrences they identify:
+
+```json
+{
+  "snapshot": "opaque-snapshot-id",
+  "document": {
+    "$ref": "@n1",
+    "type": "doc",
+    "content": [{ "$ref": "@n2", "type": "paragraph" }]
+  }
+}
+```
+
+This excerpt illustrates the envelope; actual output retains all text,
+attributes, children, and marks. Labels are always included. Snapshot scope stays
+stable for an unchanged observed document and changes after an observed edit.
+Labels are output metadata, not attributes stored in the editor. Tools still
+accept positions; label-based targeting is a later stage.
 
 For a custom route prefix:
 
@@ -46,7 +65,7 @@ HOST=127.0.0.1 PORT=3001 BASE_PATH=/api/pmrest npm run example
 import { createCore } from "@pmrest/core"
 
 const core = createCore({ getState: () => editorState })
-const document = core.read()
+const snapshot = core.read()
 const nodes = core.listNodeTypes()
 const paragraph = core.readNodeType("paragraph")
 const marks = core.listMarkTypes()
@@ -54,8 +73,8 @@ const link = core.readMarkType("link")
 ```
 
 The getter supplies the current `EditorState` on every read, so replacing that
-state does not leave the core reading an old snapshot. Core returns document
-`toJSON()` data checked for JSON-compatible wire values. It neither modifies the
+state does not leave the core reading an old snapshot. Core returns a snapshot
+envelope with annotated `toJSON()` data checked for JSON-compatible wire values. It neither modifies the
 state nor includes the selection or plugin state. No separate schema argument
 is needed for reading.
 
@@ -88,7 +107,7 @@ const server = await startServer({
 ```
 
 The server uses Node's HTTP implementation without a framework. Each GET reads
-fresh document state and returns it directly, with no response envelope. Custom
+fresh document state and returns the labeled `{ snapshot, document }` envelope. Custom
 prefixes and trailing slashes are supported; `basePath: "/"` exposes `/document`.
 Unknown routes return 404, unsupported methods return 405, and read failures
 return a generic JSON error with status 500. Startup rejects if it cannot listen.
@@ -164,8 +183,8 @@ custom runtime checks remain authoritative. See [tool discovery](packages/core/R
 
 The HTTP server and CLI implement reads, discovery, and single-tool execution.
 `pmrest run NAME --args JSON` posts to `/tools/:name` and prints the current
-document after host dispatch. Position arguments are temporary; references will
-come later. Drafts, revision checks, references/annotations, authentication, HTTPS hosting, and browser
+snapshot after host dispatch. Position arguments are temporary; label-based
+targeting comes later. Drafts, revision checks, authentication, HTTPS hosting, and browser
 bridging are not implemented. The earlier command envelope remains provisional
 and unused by GET.
 There is no OpenAPI or generated HTTP client. See [protocol generation](protocol/README.md),

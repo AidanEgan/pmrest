@@ -1,3 +1,4 @@
+import { expectDocument } from "../helpers/labeled-document.js"
 import { expect } from "vitest"
 import { test } from "../helpers/integration.js"
 import { doc, p, markedDocument } from "../fixtures/documents.js"
@@ -10,7 +11,7 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
     const result = await harness.cli(["get"])
     expect(result.exitCode).toBe(0)
     expect(result.stderr).toBe("")
-    expect(JSON.parse(result.stdout)).toEqual(document.toJSON())
+    expectDocument(JSON.parse(result.stdout), document.toJSON())
   })
 }
 
@@ -35,7 +36,7 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
       excludedMarks: [], attributes: { href: { required: true, validation: { kind: "type", expression: "string" } } },
     })
     expect(await get("nodes", "mention")).toMatchObject({ isAtom: true, isInline: true })
-    expect(JSON.parse((await harness.cli(["get"])).stdout)).toEqual(document.toJSON())
+    expectDocument(JSON.parse((await harness.cli(["get"])).stdout), document.toJSON())
     for (const resource of ["nodes", "marks"]) {
       const result = await harness.cli(["get", "schema", resource, "missing"])
       expect(result.exitCode).toBe(1)
@@ -64,7 +65,7 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
     expect(missing.exitCode).toBe(1)
     expect(missing.stdout).toBe("")
     expect(missing.stderr).toContain("404")
-    expect(JSON.parse((await harness.cli(["get"])).stdout)).toEqual(document.toJSON())
+    expectDocument(JSON.parse((await harness.cli(["get"])).stdout), document.toJSON())
   })
 }
 
@@ -78,17 +79,20 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
   const editing = test.extend({ basePath, tools: [insertText] })
   editing(`CLI inserts text and subsequent reads observe the edit at ${basePath}`, async ({ harness }) => {
     const initial = await harness.cli(["get"])
-    expect(JSON.parse(initial.stdout)).toEqual(doc(p("Hello Ada")).toJSON())
+    expectDocument(JSON.parse(initial.stdout), doc(p("Hello Ada")).toJSON())
     const first = await harness.cli(["run", "text.insert", "--args", JSON.stringify({ position: 1, text: "New " })])
     expect(first.exitCode).toBe(0)
     expect(first.stderr).toBe("")
-    expect(JSON.parse(first.stdout)).toEqual(doc(p("New Hello Ada")).toJSON())
+    expectDocument(JSON.parse(first.stdout), doc(p("New Hello Ada")).toJSON())
     const second = await harness.cli(["run", "text.insert", "--args", JSON.stringify({ position: 14, text: "!" })])
     expect(second.exitCode).toBe(0)
-    expect(JSON.parse(second.stdout)).toEqual(doc(p("New Hello Ada!")).toJSON())
+    expectDocument(JSON.parse(second.stdout), doc(p("New Hello Ada!")).toJSON())
     const read = await harness.cli(["get"])
     expect(read.exitCode).toBe(0)
-    expect(JSON.parse(read.stdout)).toEqual(doc(p("New Hello Ada!")).toJSON())
+    expectDocument(JSON.parse(read.stdout), doc(p("New Hello Ada!")).toJSON())
+    expect(JSON.parse(first.stdout).snapshot).not.toBe(JSON.parse(initial.stdout).snapshot)
+    expect(JSON.parse(second.stdout).snapshot).not.toBe(JSON.parse(first.stdout).snapshot)
+    expect(JSON.parse(read.stdout)).toEqual(JSON.parse(second.stdout))
     for (const [name, args, error] of [
       ["missing", "{}", "unknown_tool"],
       ["text.insert", '{"position":1,"text":42}', "invalid_arguments"],
@@ -100,7 +104,7 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
       expect(result.stdout).toBe("")
       expect(result.stderr).toContain(error!)
     }
-    expect(JSON.parse((await harness.cli(["get"])).stdout)).toEqual(doc(p("New Hello Ada!")).toJSON())
+    expect(JSON.parse((await harness.cli(["get"])).stdout)).toEqual(JSON.parse(second.stdout))
   })
 }
 
@@ -109,7 +113,7 @@ marked("get preserves marks, an atom, and custom attributes across repeated comm
     const result = await harness.cli(["get"])
     expect(result.exitCode).toBe(0)
     expect(result.stderr).toBe("")
-    expect(JSON.parse(result.stdout)).toEqual(document.toJSON())
+    expectDocument(JSON.parse(result.stdout), document.toJSON())
   }
 })
 
@@ -127,5 +131,5 @@ test("CLI failures are assertable results with empty stdout", async ({ harness }
 test("separate scenarios own different servers and initial documents", async ({ harness }) => {
   // This test uses the default document, independent of the marked scenario.
   const result = await harness.cli(["get"])
-  expect(JSON.parse(result.stdout).content[0].content).toEqual([{ type: "text", text: "Hello Ada" }])
+  expectDocument(JSON.parse(result.stdout), doc(p("Hello Ada")).toJSON())
 })

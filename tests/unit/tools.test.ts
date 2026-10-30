@@ -1,3 +1,4 @@
+import { expectDocument } from "../helpers/labeled-document.js"
 import { EditorState, Plugin, TextSelection } from "prosemirror-state"
 import type { Transaction } from "prosemirror-state"
 import { createRequire } from "node:module"
@@ -14,12 +15,12 @@ test("core dispatches insertText through the host and reads fresh state", () => 
   const core = createCore({ getState: () => state, dispatchTransaction, tools: [insertText] })
   const transaction = core.createTransaction("text.insert", { position: 6, text: " Ada" })
   expect(transaction.doc.toJSON()).toEqual(doc(p("Hello Ada")).toJSON())
-  expect(core.read()).toEqual(doc(p("Hello")).toJSON())
+  expectDocument(core.read(), doc(p("Hello")).toJSON())
   expect(dispatchTransaction).not.toHaveBeenCalled()
   core.dispatchTool("text.insert", { position: 6, text: " Ada" })
-  expect(core.read()).toEqual(doc(p("Hello Ada")).toJSON())
+  expectDocument(core.read(), doc(p("Hello Ada")).toJSON())
   core.dispatchTool("text.insert", { position: 10, text: "!" })
-  expect(core.read()).toEqual(doc(p("Hello Ada!")).toJSON())
+  expectDocument(core.read(), doc(p("Hello Ada!")).toJSON())
   expect(dispatchTransaction).toHaveBeenCalledTimes(2)
 })
 
@@ -117,7 +118,7 @@ test("dispatchTools stages sequential edits and dispatches once, with plugin pro
     { name: "text.insert", args: { position: 6, text: " Ada" } },
     { name: "text.insert", args: { position: 10, text: "!" } },
   ])
-  expect(core.read()).toEqual(doc(p("Hello Ada!")).toJSON())
+  expectDocument(core.read(), doc(p("Hello Ada!")).toJSON())
   expect(dispatchTransaction).toHaveBeenCalledTimes(1)
   expect(filterTransaction).toHaveBeenCalledTimes(1)
   core.dispatchTools([])
@@ -145,7 +146,7 @@ test("a failed batch identifies the failing call and leaves host state unchanged
       expect(error).toBeInstanceOf(ToolBatchError)
       expect(error).toMatchObject({ index: 1, toolName: call.name, cause: expect.any(Error) })
     }
-    expect(core.read()).toEqual(doc(p("Hello")).toJSON())
+    expectDocument(core.read(), doc(p("Hello")).toJSON())
     expect(dispatchTransaction).not.toHaveBeenCalled()
   }
   expect(() => createCore({ getState: () => state }).dispatchTools([])).toThrow(

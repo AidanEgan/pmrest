@@ -14,7 +14,22 @@ work, not implemented functionality or a stable public API.
 - Vitest harness with ProseMirror test-builder fixtures, per-test servers,
   captured CLI results, temporary Go builds, and Go-aware watch reruns.
 
-References, draft state, and browser bridges remain unimplemented.
+Label-based targeting, draft state, and browser bridges remain unimplemented.
+
+## Current milestone: document labeling, stage 1 — implemented
+
+See the [document labeling plan](document-labeling.md) for the default response
+contract, label allocation, snapshot scope, visualization, and acceptance checks.
+
+- Make `core.read()`, document GET, and successful tool execution responses return
+  `{ snapshot, document }`, with `$ref` embedded in each node and mark occurrence.
+- Make labeled output the default for `pmrest get`, with no labeling opt-in or
+  raw CLI mode. Preserve original JSON content; labels remain output metadata.
+- Use deterministic occurrence labels scoped to an observed document snapshot,
+  with an internal path index and pretty-printed JSON visualization.
+- Update Zod/TS/Go contracts, examples, and harness assertions together.
+
+Tools continue using positions until stage 2 adds label-based targeting.
 
 ## Local tools — implemented
 
@@ -52,7 +67,7 @@ Drafts and durable atomic publication remain future work.
 - Arguments still use positions. References, remote batches, revisions, retry
   deduplication, durable persistence, and authorization remain future work.
 
-## Current milestone: incremental schema discovery — implemented
+## Schema discovery — implemented
 
 See [schema discovery](schema-discovery.md) for contracts, semantics,
 implementation order, and acceptance checks.

@@ -17,7 +17,7 @@ func TestGet(t *testing.T) {
 		body   string
 		fails  bool
 	}{
-		{"preserves JSON numbers and custom fields", 200, `{"type":"doc","attrs":{"number":9007199254740993,"custom":null}}`, false},
+		{"preserves JSON numbers and custom fields", 200, `{"snapshot":"fixture","document":{"$ref":"@n1","type":"doc","attrs":{"number":9007199254740993,"custom":null}}}`, false},
 		{"HTTP rejection", 500, `{"error":"failed"}`, true},
 		{"malformed JSON", 200, `{broken`, true},
 	} {
@@ -44,6 +44,9 @@ func TestGet(t *testing.T) {
 			}
 			if !tc.fails && !strings.Contains(stdout.String(), "9007199254740993") {
 				t.Fatal("number changed")
+			}
+			if !tc.fails && !strings.Contains(stdout.String(), `"$ref": "@n1"`) {
+				t.Fatal("label missing")
 			}
 		})
 	}
@@ -159,7 +162,7 @@ func TestRunTool(t *testing.T) {
 		if string(body) != `{"args":{"text":"Hi","number":9007199254740993}}` {
 			t.Errorf("unexpected body %s", body)
 		}
-		_, _ = w.Write([]byte(`{"type":"doc"}`))
+		_, _ = w.Write([]byte(`{"snapshot":"fixture","document":{"$ref":"@n1","type":"doc"}}`))
 	}))
 	defer server.Close()
 	host, port, err := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))

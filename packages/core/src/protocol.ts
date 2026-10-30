@@ -9,10 +9,27 @@ export const CommandEnvelopeSchema = z.strictObject({
 
 export type CommandEnvelope = z.infer<typeof CommandEnvelopeSchema>
 
-export const ReadDocumentResponseSchema = z.object({
+export const LabeledMarkSchema = z.strictObject({
+  $ref: z.string().regex(/^@m[1-9]\d*$/),
   type: z.string(),
-}).catchall(z.json())
+  attrs: z.record(z.string(), z.json()).optional(),
+})
 
+export const LabeledNodeSchema = z.strictObject({
+  $ref: z.string().regex(/^@n[1-9]\d*$/),
+  type: z.string(),
+  text: z.string().optional(),
+  attrs: z.record(z.string(), z.json()).optional(),
+  marks: z.array(LabeledMarkSchema).optional(),
+  get content() { return z.array(LabeledNodeSchema).optional() },
+})
+
+export const ReadDocumentResponseSchema = z.strictObject({
+  snapshot: z.string().min(1),
+  document: LabeledNodeSchema,
+})
+export type LabeledNode = z.infer<typeof LabeledNodeSchema>
+export type LabeledMark = z.infer<typeof LabeledMarkSchema>
 export type ReadDocumentResponse = z.infer<typeof ReadDocumentResponseSchema>
 
 export const AttributeDefaultSchema = z.discriminatedUnion("kind", [

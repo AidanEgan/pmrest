@@ -1,3 +1,4 @@
+import { expectDocument } from "../helpers/labeled-document.js"
 import { EditorState } from "prosemirror-state"
 import { expect, test } from "vitest"
 import { createCore } from "@pmrest/core"
@@ -7,13 +8,14 @@ test("core reads marked atoms and custom attrs without mutating state", () => {
   let state = EditorState.create({ doc: markedDocument() })
   const original = state.doc
   const core = createCore({ getState: () => state })
-  expect(core.read()).toEqual(original.toJSON())
-  core.read().type = "modified"
+  const first = core.read()
+  expectDocument(first, original.toJSON())
+  core.read().document.type = "modified"
   expect(state.doc).toBe(original)
-  expect(core.read().type).toBe("doc")
+  expect(core.read().document.type).toBe("doc")
   state = state.apply(state.tr.insertText("Updated ", 1))
-  expect(core.read()).toEqual(state.doc.toJSON())
-  expect(core.read()).not.toEqual(original.toJSON())
+  expectDocument(core.read(), state.doc.toJSON())
+  expect(core.read().snapshot).not.toBe(first.snapshot)
 })
 
 test("schema-aware builders expose named positions without emitting them", () => {
