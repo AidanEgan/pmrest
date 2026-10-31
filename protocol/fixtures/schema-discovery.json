@@ -9,10 +9,26 @@
     "marksExpression": "",
     "allowedMarks": [],
     "attributes": {
-      "required": { "required": true, "default": { "kind": "none", "value": null }, "validation": { "kind": "type", "expression": "string|number" } },
-      "nullable": { "required": false, "default": { "kind": "json", "value": null }, "validation": { "kind": "none" } },
-      "custom": { "required": false, "default": { "kind": "json", "value": { "nested": [true, null, "Ada", 42] } }, "validation": { "kind": "custom" } },
-      "opaque": { "required": false, "default": { "kind": "unrepresentable", "value": null }, "validation": { "kind": "none" } }
+      "required": {
+        "required": true,
+        "default": { "kind": "none", "value": null },
+        "validation": { "kind": "type", "expression": "string|number" }
+      },
+      "nullable": {
+        "required": false,
+        "default": { "kind": "json", "value": null },
+        "validation": { "kind": "none" }
+      },
+      "custom": {
+        "required": false,
+        "default": { "kind": "json", "value": { "nested": [true, null, "Ada", 42] } },
+        "validation": { "kind": "custom" }
+      },
+      "opaque": {
+        "required": false,
+        "default": { "kind": "unrepresentable", "value": null },
+        "validation": { "kind": "none" }
+      }
     },
     "isBlock": true,
     "isInline": false,
@@ -33,8 +49,16 @@
     "name": "link",
     "groups": [],
     "attributes": {
-      "href": { "required": true, "default": { "kind": "none", "value": null }, "validation": { "kind": "type", "expression": "string" } },
-      "title": { "required": false, "default": { "kind": "json", "value": null }, "validation": { "kind": "none" } }
+      "href": {
+        "required": true,
+        "default": { "kind": "none", "value": null },
+        "validation": { "kind": "type", "expression": "string" }
+      },
+      "title": {
+        "required": false,
+        "default": { "kind": "json", "value": null },
+        "validation": { "kind": "none" }
+      }
     },
     "excludedMarks": ["link"],
     "inclusive": true,

@@ -28,17 +28,23 @@ export interface ReferenceResolver {
 }
 
 export function createReferenceResolver(
-  document: Node, references: ReadonlyMap<string, LabelTarget>, available = true,
+  document: Node,
+  references: ReadonlyMap<string, LabelTarget>,
+  available = true,
 ): ReferenceResolver {
   function lookup(ref: string, kind: "node"): Extract<LabelTarget, { kind: "node" }>
   function lookup(ref: string, kind: "mark"): Extract<LabelTarget, { kind: "mark" }>
   function lookup(ref: string, kind: LabelTarget["kind"]): LabelTarget {
     if (!available) {
-      throw new ToolError("reference_tracking_not_supported", "Reference resolution after a staged document edit requires batch tracking")
+      throw new ToolError(
+        "reference_tracking_not_supported",
+        "Reference resolution after a staged document edit requires batch tracking",
+      )
     }
     const target = references.get(ref)
     if (!target) throw new ToolError("unknown_reference", `Unknown reference: ${ref}`)
-    if (target.kind !== kind) throw new ToolError("reference_kind_mismatch", `Expected a ${kind} reference: ${ref}`)
+    if (target.kind !== kind)
+      throw new ToolError("reference_kind_mismatch", `Expected a ${kind} reference: ${ref}`)
     return target
   }
   function resolvePath(path: readonly number[]): ResolvedNode {
@@ -67,10 +73,20 @@ export function createReferenceResolver(
     },
     point({ ref, edge }) {
       const target = resolvePath(lookup(ref, "node").path)
-      const position = edge === "before" ? target.position : edge === "after"
-        ? target.position === null ? null : target.to
-        : edge === "start" ? target.contentFrom : edge === "end" ? target.contentTo : null
-      if (position === null) throw new ToolError("invalid_reference_edge", `Edge ${edge} is unavailable for ${ref}`)
+      const position =
+        edge === "before"
+          ? target.position
+          : edge === "after"
+            ? target.position === null
+              ? null
+              : target.to
+            : edge === "start"
+              ? target.contentFrom
+              : edge === "end"
+                ? target.contentTo
+                : null
+      if (position === null)
+        throw new ToolError("invalid_reference_edge", `Edge ${edge} is unavailable for ${ref}`)
       return position
     },
   }

@@ -16,14 +16,14 @@ references such as `@p1`.
 All HTTP paths below are relative to the configured base path, `/pmrest` by
 default. The existing host, port, and base-path options apply to every command.
 
-| CLI | HTTP | Response |
-| --- | --- | --- |
-| `get` | `GET /document` | Existing document JSON |
-| `get schema` | `GET /schema` | Top node type and available discovery resources |
-| `get schema nodes` | `GET /schema/nodes` | Ordered node type names |
-| `get schema nodes paragraph` | `GET /schema/nodes/paragraph` | One node type descriptor |
-| `get schema marks` | `GET /schema/marks` | Ordered mark type names |
-| `get schema marks link` | `GET /schema/marks/link` | One mark type descriptor |
+| CLI                          | HTTP                          | Response                                        |
+| ---------------------------- | ----------------------------- | ----------------------------------------------- |
+| `get`                        | `GET /document`               | Existing document JSON                          |
+| `get schema`                 | `GET /schema`                 | Top node type and available discovery resources |
+| `get schema nodes`           | `GET /schema/nodes`           | Ordered node type names                         |
+| `get schema nodes paragraph` | `GET /schema/nodes/paragraph` | One node type descriptor                        |
+| `get schema marks`           | `GET /schema/marks`           | Ordered mark type names                         |
+| `get schema marks link`      | `GET /schema/marks/link`      | One mark type descriptor                        |
 
 Keep list responses small and preserve schema declaration order. For example:
 
@@ -43,11 +43,11 @@ An empty mark set returns an empty list.
 The core exposes synchronous, network-free operations:
 
 ```ts
-core.readSchemaOverview();
-core.listNodeTypes();
-core.readNodeType("paragraph");
-core.listMarkTypes();
-core.readMarkType("link");
+core.readSchemaOverview()
+core.listNodeTypes()
+core.readNodeType("paragraph")
+core.listMarkTypes()
+core.readMarkType("link")
 ```
 
 Each operation obtains the current schema through `getState().schema`. Build

@@ -7,7 +7,9 @@ import { schema, doc, p } from "../fixtures/documents.js"
 
 test("invalid fixture documents fail before server startup", async () => {
   const invalid = schema.nodes.doc.create(null, schema.text("not a paragraph"))
-  await expect(startHarness({ document: invalid, binary: "unused" })).rejects.toThrow(/Invalid content/)
+  await expect(startHarness({ document: invalid, binary: "unused" })).rejects.toThrow(
+    /Invalid content/,
+  )
 })
 
 test("closing a harness releases its server and is idempotent", async () => {
@@ -36,7 +38,10 @@ test("the harness uses the supplied document's schema", async () => {
 })
 
 test("process failures preserve exit code and captured streams", async () => {
-  const result = await runProcess(process.execPath, ["-e", 'process.stdout.write("out");process.stderr.write("err");process.exit(3)'])
+  const result = await runProcess(process.execPath, [
+    "-e",
+    'process.stdout.write("out");process.stderr.write("err");process.exit(3)',
+  ])
   expect(result).toEqual({ exitCode: 3, stdout: "out", stderr: "err" })
 })
 
@@ -59,17 +64,22 @@ test("harness instances isolate documents and release resources independently", 
 
 test("missing executables and timed-out processes fail the harness", async () => {
   await expect(runProcess(`${process.execPath}-missing`, [])).rejects.toThrow(/Could not execute/)
-  await expect(runProcess(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], 100)).rejects.toThrow(/Could not execute/)
+  await expect(
+    runProcess(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], 100),
+  ).rejects.toThrow(/Could not execute/)
 })
 
-test.skipIf(process.platform === "win32")("timeouts terminate children that ignore SIGTERM", async () => {
-  const script = [
-    'process.on("SIGTERM", () => {})',
-    'process.stdout.write("ready")',
-    // Self-exit bounds this regression test even if forceful termination breaks.
-    'setTimeout(() => process.exit(0), 5000)',
-  ].join("; ")
-  await expect(runProcess(process.execPath, ["-e", script], 1000)).rejects.toMatchObject({
-    cause: { killed: true, signal: "SIGKILL", stdout: "ready" },
-  })
-})
+test.skipIf(process.platform === "win32")(
+  "timeouts terminate children that ignore SIGTERM",
+  async () => {
+    const script = [
+      'process.on("SIGTERM", () => {})',
+      'process.stdout.write("ready")',
+      // Self-exit bounds this regression test even if forceful termination breaks.
+      "setTimeout(() => process.exit(0), 5000)",
+    ].join("; ")
+    await expect(runProcess(process.execPath, ["-e", script], 1000)).rejects.toMatchObject({
+      cause: { killed: true, signal: "SIGKILL", stdout: "ready" },
+    })
+  },
+)

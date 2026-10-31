@@ -1,5 +1,4 @@
 import { execFile } from "node:child_process"
-import type { ExecFileException } from "node:child_process"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -15,20 +14,37 @@ export interface CLIResult {
 }
 
 export async function runProcess(
-  binary: string, args: string[], timeoutMs = 15_000,
+  binary: string,
+  args: string[],
+  timeoutMs = 15_000,
 ): Promise<CLIResult> {
   try {
     const { stdout, stderr } = await exec(binary, args, {
       // Test deadlines must hold even when the child handles SIGTERM.
-      encoding: "utf8", timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: 4 * 1024 * 1024,
+      encoding: "utf8",
+      timeout: timeoutMs,
+      killSignal: "SIGKILL",
+      maxBuffer: 4 * 1024 * 1024,
     })
     return { exitCode: 0, stdout, stderr }
   } catch (error) {
-    const failure = error as ExecFileException & { stdout: string; stderr: string }
-    if (typeof failure.code === "number" && !failure.killed && !failure.signal) {
-      return { exitCode: failure.code, stdout: failure.stdout, stderr: failure.stderr }
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      typeof error.code === "number" &&
+      !("killed" in error && error.killed) &&
+      !("signal" in error && error.signal) &&
+      "stdout" in error &&
+      typeof error.stdout === "string" &&
+      "stderr" in error &&
+      typeof error.stderr === "string"
+    ) {
+      return { exitCode: error.code, stdout: error.stdout, stderr: error.stderr }
     }
-    throw new Error(`Could not execute ${binary} ${args.join(" ")} (launch, timeout, signal, or output limit)`, { cause: error })
+    throw new Error(
+      `Could not execute ${binary} ${args.join(" ")} (launch, timeout, signal, or output limit)`,
+      { cause: error },
+    )
   }
 }
 
@@ -37,10 +53,18 @@ export async function buildCLI() {
   const binary = join(directory, process.platform === "win32" ? "pmrest.exe" : "pmrest")
   const close = () => rm(directory, { recursive: true, force: true })
   try {
-    const result = await runProcess("go", [
-      "-C", fileURLToPath(new URL("../../packages/cli", import.meta.url)),
-      "build", "-o", binary, "./cmd/pmrest",
-    ], 90_000)
+    const result = await runProcess(
+      "go",
+      [
+        "-C",
+        fileURLToPath(new URL("../../packages/cli", import.meta.url)),
+        "build",
+        "-o",
+        binary,
+        "./cmd/pmrest",
+      ],
+      90_000,
+    )
     if (result.exitCode !== 0) throw new Error(`Go CLI build failed:\n${result.stderr}`)
     return { binary, close }
   } catch (error) {

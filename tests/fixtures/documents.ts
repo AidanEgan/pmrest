@@ -7,7 +7,9 @@ export const schema = new Schema({
     paragraph: { content: "inline*", attrs: { note: { default: null } } },
     text: { group: "inline" },
     mention: {
-      inline: true, group: "inline", atom: true,
+      inline: true,
+      group: "inline",
+      atom: true,
       attrs: { userId: {}, label: {} },
     },
   },
@@ -19,9 +21,11 @@ export const { doc, mention, strong, link } = built
 export const p = built.paragraph
 
 export function markedDocument() {
-  return doc(p(
-    { note: { custom: true, nested: [1, null, "Ada"] } },
-    strong("Hello "),
-    strong(link({ href: "/people/42" }, mention({ userId: "u42", label: "Ada" }))),
-  ))
+  return doc(
+    p(
+      { note: { custom: true, nested: [1, null, "Ada"] } },
+      strong("Hello "),
+      strong(link({ href: "/people/42" }, mention({ userId: "u42", label: "Ada" }))),
+    ),
+  )
 }

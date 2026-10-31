@@ -8,15 +8,20 @@ import { insertText } from "@pmrest/tools-basic"
 
 const core = createCore({
   getState: () => editorState,
-  dispatchTransaction: transaction => {
+  dispatchTransaction: (transaction) => {
     editorState = editorState.apply(transaction)
   },
   tools: [insertText],
 })
 const { snapshot } = core.read()
-core.dispatchTool("text.insert", {
-  at: { ref: "@n2", edge: "start" }, text: "Hello ",
-}, { snapshot })
+core.dispatchTool(
+  "text.insert",
+  {
+    at: { ref: "@n2", edge: "start" },
+    text: "Hello ",
+  },
+  { snapshot },
+)
 ```
 
 `insertText` registers as `text.insert`. Its input is a strict object with a

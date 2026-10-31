@@ -26,7 +26,8 @@ export function createExampleState() {
       schema.node("paragraph", { note: { custom: true, nested: [1, null, "Ada"] } }, [
         schema.text("Hello ", [schema.mark("strong")]),
         schema.node("mention", { userId: "u42", label: "Ada" }, null, [
-          schema.mark("strong"), schema.mark("link", { href: "/people/42" }),
+          schema.mark("strong"),
+          schema.mark("link", { href: "/people/42" }),
         ]),
       ]),
     ]),

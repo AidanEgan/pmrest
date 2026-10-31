@@ -38,9 +38,7 @@ one reserved `$ref` field added directly to each node and each mark occurrence:
             "$ref": "@n3",
             "type": "text",
             "text": "Hello",
-            "marks": [
-              { "$ref": "@m1", "type": "strong" }
-            ]
+            "marks": [{ "$ref": "@m1", "type": "strong" }]
           }
         ]
       }

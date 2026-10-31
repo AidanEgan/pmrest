@@ -1,16 +1,31 @@
 {
   "snapshot": "fixture-snapshot",
   "document": {
-    "$ref": "@n1", "type": "doc",
-    "content": [{
-      "$ref": "@n2", "type": "paragraph",
-      "attrs": { "note": { "custom": true, "nested": [1, null, "Ada"] } },
-      "content": [
-        { "$ref": "@n3", "type": "text", "text": "Hello ", "marks": [{ "$ref": "@m1", "type": "strong" }] },
-        { "$ref": "@n4", "type": "mention", "attrs": { "userId": "u42", "label": "Ada" },
-          "marks": [{ "$ref": "@m2", "type": "strong" }, { "$ref": "@m3", "type": "link", "attrs": { "href": "/people/42" } }]
-        }
-      ]
-    }]
+    "$ref": "@n1",
+    "type": "doc",
+    "content": [
+      {
+        "$ref": "@n2",
+        "type": "paragraph",
+        "attrs": { "note": { "custom": true, "nested": [1, null, "Ada"] } },
+        "content": [
+          {
+            "$ref": "@n3",
+            "type": "text",
+            "text": "Hello ",
+            "marks": [{ "$ref": "@m1", "type": "strong" }]
+          },
+          {
+            "$ref": "@n4",
+            "type": "mention",
+            "attrs": { "userId": "u42", "label": "Ada" },
+            "marks": [
+              { "$ref": "@m2", "type": "strong" },
+              { "$ref": "@m3", "type": "link", "attrs": { "href": "/people/42" } }
+            ]
+          }
+        ]
+      }
+    ]
   }
 }

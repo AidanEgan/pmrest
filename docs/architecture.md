@@ -47,11 +47,11 @@ CLI -> application HTTP adapter -> runner -> candidate ProseMirror state
 Application draft/session storage and saved-document storage surround the runner.
 ```
 
-| Component | Owns | Does not own |
-| --- | --- | --- |
-| Runner library | Draft execution state, reference resolution, annotated snapshots, default/custom command dispatch, validation, atomic batches | HTTP server, authentication, durable storage, live-document commit policy |
-| CLI | Input parsing, remote requests, session identifiers, displaying snapshots and errors | Runtime schemas, command handlers, local document mutation |
-| Consuming application | Schema, relevant editor plugins, custom handlers, application checks, HTTP adapter, access control, draft persistence, atomic saved-revision checks | Reimplementing the runner's command pipeline |
+| Component             | Owns                                                                                                                                                | Does not own                                                              |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Runner library        | Draft execution state, reference resolution, annotated snapshots, default/custom command dispatch, validation, atomic batches                       | HTTP server, authentication, durable storage, live-document commit policy |
+| CLI                   | Input parsing, remote requests, session identifiers, displaying snapshots and errors                                                                | Runtime schemas, command handlers, local document mutation                |
+| Consuming application | Schema, relevant editor plugins, custom handlers, application checks, HTTP adapter, access control, draft persistence, atomic saved-revision checks | Reimplementing the runner's command pipeline                              |
 
 Core and server-vanilla are TypeScript npm packages; the CLI is a Go module. No server framework
 or separate protocol package is selected. Zod wire schemas live in the runner's

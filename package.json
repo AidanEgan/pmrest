@@ -19,7 +19,7 @@
     "generate": "node tools/generate-protocol.mjs",
     "check:generated": "node tools/generate-protocol.mjs --check",
     "test": "npm run test:ts && npm run test:go",
-    "check": "npm run check:generated && npm run typecheck && npm test",
+    "check": "npm run lint && npm run format:check && npm run check:generated && npm run typecheck && npm test",
     "fmt:go": "go -C packages/cli fmt ./...",
     "vet:go": "go -C packages/cli vet ./...",
     "clean": "tsc -b --clean && node -e \"require('node:fs').rmSync('bin', { recursive: true, force: true })\"",
@@ -29,9 +29,13 @@
     "test:go": "go -C packages/cli test ./...",
     "test:integration": "vitest run tests/integration",
     "test:watch": "vitest --watch",
-    "test:unit": "vitest run tests/unit"
+    "test:unit": "vitest run tests/unit",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "format:check": "biome format ."
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.4",
     "@types/node": "^24.0.0",
     "prosemirror-model": "^1.25.0",
     "prosemirror-state": "^1.4.0",

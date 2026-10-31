@@ -5,6 +5,10 @@ import type { ExecuteToolRequest } from "@pmrest/core/protocol"
 import type { Core } from "@pmrest/core"
 import { ToolError, ToolInputError, UnknownSchemaTypeError } from "@pmrest/core"
 
+function isExecutionRequest(value: unknown): value is ExecuteToolRequest {
+  return ExecuteToolRequestSchema.safeParse(value).success
+}
+
 export interface ServerOptions {
   core: Core
   host?: string
@@ -18,9 +22,14 @@ export async function startServer({
   port = 3000,
   basePath = "/pmrest",
 }: ServerOptions): Promise<Server> {
-  if (!basePath.startsWith("/") || /[?#]/.test(basePath) ||
-      basePath.split("/").some((part) => part === "." || part === "..")) {
-    throw new Error("basePath must be an absolute URL path without a query, fragment, or dot segments")
+  if (
+    !basePath.startsWith("/") ||
+    /[?#]/.test(basePath) ||
+    basePath.split("/").some((part) => part === "." || part === "..")
+  ) {
+    throw new Error(
+      "basePath must be an absolute URL path without a query, fragment, or dot segments",
+    )
   }
   const prefix = basePath.replace(/\/+$/, "")
   const routes: Record<string, () => unknown> = {
@@ -38,19 +47,30 @@ export async function startServer({
     let invalidTypeName = false
     let executionName: string | undefined
     const toolPath = path === `${prefix}/tools` || path?.startsWith(`${prefix}/tools/`)
-    const toolName = path?.startsWith(`${prefix}/tools/`) ? path.slice(`${prefix}/tools/`.length) : ""
+    const toolName = path?.startsWith(`${prefix}/tools/`)
+      ? path.slice(`${prefix}/tools/`.length)
+      : ""
     if (toolName && !toolName.includes("/")) {
       let name = ""
-      try { name = decodeURIComponent(toolName) } catch { invalidTypeName = true }
+      try {
+        name = decodeURIComponent(toolName)
+      } catch {
+        invalidTypeName = true
+      }
       read = () => core.readTool(name)
       executionName = name
     }
     const detail = path?.startsWith(`${prefix}/schema/`)
-      ? path.slice(`${prefix}/schema/`.length).split("/") : []
+      ? path.slice(`${prefix}/schema/`.length).split("/")
+      : []
     if (detail.length === 2 && detail[1] && (detail[0] === "nodes" || detail[0] === "marks")) {
       let name = ""
-      try { name = decodeURIComponent(detail[1]) } catch { invalidTypeName = true }
-      read = () => detail[0] === "nodes" ? core.readNodeType(name) : core.readMarkType(name)
+      try {
+        name = decodeURIComponent(detail[1])
+      } catch {
+        invalidTypeName = true
+      }
+      read = () => (detail[0] === "nodes" ? core.readNodeType(name) : core.readMarkType(name))
     }
     if (!read) {
       response.writeHead(404).end(JSON.stringify({ error: "not_found" }))
@@ -64,11 +84,16 @@ export async function startServer({
     }
     if (invalidTypeName) {
       request.resume()
-      response.writeHead(400).end(JSON.stringify({ error: toolPath ? "invalid_tool_name" : "invalid_type_name" }))
+      response
+        .writeHead(400)
+        .end(JSON.stringify({ error: toolPath ? "invalid_tool_name" : "invalid_type_name" }))
       return
     }
     if (executing) {
-      if (request.headers["content-type"]?.split(";", 1)[0]?.trim().toLowerCase() !== "application/json") {
+      if (
+        request.headers["content-type"]?.split(";", 1)[0]?.trim().toLowerCase() !==
+        "application/json"
+      ) {
         request.resume()
         response.writeHead(415).end(JSON.stringify({ error: "unsupported_media_type" }))
         return
@@ -86,7 +111,9 @@ export async function startServer({
           }
           chunks.push(chunk)
         }
-        input = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(Buffer.concat(chunks)))
+        input = JSON.parse(
+          new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(Buffer.concat(chunks)),
+        )
       } catch {
         response.writeHead(400).end(JSON.stringify({ error: "invalid_json" }))
         return
@@ -94,10 +121,10 @@ export async function startServer({
       let args: unknown
       let snapshot: string
       try {
-        ExecuteToolRequestSchema.parse(input)
+        if (!isExecutionRequest(input)) throw new Error("Invalid execution request")
         // Zod's clone strips reserved keys; pass the validated original JSON.
-        args = (input as ExecuteToolRequest).args
-        snapshot = (input as ExecuteToolRequest).snapshot
+        args = input.args
+        snapshot = input.snapshot
       } catch {
         response.writeHead(400).end(JSON.stringify({ error: "invalid_request" }))
         return
@@ -111,7 +138,10 @@ export async function startServer({
           response.writeHead(404).end(JSON.stringify({ error: "unknown_tool" }))
         } else if (error instanceof ToolError && error.code === "dispatch_not_configured") {
           response.writeHead(503).end(JSON.stringify({ error: "dispatch_not_configured" }))
-        } else if (error instanceof ToolError && (error.code === "stale_snapshot" || error.code === "snapshot_unavailable")) {
+        } else if (
+          error instanceof ToolError &&
+          (error.code === "stale_snapshot" || error.code === "snapshot_unavailable")
+        ) {
           response.writeHead(409).end(JSON.stringify({ error: error.code }))
         } else if (error instanceof ToolError && error.code !== "invalid_transaction") {
           response.writeHead(422).end(JSON.stringify({ error: error.code }))
@@ -137,9 +167,15 @@ export async function startServer({
       } else if (path !== `${prefix}/document` && error instanceof UnknownSchemaTypeError) {
         response.writeHead(404).end(JSON.stringify({ error: `unknown_${error.kind}_type` }))
       } else {
-        response.writeHead(500).end(JSON.stringify({
-          error: toolPath ? "tool_read_failed" : path === `${prefix}/document` ? "document_read_failed" : "schema_read_failed",
-        }))
+        response.writeHead(500).end(
+          JSON.stringify({
+            error: toolPath
+              ? "tool_read_failed"
+              : path === `${prefix}/document`
+                ? "document_read_failed"
+                : "schema_read_failed",
+          }),
+        )
       }
     }
   })

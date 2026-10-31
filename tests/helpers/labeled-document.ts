@@ -11,7 +11,14 @@ export function stripLabels(node: LabeledNode): Record<string, unknown> {
   }
 }
 
-export function expectDocument(value: unknown, expected: unknown): asserts value is ReadDocumentResponse {
-  expect(ReadDocumentResponseSchema.safeParse(value).success).toBe(true)
-  expect(stripLabels((value as ReadDocumentResponse).document)).toEqual(expected)
+export function expectDocument(
+  value: unknown,
+  expected: unknown,
+): asserts value is ReadDocumentResponse {
+  validateResponse(value)
+  expect(stripLabels(value.document)).toEqual(expected)
+}
+
+function validateResponse(value: unknown): asserts value is ReadDocumentResponse {
+  ReadDocumentResponseSchema.parse(value)
 }

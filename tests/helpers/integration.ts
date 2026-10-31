@@ -9,8 +9,12 @@ import { buildCLI } from "./process.js"
 let cli: Awaited<ReturnType<typeof buildCLI>>
 
 // File-scoped: one temporary binary per integration file, rebuilt on watch reruns.
-beforeAll(async () => { cli = await buildCLI() })
-afterAll(async () => { await cli?.close() })
+beforeAll(async () => {
+  cli = await buildCLI()
+})
+afterAll(async () => {
+  await cli?.close()
+})
 
 export const test = base.extend<{
   document: Node
@@ -18,7 +22,7 @@ export const test = base.extend<{
   tools: readonly ToolDefinition[]
   harness: Harness
 }>({
-  document: async ({}, use) => { await use(doc(p("Hello Ada"))) },
+  document: doc(p("Hello Ada")),
   basePath: "/pmrest",
   tools: [],
   harness: async ({ document, basePath, tools }, use) => {

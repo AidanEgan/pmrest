@@ -1,8 +1,12 @@
+import * as z from "zod"
 import type { MarkType, NodeType, Schema } from "prosemirror-model"
 import type { AttributeDefault, AttributeDescriptor } from "./protocol.js"
 
 export class UnknownSchemaTypeError extends Error {
-  constructor(readonly kind: "node" | "mark", readonly typeName: string) {
+  constructor(
+    readonly kind: "node" | "mark",
+    readonly typeName: string,
+  ) {
     super(`Unknown ${kind} type: ${typeName}`)
     this.name = "UnknownSchemaTypeError"
   }
@@ -10,13 +14,17 @@ export class UnknownSchemaTypeError extends Error {
 
 export function nodeTypeNames(schema: Schema): string[] {
   const names: string[] = []
-  schema.spec.nodes.forEach((name) => names.push(name))
+  schema.spec.nodes.forEach((name) => {
+    names.push(name)
+  })
   return names
 }
 
 export function markTypeNames(schema: Schema): string[] {
   const names: string[] = []
-  schema.spec.marks.forEach((name) => names.push(name))
+  schema.spec.marks.forEach((name) => {
+    names.push(name)
+  })
   return names
 }
 
@@ -26,14 +34,24 @@ type RuntimeAttribute = { hasDefault: boolean; default: unknown }
 // Copy data properties rather than invoking toJSON/getters or cloning proxies.
 function copyJSON(value: unknown, ancestors = new Set<object>()): JSONValue | undefined {
   if (value === null || typeof value === "string" || typeof value === "boolean") return value
-  if (typeof value === "number") return Number.isFinite(value) && !Object.is(value, -0) ? value : undefined
+  if (typeof value === "number")
+    return Number.isFinite(value) && !Object.is(value, -0) ? value : undefined
   if (typeof value !== "object" || ancestors.has(value)) return undefined
   const array = Array.isArray(value)
   if (array && Object.getPrototypeOf(value) !== Array.prototype) return undefined
-  if (!array && Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) return undefined
+  if (
+    !array &&
+    Object.getPrototypeOf(value) !== Object.prototype &&
+    Object.getPrototypeOf(value) !== null
+  )
+    return undefined
   const keys = Reflect.ownKeys(value)
-  if (array && (keys.length !== value.length + 1 ||
-      keys.some((key, index) => key !== (index === value.length ? "length" : String(index))))) return undefined
+  if (
+    array &&
+    (keys.length !== value.length + 1 ||
+      keys.some((key, index) => key !== (index === value.length ? "length" : String(index))))
+  )
+    return undefined
   ancestors.add(value)
   try {
     const entries: [string, JSONValue][] = []
@@ -63,17 +81,34 @@ function describeDefault(attribute: RuntimeAttribute): AttributeDefault {
   return { kind: "unrepresentable", value: null }
 }
 
+function hasRuntimeAttributes(
+  value: unknown,
+): value is { attrs: Record<string, RuntimeAttribute> } {
+  return z
+    .object({
+      attrs: z.record(z.string(), z.object({ hasDefault: z.boolean(), default: z.unknown() })),
+    })
+    .safeParse(value).success
+}
+
 export function describeAttributes(type: NodeType | MarkType): Record<string, AttributeDescriptor> {
   // shortcut: captured defaults require PM's internal table; replace when a public API exists.
-  const { attrs } = type as unknown as { attrs: Record<string, RuntimeAttribute> }
-  return Object.fromEntries(Object.entries(attrs).map(([name, attribute]) => {
-    const validate = type.spec.attrs?.[name]?.validate
-    return [name, {
-      required: !attribute.hasDefault,
-      default: describeDefault(attribute),
-      validation: typeof validate === "string"
-        ? { kind: "type", expression: validate }
-        : { kind: validate ? "custom" : "none" },
-    }]
-  }))
+  if (!hasRuntimeAttributes(type)) throw new TypeError("Invalid ProseMirror runtime attributes")
+  const { attrs } = type
+  return Object.fromEntries(
+    Object.entries(attrs).map(([name, attribute]) => {
+      const validate = type.spec.attrs?.[name]?.validate
+      return [
+        name,
+        {
+          required: !attribute.hasDefault,
+          default: describeDefault(attribute),
+          validation:
+            typeof validate === "string"
+              ? { kind: "type", expression: validate }
+              : { kind: validate ? "custom" : "none" },
+        },
+      ]
+    }),
+  )
 }

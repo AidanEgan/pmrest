@@ -105,11 +105,13 @@ handler cannot keep the test waiting. Server cleanup also closes active connecti
 `fixtures/documents.ts` defines a small schema and exports builders for it:
 
 ```ts
-doc(p(
-  { note: { custom: true } },
-  "Hello ",
-  strong(link({ href: "/people/42" }, mention({ userId: "u42", label: "Ada" }))),
-))
+doc(
+  p(
+    { note: { custom: true } },
+    "Hello ",
+    strong(link({ href: "/people/42" }, mention({ userId: "u42", label: "Ada" }))),
+  ),
+)
 ```
 
 For another schema, use `builders(yourSchema)` from `prosemirror-test-builder`.

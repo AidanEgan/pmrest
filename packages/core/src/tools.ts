@@ -1,5 +1,6 @@
 import type { EditorState, Transaction } from "prosemirror-state"
 import * as z from "zod"
+import { ReadToolResponseSchema } from "./protocol.js"
 import type { ReadToolResponse } from "./protocol.js"
 import type { ReferenceResolver } from "./references.js"
 
@@ -25,7 +26,11 @@ export interface ToolDefinition<Input extends z.ZodType = z.ZodType> {
 }
 
 export class ToolError extends Error {
-  constructor(readonly code: string, message: string, options?: ErrorOptions) {
+  constructor(
+    readonly code: string,
+    message: string,
+    options?: ErrorOptions,
+  ) {
     super(message, options)
     this.name = "ToolError"
   }
@@ -48,17 +53,31 @@ export function parseToolInput(tool: ToolDefinition, args: unknown): unknown {
 }
 
 export class ToolBatchError extends ToolError {
-  constructor(readonly index: number, readonly toolName: string, cause: unknown) {
+  constructor(
+    readonly index: number,
+    readonly toolName: string,
+    cause: unknown,
+  ) {
     super("tool_batch_failed", `Tool call ${index + 1} (${toolName}) failed`, { cause })
     this.name = "ToolBatchError"
   }
 }
 
-export function defineTool<Input extends z.ZodType>(definition: ToolDefinition<Input>): Readonly<ToolDefinition<Input>> {
-  if (!definition || typeof definition.name !== "string" || !definition.name.trim() ||
-      (definition.description !== undefined && typeof definition.description !== "string") ||
-      typeof definition.input?.parse !== "function" || typeof definition.execute !== "function") {
-    throw new ToolError("invalid_tool", "A tool requires a name, input schema, and execute handler; description must be a string when provided")
+export function defineTool<Input extends z.ZodType>(
+  definition: ToolDefinition<Input>,
+): Readonly<ToolDefinition<Input>> {
+  if (
+    !definition ||
+    typeof definition.name !== "string" ||
+    !definition.name.trim() ||
+    (definition.description !== undefined && typeof definition.description !== "string") ||
+    typeof definition.input?.parse !== "function" ||
+    typeof definition.execute !== "function"
+  ) {
+    throw new ToolError(
+      "invalid_tool",
+      "A tool requires a name, input schema, and execute handler; description must be a string when provided",
+    )
   }
   return Object.freeze({
     name: definition.name,
@@ -71,7 +90,8 @@ export function defineTool<Input extends z.ZodType>(definition: ToolDefinition<I
 export function describeTool(tool: ToolDefinition): ReadToolResponse {
   let inputSchema: ReadToolResponse["inputSchema"] = null
   try {
-    inputSchema = z.toJSONSchema(tool.input, { io: "input", unrepresentable: "throw" }) as ReadToolResponse["inputSchema"]
+    const schema = z.toJSONSchema(tool.input, { io: "input", unrepresentable: "throw" })
+    if (isInputSchema(schema)) inputSchema = schema
   } catch {
     // Executable Zod schemas can exceed JSON Schema's vocabulary.
   }
@@ -83,4 +103,8 @@ export function summarizeTool(tool: ToolDefinition) {
     name: tool.name,
     ...(tool.description === undefined ? {} : { description: tool.description }),
   }
+}
+
+function isInputSchema(value: unknown): value is ReadToolResponse["inputSchema"] {
+  return ReadToolResponseSchema.shape.inputSchema.safeParse(value).success
 }

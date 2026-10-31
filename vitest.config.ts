@@ -4,10 +4,24 @@ import { defineConfig } from "vitest/config"
 export default defineConfig({
   resolve: {
     alias: [
-      { find: "@pmrest/tools-basic", replacement: fileURLToPath(new URL("./packages/tools-basic/src/index.ts", import.meta.url)) },
-      { find: "@pmrest/core/protocol", replacement: fileURLToPath(new URL("./packages/core/src/protocol.ts", import.meta.url)) },
-      { find: "@pmrest/core", replacement: fileURLToPath(new URL("./packages/core/src/index.ts", import.meta.url)) },
-      { find: "@pmrest/server-vanilla", replacement: fileURLToPath(new URL("./packages/server-vanilla/src/index.ts", import.meta.url)) },
+      {
+        find: "@pmrest/tools-basic",
+        replacement: fileURLToPath(new URL("./packages/tools-basic/src/index.ts", import.meta.url)),
+      },
+      {
+        find: "@pmrest/core/protocol",
+        replacement: fileURLToPath(new URL("./packages/core/src/protocol.ts", import.meta.url)),
+      },
+      {
+        find: "@pmrest/core",
+        replacement: fileURLToPath(new URL("./packages/core/src/index.ts", import.meta.url)),
+      },
+      {
+        find: "@pmrest/server-vanilla",
+        replacement: fileURLToPath(
+          new URL("./packages/server-vanilla/src/index.ts", import.meta.url),
+        ),
+      },
     ],
   },
   test: {

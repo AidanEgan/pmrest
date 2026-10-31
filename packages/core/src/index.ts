@@ -1,17 +1,39 @@
 import type { EditorState, Transaction } from "prosemirror-state"
 import type { Node } from "prosemirror-model"
 import {
-  ListMarkTypesResponseSchema, ListNodeTypesResponseSchema, ReadDocumentResponseSchema,
-  ListToolsResponseSchema, ReadToolResponseSchema,
-  ReadMarkTypeResponseSchema, ReadNodeTypeResponseSchema, ReadSchemaOverviewResponseSchema,
+  ListMarkTypesResponseSchema,
+  ListNodeTypesResponseSchema,
+  ReadDocumentResponseSchema,
+  ListToolsResponseSchema,
+  ReadToolResponseSchema,
+  ReadMarkTypeResponseSchema,
+  ReadNodeTypeResponseSchema,
+  ReadSchemaOverviewResponseSchema,
 } from "./protocol.js"
 import type {
-  ListMarkTypesResponse, ListNodeTypesResponse, ReadDocumentResponse,
-  ListToolsResponse, ReadToolResponse,
-  ReadMarkTypeResponse, ReadNodeTypeResponse, ReadSchemaOverviewResponse,
+  ListMarkTypesResponse,
+  ListNodeTypesResponse,
+  ReadDocumentResponse,
+  ListToolsResponse,
+  ReadToolResponse,
+  ReadMarkTypeResponse,
+  ReadNodeTypeResponse,
+  ReadSchemaOverviewResponse,
 } from "./protocol.js"
-import { describeAttributes, markTypeNames, nodeTypeNames, UnknownSchemaTypeError } from "./schema.js"
-import { defineTool, describeTool, parseToolInput, summarizeTool, ToolBatchError, ToolError } from "./tools.js"
+import {
+  describeAttributes,
+  markTypeNames,
+  nodeTypeNames,
+  UnknownSchemaTypeError,
+} from "./schema.js"
+import {
+  defineTool,
+  describeTool,
+  parseToolInput,
+  summarizeTool,
+  ToolBatchError,
+  ToolError,
+} from "./tools.js"
 import type { ToolCall, ToolDefinition, ToolExecutionOptions } from "./tools.js"
 import { labelDocument } from "./labeling.js"
 import type { LabelTarget } from "./labeling.js"
@@ -36,40 +58,69 @@ export interface Core {
   readTool(name: string): ReadToolResponse
 }
 
-export function createCore({ getState, dispatchTransaction, tools = [] }: {
+export function createCore({
+  getState,
+  dispatchTransaction,
+  tools = [],
+}: {
   getState: () => EditorState
   dispatchTransaction?: (transaction: Transaction) => void
   tools?: readonly ToolDefinition[]
 }): Core {
-  let observed: { document: Node; snapshot: string; references: ReadonlyMap<string, LabelTarget> } | undefined
+  let observed:
+    | { document: Node; snapshot: string; references: ReadonlyMap<string, LabelTarget> }
+    | undefined
   const registry = new Map<string, ToolDefinition>()
   for (const definition of tools) {
     const tool = defineTool(definition)
-    if (registry.has(tool.name)) throw new ToolError("duplicate_tool", `Duplicate tool: ${tool.name}`)
+    if (registry.has(tool.name))
+      throw new ToolError("duplicate_tool", `Duplicate tool: ${tool.name}`)
     registry.set(tool.name, tool)
   }
   function beginExecution(options: ToolExecutionOptions) {
-    if (!options?.snapshot) throw new ToolError("snapshot_required", "Provide the snapshot associated with the tool arguments")
-    if (!observed) throw new ToolError("snapshot_unavailable", "Read the document before executing tools")
+    if (!options?.snapshot)
+      throw new ToolError(
+        "snapshot_required",
+        "Provide the snapshot associated with the tool arguments",
+      )
+    if (!observed)
+      throw new ToolError("snapshot_unavailable", "Read the document before executing tools")
     const state = getState()
     if (options.snapshot !== observed.snapshot || !state.doc.eq(observed.document)) {
-      throw new ToolError("stale_snapshot", "The document snapshot is no longer current; read the document again")
+      throw new ToolError(
+        "stale_snapshot",
+        "The document snapshot is no longer current; read the document again",
+      )
     }
     return { state, references: observed.references }
   }
-  function executeTool(name: string, args: unknown, state: EditorState,
-    references: ReadonlyMap<string, LabelTarget>, referencesAvailable = true): Transaction {
+  function executeTool(
+    name: string,
+    args: unknown,
+    state: EditorState,
+    references: ReadonlyMap<string, LabelTarget>,
+    referencesAvailable = true,
+  ): Transaction {
     const tool = registry.get(name)
     if (!tool) throw new ToolError("unknown_tool", `Unknown tool: ${name}`)
     const input = parseToolInput(tool, args)
     const refs = createReferenceResolver(state.doc, references, referencesAvailable)
     const transaction = tool.execute({ state, refs }, input)
     // ProseMirror's ESM and CommonJS exports have distinct constructors.
-    if (!transaction || typeof transaction.before?.eq !== "function" ||
-        typeof transaction.doc?.check !== "function" || !Array.isArray(transaction.steps) ||
-        typeof transaction.setSelection !== "function" || typeof transaction.setStoredMarks !== "function" ||
-        typeof transaction.selection?.getBookmark !== "function" || !transaction.before.eq(state.doc)) {
-      throw new ToolError("invalid_transaction", "Tools must return a transaction based on the current document")
+    if (
+      !transaction ||
+      typeof transaction.before?.eq !== "function" ||
+      typeof transaction.doc?.check !== "function" ||
+      !Array.isArray(transaction.steps) ||
+      typeof transaction.setSelection !== "function" ||
+      typeof transaction.setStoredMarks !== "function" ||
+      typeof transaction.selection?.getBookmark !== "function" ||
+      !transaction.before.eq(state.doc)
+    ) {
+      throw new ToolError(
+        "invalid_transaction",
+        "Tools must return a transaction based on the current document",
+      )
     }
     transaction.doc.check()
     return transaction
@@ -91,14 +142,20 @@ export function createCore({ getState, dispatchTransaction, tools = [] }: {
     },
     dispatchTool(name, args, options) {
       if (!dispatchTransaction) {
-        throw new ToolError("dispatch_not_configured", "Provide dispatchTransaction to dispatch tools")
+        throw new ToolError(
+          "dispatch_not_configured",
+          "Provide dispatchTransaction to dispatch tools",
+        )
       }
       const { state, references } = beginExecution(options)
       dispatchTransaction(executeTool(name, args, state, references))
     },
     dispatchTools(calls, options) {
       if (!dispatchTransaction) {
-        throw new ToolError("dispatch_not_configured", "Provide dispatchTransaction to dispatch tools")
+        throw new ToolError(
+          "dispatch_not_configured",
+          "Provide dispatchTransaction to dispatch tools",
+        )
       }
       const { state: initial, references } = beginExecution(options)
       if (!calls.length) return
@@ -109,9 +166,18 @@ export function createCore({ getState, dispatchTransaction, tools = [] }: {
       let referencesAvailable = true
       for (const [index, call] of calls.entries()) {
         try {
-          const transaction = executeTool(call.name, call.args, candidate, references, referencesAvailable)
+          const transaction = executeTool(
+            call.name,
+            call.args,
+            candidate,
+            references,
+            referencesAvailable,
+          )
           if (!transaction.isGeneric) {
-            throw new ToolError("unsupported_batch_metadata", "Batched tool transactions must not contain metadata")
+            throw new ToolError(
+              "unsupported_batch_metadata",
+              "Batched tool transactions must not contain metadata",
+            )
           }
           for (const step of transaction.steps) combined.step(step)
           candidate = candidate.apply(transaction)
@@ -143,7 +209,8 @@ export function createCore({ getState, dispatchTransaction, tools = [] }: {
     },
     readSchemaOverview() {
       return ReadSchemaOverviewResponseSchema.parse({
-        topNodeType: getState().schema.topNodeType.name, resources: ["nodes", "marks"],
+        topNodeType: getState().schema.topNodeType.name,
+        resources: ["nodes", "marks"],
       })
     },
     listNodeTypes() {
@@ -158,14 +225,24 @@ export function createCore({ getState, dispatchTransaction, tools = [] }: {
       const type = schema.nodes[name]!
       const spec = type.spec
       const description: ReadNodeTypeResponse = {
-        name, groups: spec.group ? spec.group.split(" ") : [], contentExpression: spec.content ?? "",
+        name,
+        groups: spec.group ? spec.group.split(" ") : [],
+        contentExpression: spec.content ?? "",
         ...(spec.marks === undefined ? {} : { marksExpression: spec.marks }),
-        allowedMarks: markTypeNames(schema).filter((mark) => type.allowsMarkType(schema.marks[mark]!)),
+        allowedMarks: markTypeNames(schema).filter((mark) =>
+          type.allowsMarkType(schema.marks[mark]!),
+        ),
         attributes: describeAttributes(type),
-        isBlock: type.isBlock, isInline: type.isInline, isText: type.isText,
-        isTextblock: type.isTextblock, isLeaf: type.isLeaf, isAtom: type.isAtom,
+        isBlock: type.isBlock,
+        isInline: type.isInline,
+        isText: type.isText,
+        isTextblock: type.isTextblock,
+        isLeaf: type.isLeaf,
+        isAtom: type.isAtom,
         selectable: !type.isText && spec.selectable !== false,
-        draggable: !!spec.draggable, code: !!spec.code, whitespace: type.whitespace,
+        draggable: !!spec.draggable,
+        code: !!spec.code,
+        whitespace: type.whitespace,
         isolating: !!spec.isolating,
         definingAsContext: !!(spec.defining || spec.definingAsContext),
         definingForContent: !!(spec.defining || spec.definingForContent),
@@ -181,10 +258,14 @@ export function createCore({ getState, dispatchTransaction, tools = [] }: {
       const type = schema.marks[name]!
       const spec = type.spec
       const description: ReadMarkTypeResponse = {
-        name, groups: spec.group ? spec.group.split(" ") : [], attributes: describeAttributes(type),
+        name,
+        groups: spec.group ? spec.group.split(" ") : [],
+        attributes: describeAttributes(type),
         ...(spec.excludes === undefined ? {} : { excludesExpression: spec.excludes }),
         excludedMarks: markTypeNames(schema).filter((mark) => type.excludes(schema.marks[mark]!)),
-        inclusive: spec.inclusive !== false, spanning: spec.spanning !== false, code: !!spec.code,
+        inclusive: spec.inclusive !== false,
+        spanning: spec.spanning !== false,
+        code: !!spec.code,
       }
       ReadMarkTypeResponseSchema.parse(description)
       return description

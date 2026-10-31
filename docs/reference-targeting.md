@@ -86,14 +86,14 @@ Export shared Zod schemas and inferred types for selectors. A reference identifi
 an occurrence; a point selector also specifies where relative to that occurrence
 an operation should act.
 
-| Selector | Meaning |
-| --- | --- |
-| `{ "ref": "@n2" }` | The node itself, for operations such as attribute updates or deletion |
-| `{ "ref": "@n2", "edge": "before" }` | Immediately before the node |
-| `{ "ref": "@n2", "edge": "after" }` | Immediately after the node |
-| `{ "ref": "@n2", "edge": "start" }` | Start of the node's text or content |
-| `{ "ref": "@n2", "edge": "end" }` | End of the node's text or content |
-| `{ "ref": "@m3" }` | One specific mark occurrence |
+| Selector                             | Meaning                                                               |
+| ------------------------------------ | --------------------------------------------------------------------- |
+| `{ "ref": "@n2" }`                   | The node itself, for operations such as attribute updates or deletion |
+| `{ "ref": "@n2", "edge": "before" }` | Immediately before the node                                           |
+| `{ "ref": "@n2", "edge": "after" }`  | Immediately after the node                                            |
+| `{ "ref": "@n2", "edge": "start" }`  | Start of the node's text or content                                   |
+| `{ "ref": "@n2", "edge": "end" }`    | End of the node's text or content                                     |
+| `{ "ref": "@m3" }`                   | One specific mark occurrence                                          |
 
 Resolve selectors against the current candidate immediately before each call.
 For example, two insertions at a paragraph's `end` both use its current end,
@@ -152,18 +152,18 @@ and [mark steps](https://github.com/ProseMirror/prosemirror-transform/blob/maste
 Preserve a label's meaning, including invalidating it when that meaning no longer
 has one unambiguous target. Start with conservative rules:
 
-| Earlier edit | Effect on an existing reference |
-| --- | --- |
-| Insert or delete content before its target | Preserve it and map its location |
-| Edit a paragraph's contents | Preserve the paragraph; reconcile descendants |
-| Insert text while one identifiable text occurrence survives | Preserve the occurrence and update its boundaries |
-| Update attributes on the same node | Preserve the node reference |
-| Delete a node | Invalidate it and its descendants, including their mark references |
-| Replace a node with newly created content | Invalidate the old reference by default |
-| Remove a mark | Invalidate that mark reference |
-| Remove another mark on the same owner | Preserve surviving mark references despite changed array indexes |
-| Split or merge occurrences ambiguously | Invalidate the affected references |
-| Add nodes or marks | Never assign them a previously existing label within the batch |
+| Earlier edit                                                | Effect on an existing reference                                    |
+| ----------------------------------------------------------- | ------------------------------------------------------------------ |
+| Insert or delete content before its target                  | Preserve it and map its location                                   |
+| Edit a paragraph's contents                                 | Preserve the paragraph; reconcile descendants                      |
+| Insert text while one identifiable text occurrence survives | Preserve the occurrence and update its boundaries                  |
+| Update attributes on the same node                          | Preserve the node reference                                        |
+| Delete a node                                               | Invalidate it and its descendants, including their mark references |
+| Replace a node with newly created content                   | Invalidate the old reference by default                            |
+| Remove a mark                                               | Invalidate that mark reference                                     |
+| Remove another mark on the same owner                       | Preserve surviving mark references despite changed array indexes   |
+| Split or merge occurrences ambiguously                      | Invalidate the affected references                                 |
+| Add nodes or marks                                          | Never assign them a previously existing label within the batch     |
 
 Resolve exact mark occurrences, including marks on atoms. A mark label is not an
 inferred continuous formatting range. If its owner splits into multiple marked

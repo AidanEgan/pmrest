@@ -1,8 +1,7 @@
 {
-  "list": { "tools": [
-    { "name": "text.insert", "description": "Insert text." },
-    { "name": "custom" }
-  ] },
+  "list": {
+    "tools": [{ "name": "text.insert", "description": "Insert text." }, { "name": "custom" }]
+  },
   "detail": {
     "name": "text.insert",
     "description": "Insert text.",
@@ -11,8 +10,13 @@
       "type": "object",
       "properties": {
         "at": {
-          "type": "object", "properties": { "ref": { "type": "string" }, "edge": { "enum": ["before", "after", "start", "end"] } },
-          "required": ["ref", "edge"], "additionalProperties": false
+          "type": "object",
+          "properties": {
+            "ref": { "type": "string" },
+            "edge": { "enum": ["before", "after", "start", "end"] }
+          },
+          "required": ["ref", "edge"],
+          "additionalProperties": false
         },
         "text": { "type": "string" }
       },
@@ -21,7 +25,14 @@
     }
   },
   "opaque": { "name": "custom", "inputSchema": null },
-  "request": { "snapshot": "fixture-snapshot", "args": { "at": { "ref": "@n2", "edge": "start" }, "text": "Hello \"Ada\"\n", "custom": [null, true, 42] } },
+  "request": {
+    "snapshot": "fixture-snapshot",
+    "args": {
+      "at": { "ref": "@n2", "edge": "start" },
+      "text": "Hello \"Ada\"\n",
+      "custom": [null, true, 42]
+    }
+  },
   "nodeSelector": { "ref": "@n2" },
   "markSelector": { "ref": "@m1" },
   "pointSelector": { "ref": "@n2", "edge": "end" }

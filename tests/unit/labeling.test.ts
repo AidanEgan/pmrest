@@ -9,7 +9,9 @@ import { labelDocument } from "../../packages/core/src/labeling.js"
 import { doc, p, markedDocument } from "../fixtures/documents.js"
 import { expectDocument, stripLabels } from "../helpers/labeled-document.js"
 
-const fixture = JSON.parse(await readFile(new URL("../../protocol/fixtures/labeled-document.json", import.meta.url), "utf8"))
+const fixture = JSON.parse(
+  await readFile(new URL("../../protocol/fixtures/labeled-document.json", import.meta.url), "utf8"),
+)
 
 test("projection labels nodes and mark occurrences in deterministic traversal order", () => {
   const source = markedDocument()
@@ -45,7 +47,9 @@ test("shared nodes and marks get separate labels and the index matches every occ
       seen.add(mark.$ref)
       expect(references.get(mark.$ref)).toEqual({ kind: "mark", path, markIndex })
     })
-    node.content?.forEach((child, index) => visit(child, [...path, index]))
+    node.content?.forEach((child, index) => {
+      visit(child, [...path, index])
+    })
   }
   visit(document, [])
   expect(seen.size).toBe(13)
@@ -54,17 +58,23 @@ test("shared nodes and marks get separate labels and the index matches every occ
 })
 
 test("custom schemas and marked non-leaf atoms preserve arbitrary attribute data", () => {
-  const payload = JSON.parse('{"$ref":"application","type":"data","content":[{"type":"data"}],"marks":[{"type":"data"}],"__proto__":{"preserved":true}}')
+  const payload = JSON.parse(
+    '{"$ref":"application","type":"data","content":[{"type":"data"}],"marks":[{"type":"data"}],"__proto__":{"preserved":true}}',
+  )
   const attrs = { $ref: { default: "app-ref" }, payload: { default: payload } }
   const schema = new Schema({
     topNode: "article",
     nodes: {
-      article: { content: "paragraph+", attrs }, paragraph: { content: "inline*", attrs },
-      text: { group: "inline" }, box: { inline: true, atom: true, group: "inline", content: "text*", attrs },
+      article: { content: "paragraph+", attrs },
+      paragraph: { content: "inline*", attrs },
+      text: { group: "inline" },
+      box: { inline: true, atom: true, group: "inline", content: "text*", attrs },
     },
     marks: { strong: {}, link: { attrs } },
   })
-  const box = schema.node("box", null, schema.text("Inside", [schema.mark("link")]), [schema.mark("strong")])
+  const box = schema.node("box", null, schema.text("Inside", [schema.mark("link")]), [
+    schema.mark("strong"),
+  ])
   expect(box.isAtom).toBe(true)
   expect(box.isLeaf).toBe(false)
   const source = schema.node("article", null, [schema.node("paragraph", null, [box])])
@@ -74,7 +84,8 @@ test("custom schemas and marked non-leaf atoms preserve arbitrary attribute data
   expect(stripLabels(projection.document)).toEqual(source.toJSON())
   expect(projection.references.size).toBe(6)
   expect(projection.document.content![0]!.content![0]).toMatchObject({
-    $ref: "@n3", marks: [{ $ref: "@m1", type: "strong" }],
+    $ref: "@n3",
+    marks: [{ $ref: "@m1", type: "strong" }],
     content: [{ $ref: "@n4", type: "text", marks: [{ $ref: "@m2", type: "link" }] }],
   })
   expect(projection.document.attrs!.$ref).toBe("app-ref")
@@ -83,7 +94,9 @@ test("custom schemas and marked non-leaf atoms preserve arbitrary attribute data
   const first = core.read()
   const snapshot = first.snapshot
   first.snapshot = "modified"
-  const returnedPayload = first.document.attrs!.payload as Record<string, unknown>
+  const returnedPayload = first.document.attrs!.payload
+  if (!returnedPayload || typeof returnedPayload !== "object" || Array.isArray(returnedPayload))
+    throw new Error("Expected object payload")
   returnedPayload.type = "modified"
   first.document.content![0]!.$ref = "@n999"
   expect(JSON.stringify(source.toJSON())).toBe(original)
@@ -103,9 +116,13 @@ test.each([
     nodes: { doc: { content: "paragraph+" }, paragraph: { content: "text*", attrs }, text: {} },
     marks: { metadata: { attrs } },
   })
-  const source = schema.node("doc", null, [schema.node("paragraph", { payload },
-    schema.text("Hello", [schema.mark("metadata", { payload })]),
-  )])
+  const source = schema.node("doc", null, [
+    schema.node(
+      "paragraph",
+      { payload },
+      schema.text("Hello", [schema.mark("metadata", { payload })]),
+    ),
+  ])
   source.check()
   const core = createCore({ getState: () => EditorState.create({ doc: source }) })
   const response = core.read()
@@ -121,7 +138,8 @@ test.each([
 })
 
 test.each([NaN, Infinity, 1n, new Date(0), { missing: undefined }, () => {}])(
-  "document reads still reject non-JSON attributes: %s", payload => {
+  "document reads still reject non-JSON attributes: %s",
+  (payload) => {
     const state = EditorState.create({ doc: doc(p({ note: payload }, "Hello")) })
     expect(() => createCore({ getState: () => state }).read()).toThrow()
   },
@@ -152,7 +170,10 @@ test("snapshot scope tracks observed document changes but ignores selection and 
 })
 
 test("one read captures the host document exactly once", () => {
-  const states = [EditorState.create({ doc: doc(p("A")) }), EditorState.create({ doc: doc(p("B")) })]
+  const states = [
+    EditorState.create({ doc: doc(p("A")) }),
+    EditorState.create({ doc: doc(p("B")) }),
+  ]
   let calls = 0
   const core = createCore({ getState: () => states[calls++ % 2]! })
   const first = core.read()

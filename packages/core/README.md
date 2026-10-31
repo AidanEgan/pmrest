@@ -72,15 +72,20 @@ import { insertText } from "@pmrest/tools-basic"
 
 const core = createCore({
   getState: () => editorState,
-  dispatchTransaction: transaction => {
+  dispatchTransaction: (transaction) => {
     editorState = editorState.apply(transaction)
   },
   tools: [insertText],
 })
 const { snapshot } = core.read()
-core.dispatchTool("text.insert", {
-  at: { ref: "@n2", edge: "start" }, text: "Hello ",
-}, { snapshot })
+core.dispatchTool(
+  "text.insert",
+  {
+    at: { ref: "@n2", edge: "start" },
+    text: "Hello ",
+  },
+  { snapshot },
+)
 ```
 
 Registration defaults to no tools, rejects duplicate names, and snapshots the
@@ -112,9 +117,10 @@ Dispatch is synchronous and returns void. `createTransaction` never dispatches.
 transaction only after all calls succeed:
 
 ```ts
-core.dispatchTools([
-  { name: "text.insert", args: { at: { ref: "@n2", edge: "end" }, text: "Hello" } },
-], { snapshot: core.read().snapshot })
+core.dispatchTools(
+  [{ name: "text.insert", args: { at: { ref: "@n2", edge: "end" }, text: "Hello" } }],
+  { snapshot: core.read().snapshot },
+)
 ```
 
 Reference tracking through document edits is the next increment. Currently,

@@ -8,19 +8,31 @@ import { runProcess } from "./process.js"
 
 export function closeServer(server: Server): Promise<void> {
   return new Promise((resolve, reject) => {
-    server.close((error) => error ? reject(error) : resolve())
+    server.close((error) => (error ? reject(error) : resolve()))
     // Teardown must also finish when a failed client left an active request.
     server.closeAllConnections()
   })
 }
 
 export async function startHarness({
-  document, binary, basePath = "/pmrest", tools = [],
-}: { document: Node; binary: string; basePath?: string; tools?: readonly ToolDefinition[] }) {
+  document,
+  binary,
+  basePath = "/pmrest",
+  tools = [],
+}: {
+  document: Node
+  binary: string
+  basePath?: string
+  tools?: readonly ToolDefinition[]
+}) {
   document.check()
   let state = EditorState.create({ doc: document })
-  const core = createCore({ getState: () => state, tools,
-    dispatchTransaction: transaction => { state = state.apply(transaction) },
+  const core = createCore({
+    getState: () => state,
+    tools,
+    dispatchTransaction: (transaction) => {
+      state = state.apply(transaction)
+    },
   })
   const server = await startServer({ core, host: "127.0.0.1", port: 0, basePath })
   const address = server.address()
@@ -35,12 +47,19 @@ export async function startHarness({
       const [command, ...rest] = args
       if (!command) throw new Error("Supply a CLI command")
       return runProcess(binary, [
-        command, "--host", "127.0.0.1", "--port", String(address.port),
-        "--base-path", basePath, ...rest,
+        command,
+        "--host",
+        "127.0.0.1",
+        "--port",
+        String(address.port),
+        "--base-path",
+        basePath,
+        ...rest,
       ])
     },
     close() {
-      return closing ??= closeServer(server)
+      closing ??= closeServer(server)
+      return closing
     },
   }
 }

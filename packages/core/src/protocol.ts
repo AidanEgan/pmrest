@@ -10,13 +10,21 @@ export const CommandEnvelopeSchema = z.strictObject({
 export type CommandEnvelope = z.infer<typeof CommandEnvelopeSchema>
 
 export const NodeSelectorSchema = z.strictObject({
-  ref: z.string().regex(/^@n[1-9]\d*$/).describe("Node occurrence label from the supplied snapshot."),
+  ref: z
+    .string()
+    .regex(/^@n[1-9]\d*$/)
+    .describe("Node occurrence label from the supplied snapshot."),
 })
 export const MarkSelectorSchema = z.strictObject({
-  ref: z.string().regex(/^@m[1-9]\d*$/).describe("Mark occurrence label from the supplied snapshot."),
+  ref: z
+    .string()
+    .regex(/^@m[1-9]\d*$/)
+    .describe("Mark occurrence label from the supplied snapshot."),
 })
 export const PointSelectorSchema = NodeSelectorSchema.extend({
-  edge: z.enum(["before", "after", "start", "end"]).describe("Before/after the node, or the start/end of its text or content."),
+  edge: z
+    .enum(["before", "after", "start", "end"])
+    .describe("Before/after the node, or the start/end of its text or content."),
 })
 export type NodeSelector = z.infer<typeof NodeSelectorSchema>
 export type MarkSelector = z.infer<typeof MarkSelectorSchema>
@@ -34,7 +42,9 @@ export const LabeledNodeSchema = z.strictObject({
   text: z.string().optional(),
   attrs: z.record(z.string(), z.json()).optional(),
   marks: z.array(LabeledMarkSchema).optional(),
-  get content() { return z.array(LabeledNodeSchema).optional() },
+  get content() {
+    return z.array(LabeledNodeSchema).optional()
+  },
 })
 
 export const ReadDocumentResponseSchema = z.strictObject({
@@ -122,7 +132,10 @@ export const ReadToolResponseSchema = ToolSummarySchema.extend({
 export type ListToolsResponse = z.infer<typeof ListToolsResponseSchema>
 export type ReadToolResponse = z.infer<typeof ReadToolResponseSchema>
 
-export const ExecuteToolRequestSchema = z.strictObject({ snapshot: z.string().min(1), args: z.json() })
+export const ExecuteToolRequestSchema = z.strictObject({
+  snapshot: z.string().min(1),
+  args: z.json(),
+})
 export type ExecuteToolRequest = z.infer<typeof ExecuteToolRequestSchema>
 
 export const protocolSchemas = {

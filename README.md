@@ -117,15 +117,15 @@ Responses use `Cache-Control: no-store`. The CLI uses a ten-second request timeo
 
 Discovery uses these routes under the same configurable prefix:
 
-| Route | Response |
-| --- | --- |
-| `GET /pmrest/schema` | Top node type and discovery resources |
-| `GET /pmrest/schema/nodes` | Ordered node type names |
-| `GET /pmrest/schema/nodes/:name` | Node type descriptor |
-| `GET /pmrest/schema/marks` | Ordered mark type names |
-| `GET /pmrest/schema/marks/:name` | Mark type descriptor |
-| `GET /pmrest/tools` | Registered tools with optional descriptions |
-| `GET /pmrest/tools/:name` | Tool description and informational input JSON Schema |
+| Route                            | Response                                             |
+| -------------------------------- | ---------------------------------------------------- |
+| `GET /pmrest/schema`             | Top node type and discovery resources                |
+| `GET /pmrest/schema/nodes`       | Ordered node type names                              |
+| `GET /pmrest/schema/nodes/:name` | Node type descriptor                                 |
+| `GET /pmrest/schema/marks`       | Ordered mark type names                              |
+| `GET /pmrest/schema/marks/:name` | Mark type descriptor                                 |
+| `GET /pmrest/tools`              | Registered tools with optional descriptions          |
+| `GET /pmrest/tools/:name`        | Tool description and informational input JSON Schema |
 
 Unknown type names return 404; malformed encoded names return 400. The CLI accepts
 connection flags before, between, or after resource names. For example:
@@ -192,3 +192,20 @@ bridging are not implemented. The earlier command envelope remains provisional
 and unused by GET.
 There is no OpenAPI or generated HTTP client. See [protocol generation](protocol/README.md),
 [architecture](docs/architecture.md), and [roadmap](docs/roadmap.md).
+
+## Linting and formatting
+
+Biome is pinned as a development dependency. `npm run lint` checks handwritten
+JavaScript, TypeScript, and JSON; `npm run format` formats them, and
+`npm run format:check` verifies formatting. `npm run check` runs both checks before
+typechecking and tests. Go continues using `npm run fmt:go` and `npm run vet:go`.
+
+Type assertions (`value as Type` and angle-bracket assertions) are errors through
+Biome's `noUnsafeTypeAssertion` rule. Use control-flow narrowing, typed overloads,
+or runtime validation instead. `as const` remains permitted. Non-null assertions
+are a separate rule and remain permitted under the existing code style.
+
+Generated protocol TypeScript and the npm lockfile are excluded from Biome;
+regenerate protocol artifacts with `npm run generate`. Git-ignored build outputs
+and dependencies are excluded as well. The assertion rule is currently a nursery
+rule, so upgrades should verify its behavior before changing the pinned version.
