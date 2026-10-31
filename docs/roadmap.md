@@ -4,7 +4,7 @@ The scaffold, document read, schema discovery, and local tool execution are
 implemented, along with single-tool and batch HTTP/CLI dispatch. Draft lifecycle milestones below remain future
 work, not implemented functionality or a stable public API.
 
-## Current work: node and mark tools — T1-T3 complete
+## Current work: node and mark tools — T1-T4 complete
 
 See the [node and mark tools plan](tool-extensions.md) for the next structural
 change and basic tool expansion. Existing named-tool APIs below describe the

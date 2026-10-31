@@ -1,7 +1,7 @@
 # Node and mark tools
 
-Status: T1-T3 (definitions, local receiver execution, `@d1`, generic nodes, and
-controlled creation) are implemented. T4-T8 remain planned.
+Status: T1-T4 (definitions, local receiver execution, `@d1`, generic nodes,
+controlled creation, text matching, and marks) are implemented. T5-T8 remain planned.
 This plan follows the completed [reference-targeting work](reference-targeting.md).
 It changes tool registration, dispatch, discovery, and the basic tool collection;
 it does not install a new ProseMirror schema or introduce durable drafts.
@@ -45,6 +45,8 @@ T3 adds `genericNode`, `createDocumentTool`, `createTextTool`, and
 `createParagraphTool` in `tools-basic`, with a `createNode` context helper that
 delegates through registered creators. Nested child descriptors and paragraph
 text shorthand use the same creation gates.
+T4 adds shared text selectors/resolvers, `replaceText`, node `applyMark`, and
+`genericMark` application/occurrence operations.
 See the [core registration API](../packages/core/README.md#node-and-mark-definitions).
 
 Keep that execution machinery. Add type-directed operation lookup ahead of it,
@@ -73,9 +75,9 @@ not extra schema types to register. Creation and mark-application behavior can
 also be inherited, replaced, or explicitly disabled; no hidden generic fallback
 runs when a derived definition disables them.
 
-The T1 helper/registration names and T3 generic node base below are implemented.
-Document/text/paragraph factories are available; the example's mark factories
-remain later work:
+The definition helpers and generic node/mark bases below are implemented.
+Document/text/paragraph factories are available; concrete mark factories remain
+later work:
 
 ```ts
 const paragraph = defineNodeTool({
@@ -499,7 +501,7 @@ both creation gates, nested descriptors, text construction/marks, atom interior
 and exterior rules/overrides, reference continuity, rollback, invalid
 creators/locations, and CommonJS hosts.
 All 163 Vitest tests, both Go suites, lint/formatting, generated-contract checks,
-typechecking, Go vet, and the build pass. Text matching and marks remain T4;
+typechecking, Go vet, and the build pass. Text matching and marks are delivered in T4 below;
 receiver discovery and HTTP/CLI work remain T5/T6.
 
 Deliver the generic node base and initial document/text/paragraph factories in
@@ -524,6 +526,28 @@ Done when:
   An approval card can permit a custom action while rejecting `setAttrs`.
 
 ### T4: Text matching and mark behavior
+
+Status: **complete**. Added shared `TextMatchSelector` Zod/TS/Go contracts and
+resolvers for whole targets and exact first/Nth matches, with immediate context
+filters and non-overlapping qualifying order. UTF-16 positions remain internal;
+search spans formatting boundaries and stops at blocks/opaque atoms. Basic nodes
+now expose `replaceText` and `applyMark`. Replacement uses registered text
+creation and cannot discard atoms. `genericMark` supplies gated application and
+occurrence-only `setAttrs`/`remove`. Application preflights every target, honors
+permissions/exclusions, and marks non-leaf atoms without changing descendants.
+Custom application arguments/transformations and disabled behavior use the same
+registry. `ResolvedMark.ownerRef` supports validated patch continuity when an
+exact owner survives; splitting/merging remains conservative.
+
+Twenty-seven new tests cover Unicode/context/order, formatting boundaries,
+whole/matched replacement, creation gates, bold/link and marked atoms, custom
+application, permission/exclusion failures, reserved attributes, occurrence-only
+patch/removal, batch continuity/invalidation/rollback, and CommonJS hosts. Shared
+Zod and Go fixtures also cover full and minimal text selectors. Receiver discovery
+and HTTP/CLI commands remain T5/T6; concrete mark factories remain T7.
+
+All 190 Vitest tests, both Go suites, lint/formatting, generated-contract checks,
+typechecking, Go vet, and the build pass.
 
 Deliver the shared match selector/resolver, text replacement, generic mark base,
 node `applyMark`, and existing-mark attribute/removal operations. Include minimal

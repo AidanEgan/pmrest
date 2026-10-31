@@ -5,6 +5,7 @@ import { expect, expectTypeOf, test, vi } from "vitest"
 import * as z from "zod"
 import {
   createCore,
+  resolveMarkTargets,
   defineMarkApplication,
   defineMarkOperation,
   defineMarkTool,
@@ -52,6 +53,7 @@ const nodeContext = {
   state: handlerState,
   refs,
   createNode,
+  applyMark: () => handlerState.tr,
   target: "@n1",
   receiver: refs.node({ ref: "@n1" }),
 }
@@ -69,7 +71,14 @@ const creationContext = {
   createNode,
   position: 0,
 }
-const applicationContext = { state: handlerState, refs, type: schema.marks.strong!, from: 1, to: 6 }
+const applicationContext = {
+  state: handlerState,
+  refs,
+  type: schema.marks.strong!,
+  from: 1,
+  to: 6,
+  targets: resolveMarkTargets(handlerState.doc, { from: 1, to: 6 }),
+}
 
 test("operation helpers infer transformed arguments and distinguish receivers and lifecycle results", () => {
   const operation = defineNodeOperation({

@@ -171,11 +171,10 @@ uses `run NAME --snapshot ID --args JSON` and `run-batch --file PATH|-`. Core it
 
 ## Node and mark definitions
 
-T1-T3 of the [node and mark tools plan](../../docs/tool-extensions.md#implementation-milestones)
+T1-T4 of the [node and mark tools plan](../../docs/tool-extensions.md#implementation-milestones)
 are implemented: define, register, and execute type-specific operations locally,
-including controlled creation and generic node behavior from `tools-basic`.
-Text matching, mark operations, operation discovery, and receiver CLI syntax
-arrive in later milestones.
+including controlled creation, text matching, and generic node/mark behavior from
+`tools-basic`. Operation discovery and receiver CLI syntax arrive in later milestones.
 Registered type operations are not added to `listTools()` and cannot be executed
 through the existing named-tool APIs.
 
@@ -232,11 +231,12 @@ JavaScript class inheritance is required.
 `position` (nullable for detached children), and recursive `createNode` helper.
 `defineMarkApplication` defines a transaction-producing
 handler for `apply`; it receives `state`, `refs`, the requested `MarkType`, and
-resolved `from`/`to` bounds. Each has a Zod input schema and optional description.
+resolved `from`/`to` bounds and `targets` (inline occurrences with their node,
+parent, position, and selected bounds). Atom targets are opaque, including non-leaf
+atoms. Each has a Zod input schema and optional description.
 These fields inherit, override, or disable with `false`, just like operations.
-T3 executes node creation through the registered creator; mark application
-remains T4. Generic node implementations live in
-`tools-basic`.
+Creation and mark application execute through the requested type's registered
+behavior. Generic implementations live in `tools-basic`.
 
 Node-operation and creation contexts provide
 `createNode(type, args, { parent, position })`, which selects the requested type's
@@ -247,6 +247,28 @@ resolved occurrence. `position` is the document insertion point or null for
 detached descendants, whose parent may be an incomplete construction shell.
 The `NodeCreator` and `NodeCreationLocation` types describe this contract.
 
+Node-operation contexts also provide `applyMark(type, args, { from, to })`. It
+requires an enabled registered application handler, parses its arguments, resolves
+inline targets, and delegates to that handler. Return its transaction or
+`ToolResult` through the operation so core performs the usual transaction and
+reference validation. Bounds are internal implementation details; basic receiver
+operations derive them from references and text matches. Custom handlers own
+semantic checks; `genericMark` preflights parent permissions and mark exclusions
+for every target before creating steps.
+
+`resolveTextMatch(receiver, match)` finds the first/Nth exact qualifying occurrence.
+`TextMatchSelectorSchema` in `@pmrest/core/protocol` describes
+`{ text, occurrence?, before?, after? }`. Matches span adjacent formatted text,
+use ProseMirror's UTF-16 positions internally, and stop at atoms and textblock
+boundaries. There is no normalization or fuzzy matching. Missing occurrences
+throw `match_not_found`. Context filters apply before non-overlapping occurrences
+are counted; rejected candidates do not hide an overlapping qualifying match.
+`resolveTextRange` adds safe whole-text/textblock replacement; `resolveMarkRange`
+adds whole text/textblock/inline-atom marking. `resolveMarkTargets` resolves
+internal ranges into opaque inline occurrences, rejecting partial atoms and empty
+ranges. These helpers resolve the current staged document on every call.
+
+`assertKnownMarkAttributes(type, patch)` performs the same name check for marks.
 `assertKnownNodeAttributes(type, patch)` rejects undeclared names against the
 compiled runtime schema, including inherited declarations and reserved names.
 It checks names only; constructors and `node.check()` validate actual values and
@@ -332,7 +354,7 @@ content bounds equal its outer bounds. Non-text leaf nodes have null content
 bounds. Non-leaf atoms have normal content boundaries.
 
 `refs.mark(selector)` returns the exact runtime mark, its `index`, and its resolved
-`owner` node. It identifies one occurrence, including marks on atoms, rather than
+`owner` node and its `ownerRef` label. It identifies one occurrence, including marks on atoms, rather than
 a visually continuous formatting range. `refs.point(selector)` returns the
 ProseMirror position for that edge. Root before/after and leaf-atom start/end
 throw `invalid_reference_edge`. Missing labels throw `unknown_reference`, and

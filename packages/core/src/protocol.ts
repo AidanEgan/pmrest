@@ -30,6 +30,14 @@ export type NodeSelector = z.infer<typeof NodeSelectorSchema>
 export type MarkSelector = z.infer<typeof MarkSelectorSchema>
 export type PointSelector = z.infer<typeof PointSelectorSchema>
 
+export const TextMatchSelectorSchema = z.strictObject({
+  text: z.string().min(1).describe("Exact, case-sensitive text within one searchable run."),
+  occurrence: z.number().int().min(1).optional().describe("Nth qualifying match; defaults to 1."),
+  before: z.string().optional().describe("Text immediately before the match in the same run."),
+  after: z.string().optional().describe("Text immediately after the match in the same run."),
+})
+export type TextMatchSelector = z.infer<typeof TextMatchSelectorSchema>
+
 export const LabeledMarkSchema = z.strictObject({
   $ref: z.string().regex(/^@m[1-9]\d*$/),
   type: z.string(),
@@ -171,6 +179,7 @@ export const protocolSchemas = {
   NodeSelector: NodeSelectorSchema,
   MarkSelector: MarkSelectorSchema,
   PointSelector: PointSelectorSchema,
+  TextMatchSelector: TextMatchSelectorSchema,
   OperationCall: OperationCallSchema,
   ReadDocumentResponse: ReadDocumentResponseSchema,
   ReadSchemaOverviewResponse: ReadSchemaOverviewResponseSchema,

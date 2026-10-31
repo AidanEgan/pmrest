@@ -2,6 +2,7 @@ import type { MarkType, Node, NodeType, Schema } from "prosemirror-model"
 import type { Transaction } from "prosemirror-state"
 import type * as z from "zod"
 import type { ResolvedMark, ResolvedNode } from "./references.js"
+import type { MarkTarget, TextRange } from "./matching.js"
 import { ToolError } from "./tools.js"
 import type { ToolContext, ToolResult } from "./tools.js"
 
@@ -9,6 +10,7 @@ export interface NodeOperationContext extends ToolContext {
   readonly target: string
   readonly receiver: ResolvedNode
   readonly createNode: NodeCreator
+  readonly applyMark: MarkApplicator
 }
 
 export interface MarkOperationContext extends ToolContext {
@@ -31,10 +33,17 @@ export interface NodeCreationLocation {
 
 export type NodeCreator = (type: string, args: unknown, location: NodeCreationLocation) => Node
 
+export type MarkApplicator = (
+  type: string,
+  args: unknown,
+  range: TextRange,
+) => Transaction | ToolResult
+
 export interface MarkApplicationContext extends ToolContext {
   readonly type: MarkType
   readonly from: number
   readonly to: number
+  readonly targets: readonly MarkTarget[]
 }
 
 export interface OperationDefinition<

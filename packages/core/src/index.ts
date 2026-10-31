@@ -49,7 +49,21 @@ import { labelDocument } from "./labeling.js"
 import type { LabelTarget } from "./labeling.js"
 import { createReferenceTracker } from "./reference-tracker.js"
 import { createTypeToolRegistry } from "./type-tools.js"
-import type { NodeToolDefinition, MarkToolDefinition, NodeCreator } from "./type-tools.js"
+import type {
+  NodeToolDefinition,
+  MarkToolDefinition,
+  NodeCreator,
+  MarkApplicator,
+} from "./type-tools.js"
+import { resolveMarkTargets } from "./matching.js"
+
+export {
+  resolveTextMatch,
+  resolveTextRange,
+  resolveMarkRange,
+  resolveMarkTargets,
+} from "./matching.js"
+export type { TextRange, MarkTarget } from "./matching.js"
 
 export {
   defineNodeOperation,
@@ -70,13 +84,14 @@ export type {
   NodeCreationContext,
   MarkApplicationContext,
   NodeCreator,
+  MarkApplicator,
   NodeCreationLocation,
   NodeToolDefinition,
   MarkToolDefinition,
 } from "./type-tools.js"
 
 export { UnknownSchemaTypeError } from "./schema.js"
-export { assertKnownNodeAttributes } from "./schema.js"
+export { assertKnownNodeAttributes, assertKnownMarkAttributes } from "./schema.js"
 export {
   defineTool,
   ToolBatchError,
@@ -194,6 +209,17 @@ export function createCore({
       throw error
     }
     const refs = tracker.resolver(state.doc)
+    const applyMark: MarkApplicator = (name, args, range) => {
+      const tool = typeRegistry?.mark(name)
+      if (!tool) throw new ToolError("unregistered_type", `No mark tool registered for ${name}`)
+      if (!tool.apply)
+        throw new ToolError("application_not_available", `Application is unavailable for ${name}`)
+      const targets = resolveMarkTargets(state.doc, range)
+      return tool.apply.execute(
+        { state, refs, type: state.schema.marks[name]!, from: range.from, to: range.to, targets },
+        parseToolInput(tool.apply, args),
+      )
+    }
     const createNode: NodeCreator = (name, args, { parent, position }) => {
       const tool = typeRegistry?.node(name)
       if (!tool) throw new ToolError("unregistered_type", `No node tool registered for ${name}`)
@@ -269,7 +295,7 @@ export function createCore({
           `Operation ${parsed.operation} is unavailable for ${parsed.target}`,
         )
       result = operation.execute(
-        { state, refs, receiver, target: parsed.target, createNode },
+        { state, refs, receiver, target: parsed.target, createNode, applyMark },
         parseToolInput(operation, parsed.args),
       )
     }

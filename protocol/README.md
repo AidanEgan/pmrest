@@ -96,3 +96,9 @@ against the supplied snapshot. Generated Go types do not replace these checks.
 code and optional `callIndex`, `toolName`, `ref`, and `reason`. The shared tool
 fixture covers both types, including preservation of zero as a failing call index.
 Generated Go types remain structural; runtime Zod and tool schemas enforce validity.
+
+`TextMatchSelector` describes exact text selection with optional positive
+`occurrence` (runtime default 1), immediate `before`/`after` context, and no
+positions. Full and minimal selectors round-trip through the shared tool fixture
+in Zod and Go. The Go shape does not implement matching or replace runtime
+validation. Receiver operations remain local until T6.

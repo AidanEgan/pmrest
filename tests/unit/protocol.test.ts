@@ -13,6 +13,7 @@ import {
   NodeSelectorSchema,
   MarkSelectorSchema,
   PointSelectorSchema,
+  TextMatchSelectorSchema,
   ReadDocumentResponseSchema,
   ReadMarkTypeResponseSchema,
   ReadNodeTypeResponseSchema,
@@ -73,6 +74,14 @@ test("tool discovery fixtures preserve optional descriptions and nullable input 
   assert.deepEqual(NodeSelectorSchema.parse(fixture.nodeSelector), fixture.nodeSelector)
   assert.deepEqual(MarkSelectorSchema.parse(fixture.markSelector), fixture.markSelector)
   assert.deepEqual(PointSelectorSchema.parse(fixture.pointSelector), fixture.pointSelector)
+  assert.deepEqual(
+    TextMatchSelectorSchema.parse(fixture.textMatchSelector),
+    fixture.textMatchSelector,
+  )
+  assert.deepEqual(
+    TextMatchSelectorSchema.parse(fixture.firstTextMatchSelector),
+    fixture.firstTextMatchSelector,
+  )
   assert.deepEqual(NodeSelectorSchema.parse(fixture.rootSelector), fixture.rootSelector)
   assert.deepEqual(OperationCallSchema.parse(fixture.operationCall), fixture.operationCall)
   assert.deepEqual(ExecutionErrorSchema.parse(fixture.operationError), fixture.operationError)

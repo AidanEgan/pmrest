@@ -39,6 +39,7 @@ export interface ResolvedNode {
 
 export interface ResolvedMark {
   readonly owner: ResolvedNode
+  readonly ownerRef: string
   readonly mark: Mark
   readonly index: number
 }
@@ -54,6 +55,11 @@ export function createReferenceResolver(
   references: ReadonlyMap<string, LabelTarget>,
   invalidated: ReadonlyMap<string, string> = new Map(),
 ): ReferenceResolver {
+  const nodeRefs = new Map(
+    [...references]
+      .filter(([, target]) => target.kind === "node")
+      .map(([ref, target]) => [JSON.stringify(target.path), ref]),
+  )
   function lookup(ref: string, kind: "node"): Extract<LabelTarget, { kind: "node" }>
   function lookup(ref: string, kind: "mark"): Extract<LabelTarget, { kind: "mark" }>
   function lookup(ref: string, kind: LabelTarget["kind"]): LabelTarget {
@@ -87,7 +93,12 @@ export function createReferenceResolver(
     mark({ ref }) {
       const target = lookup(ref, "mark")
       const owner = resolvePath(target.path)
-      return { owner, mark: owner.node.marks[target.markIndex]!, index: target.markIndex }
+      return {
+        owner,
+        ownerRef: nodeRefs.get(JSON.stringify(target.path))!,
+        mark: owner.node.marks[target.markIndex]!,
+        index: target.markIndex,
+      }
     },
     point({ ref, edge }) {
       const target = resolvePath(lookup(ref, "node").path)

@@ -8,6 +8,7 @@ import {
   defineMarkTool,
   defineNodeCreation,
   defineNodeOperation,
+  resolveMarkTargets,
   defineNodeTool,
 } from "@pmrest/core"
 import type { NodeCreator, NodeCreationContext, ToolContext } from "@pmrest/core"
@@ -19,7 +20,14 @@ import { doc, p, strong } from "../fixtures/documents.js"
 const state = EditorState.create({ doc: doc(p(strong("Hello"))) })
 const refs = createReferenceResolver(state.doc, labelDocument(state.doc).references)
 const createNode = vi.fn<NodeCreator>()
-const nodeContext = { state, refs, createNode, target: "@n1", receiver: refs.node({ ref: "@n1" }) }
+const nodeContext = {
+  state,
+  refs,
+  createNode,
+  applyMark: () => state.tr,
+  target: "@n1",
+  receiver: refs.node({ ref: "@n1" }),
+}
 const markContext = { state, refs, target: "@m1", receiver: refs.mark({ ref: "@m1" }) }
 const creationContext = {
   state,
@@ -29,7 +37,14 @@ const creationContext = {
   createNode,
   position: 0,
 }
-const applicationContext = { state, refs, type: state.schema.marks.strong!, from: 1, to: 6 }
+const applicationContext = {
+  state,
+  refs,
+  type: state.schema.marks.strong!,
+  from: 1,
+  to: 6,
+  targets: resolveMarkTargets(state.doc, { from: 1, to: 6 }),
+}
 const empty = z.strictObject({})
 
 test("node and mark helpers retain prototype getters for bindings, bases, operations, and lifecycle removal", () => {

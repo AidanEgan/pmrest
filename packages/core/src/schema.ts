@@ -96,10 +96,28 @@ export function assertKnownNodeAttributes(
   type: NodeType,
   values: Readonly<Record<string, unknown>>,
 ): void {
+  assertKnownAttributes(type, values, "node")
+}
+
+export function assertKnownMarkAttributes(
+  type: MarkType,
+  values: Readonly<Record<string, unknown>>,
+): void {
+  assertKnownAttributes(type, values, "mark")
+}
+
+function assertKnownAttributes(
+  type: NodeType | MarkType,
+  values: Readonly<Record<string, unknown>>,
+  kind: string,
+): void {
   if (!hasRuntimeAttributes(type)) throw new TypeError("Invalid ProseMirror runtime attributes")
   for (const name of Object.keys(values)) {
     if (!Object.hasOwn(type.attrs, name)) {
-      throw new ToolError("invalid_attributes", `Unknown attribute ${name} for node ${type.name}`)
+      throw new ToolError(
+        "invalid_attributes",
+        `Unknown attribute ${name} for ${kind} ${type.name}`,
+      )
     }
   }
 }

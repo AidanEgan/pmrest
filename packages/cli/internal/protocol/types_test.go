@@ -94,6 +94,7 @@ func TestToolDiscoveryJSONRoundTrip(t *testing.T) {
 		"request":      &ExecuteToolRequest{},
 		"batchRequest": &ExecuteToolsRequest{}, "batchError": &ExecutionError{},
 		"nodeSelector": &NodeSelector{}, "markSelector": &MarkSelector{}, "pointSelector": &PointSelector{},
+		"textMatchSelector": &TextMatchSelector{}, "firstTextMatchSelector": &TextMatchSelector{},
 		"rootSelector": &NodeSelector{}, "operationCall": &OperationCall{}, "operationError": &ExecutionError{},
 	} {
 		t.Run(name, func(t *testing.T) {

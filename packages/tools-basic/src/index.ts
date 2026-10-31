@@ -3,6 +3,7 @@ import { PointSelectorSchema } from "@pmrest/core/protocol"
 import * as z from "zod"
 
 export { genericNode, createDocumentTool, createParagraphTool, createTextTool } from "./nodes.js"
+export { genericMark } from "./marks.js"
 
 export const insertText = defineTool({
   name: "text.insert",

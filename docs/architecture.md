@@ -137,8 +137,9 @@ schema-bound node/mark tools can inherit, override, add, or remove operations an
 run through `createOperationTransaction`, `dispatchOperation`, or atomic
 `dispatchOperations`. The root label is `@d1`; ordinary node numbering starts
 at the first child. T3 adds generic relative creation, strict removal/attribute
-patches, edge text insertion, and document/text/paragraph factories. Text matching,
-operation discovery, and receiver HTTP/CLI commands follow. Existing named-tool
+patches, edge text insertion, and document/text/paragraph factories. T4 adds exact
+text matching/replacement and gated generic mark application/occurrence operations,
+including opaque atom marking. Operation discovery and receiver HTTP/CLI commands follow. Existing named-tool
 execution remains available as a separate opt-in path.
 
 `core.createTransaction(name, args, { snapshot })` parses arguments through the tool's Zod schema, reads

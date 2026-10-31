@@ -4,35 +4,18 @@ import {
   defineNodeOperation,
   defineNodeTool,
   ToolError,
+  resolveTextRange,
+  resolveMarkRange,
 } from "@pmrest/core"
 import type { NodeOperationContext } from "@pmrest/core"
 import { Fragment, Slice } from "prosemirror-model"
 import type { Node } from "prosemirror-model"
 import { ReplaceStep } from "prosemirror-transform"
 import * as z from "zod"
+import { attributes } from "./attributes.js"
+import { TextMatchSelectorSchema } from "@pmrest/core/protocol"
 
 const empty = z.strictObject({})
-const recordShape = z.record(z.string(), z.unknown())
-type AttributeValues = Record<string, z.infer<ReturnType<typeof z.json>>>
-
-function isJSONValue(value: unknown, ancestors = new Set<object>()): boolean {
-  if (value === null || typeof value === "string" || typeof value === "boolean") return true
-  if (typeof value === "number") return Number.isFinite(value)
-  if (typeof value !== "object" || ancestors.has(value)) return false
-  if (!Array.isArray(value) && !recordShape.safeParse(value).success) return false
-  ancestors.add(value)
-  try {
-    const children = Array.isArray(value) ? Array.from(value) : Object.values(value)
-    return children.every((child) => isJSONValue(child, ancestors))
-  } finally {
-    ancestors.delete(value)
-  }
-}
-
-// Zod skips reserved record entries; validate their values without cloning away keys.
-const attributes = z.custom<AttributeValues>(
-  (value) => recordShape.safeParse(value).success && isJSONValue(value),
-)
 const descriptorShape = z.object({ type: z.string().min(1) }).loose()
 type Descriptor = { type: string; [key: string]: unknown }
 const descriptor = z.custom<Descriptor>((value) => descriptorShape.safeParse(value).success)
@@ -122,6 +105,38 @@ const insertTextAtEdge = defineNodeOperation({
   },
 })
 
+const replaceText = defineNodeOperation({
+  description: "Replace whole text-only content or one exact text match, without deleting atoms.",
+  input: z.strictObject({ text: z.string(), match: TextMatchSelectorSchema.optional() }),
+  execute(context, { text, match }) {
+    const { from, to } = resolveTextRange(context.receiver, match)
+    if (!text) return replaceExactly(context, from, to)
+    const point = context.state.doc.resolve(from)
+    const node = context.createNode("text", { text }, { parent: point.parent, position: from })
+    const marks = context.state.doc.nodeAt(from)?.marks ?? point.marks()
+    return replaceExactly(context, from, to, node.mark(node.marks.length ? node.marks : marks))
+  },
+})
+
+const applyMark = defineNodeOperation({
+  description:
+    "Apply a registered mark to the receiver or one exact text match, using its application behavior.",
+  input: z.custom<{
+    type: string
+    match?: z.infer<typeof TextMatchSelectorSchema>
+    [key: string]: unknown
+  }>(
+    (value) =>
+      z
+        .object({ type: z.string().min(1), match: TextMatchSelectorSchema.optional() })
+        .loose()
+        .safeParse(value).success,
+  ),
+  execute(context, { type, match, ...args }) {
+    return context.applyMark(type, args, resolveMarkRange(context.receiver, match))
+  },
+})
+
 const create = defineNodeCreation({
   description:
     "Create a schema-valid node from declared attributes, text, or registered child descriptors.",
@@ -184,6 +199,8 @@ export const genericNode = defineNodeTool({
     prependChild: insertRelative("start"),
     appendChild: insertRelative("end"),
     insertText: insertTextAtEdge,
+    replaceText,
+    applyMark,
   },
   create,
 })

@@ -75,6 +75,13 @@
     "ref": "@n1",
     "edge": "end"
   },
+  "textMatchSelector": {
+    "text": "approved 😀",
+    "occurrence": 2,
+    "before": "was ",
+    "after": " yesterday"
+  },
+  "firstTextMatchSelector": { "text": "approved" },
   "batchRequest": {
     "snapshot": "fixture-snapshot",
     "calls": [

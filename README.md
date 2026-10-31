@@ -198,8 +198,8 @@ The next editing milestone is documented in the
 [node and mark tools plan](docs/tool-extensions.md): inherited operations per
 schema type, reference-directed commands, `@d1`, text matching, and expanded
 basic definitions. Definition helpers, registration, local receiver execution,
-and T3's controlled node creation/basic node operations are implemented; receiver
-HTTP/CLI commands remain planned. See the
+controlled node creation/basic node operations, and T4's text matching and mark
+behavior are implemented; receiver HTTP/CLI commands remain planned. See the
 [core registration API](packages/core/README.md#node-and-mark-definitions).
 The examples above continue using the existing named-tool execution API.
 
