@@ -1,7 +1,7 @@
 import type { Node } from "prosemirror-model"
 import * as z from "zod"
-import { LabeledNodeSchema } from "./protocol.js"
-import type { LabeledNode } from "./protocol.js"
+import { ReadDocumentResponseSchema } from "./protocol.js"
+import type { LabeledDocument } from "./protocol.js"
 
 export type LabelTarget =
   | { kind: "node"; path: number[] }
@@ -21,7 +21,7 @@ function copyDocumentJSON(value: JSONValue): JSONValue {
 }
 
 export function labelDocument(source: Node): {
-  document: LabeledNode
+  document: LabeledDocument
   references: Map<string, LabelTarget>
 } {
   const json = source.toJSON()
@@ -37,7 +37,7 @@ export function labelDocument(source: Node): {
   function visit(node: JSONValue, path: number[]) {
     if (!node || typeof node !== "object" || Array.isArray(node))
       throw new TypeError("Invalid node JSON")
-    node.$ref = `@n${++nodeCounter}`
+    node.$ref = path.length === 0 ? "@d1" : `@n${++nodeCounter}`
     references.set(node.$ref, { kind: "node", path: [...path] })
     if (Array.isArray(node.marks))
       node.marks.forEach((mark, markIndex) => {
@@ -53,7 +53,9 @@ export function labelDocument(source: Node): {
   }
   visit(copy, [])
   const document = z
-    .custom<LabeledNode>((value) => LabeledNodeSchema.safeParse(value).success)
+    .custom<LabeledDocument>(
+      (value) => ReadDocumentResponseSchema.shape.document.safeParse(value).success,
+    )
     .parse(copy)
   return { document, references }
 }

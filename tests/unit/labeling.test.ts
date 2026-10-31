@@ -19,11 +19,11 @@ test("projection labels nodes and mark occurrences in deterministic traversal or
   expect(projection.document).toEqual(fixture.document)
   expect(stripLabels(projection.document)).toEqual(source.toJSON())
   expect([...projection.references]).toEqual([
-    ["@n1", { kind: "node", path: [] }],
-    ["@n2", { kind: "node", path: [0] }],
-    ["@n3", { kind: "node", path: [0, 0] }],
+    ["@d1", { kind: "node", path: [] }],
+    ["@n1", { kind: "node", path: [0] }],
+    ["@n2", { kind: "node", path: [0, 0] }],
     ["@m1", { kind: "mark", path: [0, 0], markIndex: 0 }],
-    ["@n4", { kind: "node", path: [0, 1] }],
+    ["@n3", { kind: "node", path: [0, 1] }],
     ["@m2", { kind: "mark", path: [0, 1], markIndex: 0 }],
     ["@m3", { kind: "mark", path: [0, 1], markIndex: 1 }],
   ])
@@ -84,9 +84,9 @@ test("custom schemas and marked non-leaf atoms preserve arbitrary attribute data
   expect(stripLabels(projection.document)).toEqual(source.toJSON())
   expect(projection.references.size).toBe(6)
   expect(projection.document.content![0]!.content![0]).toMatchObject({
-    $ref: "@n3",
+    $ref: "@n2",
     marks: [{ $ref: "@m1", type: "strong" }],
-    content: [{ $ref: "@n4", type: "text", marks: [{ $ref: "@m2", type: "link" }] }],
+    content: [{ $ref: "@n3", type: "text", marks: [{ $ref: "@m2", type: "link" }] }],
   })
   expect(projection.document.attrs!.$ref).toBe("app-ref")
   expect(projection.document.attrs!.payload).toEqual(payload)

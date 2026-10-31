@@ -15,9 +15,10 @@ const mark = core.readMarkType("link")
 
 Reads capture the getter's current document once and return `{ snapshot, document }`.
 `document` preserves ProseMirror JSON, adding `$ref` directly to each node and
-mark occurrence. `@n1`, `@n2`, ... label nodes in traversal order; `@m1`, `@m2`, ...
-label marks on each node before traversing children. Root, text, and atomic nodes
-all receive labels, including the children of non-leaf atoms. Labels identify
+mark occurrence. The root is `@d1`; other nodes use `@n1`, `@n2`, ... in traversal
+order, starting with the first child. `@m1`, `@m2`, ... label marks on each node
+before traversing children. Text and atomic nodes receive labels, including the
+children of non-leaf atoms. Labels identify
 occurrences: shared immutable nodes or equal marks at different paths get
 different labels. Attributes, including application `$ref` keys, are preserved.
 
@@ -81,7 +82,7 @@ const { snapshot } = core.read()
 core.dispatchTool(
   "text.insert",
   {
-    at: { ref: "@n2", edge: "start" },
+    at: { ref: "@n1", edge: "start" },
     text: "Hello ",
   },
   { snapshot },
@@ -118,7 +119,7 @@ transaction only after all calls succeed:
 
 ```ts
 core.dispatchTools(
-  [{ name: "text.insert", args: { at: { ref: "@n2", edge: "end" }, text: "Hello" } }],
+  [{ name: "text.insert", args: { at: { ref: "@n1", edge: "end" }, text: "Hello" } }],
   { snapshot: core.read().snapshot },
 )
 ```
@@ -133,7 +134,8 @@ leaves host state and the retained snapshot index unchanged.
 Tools may return a transaction or a `ToolResult` containing `transaction` and
 optional `referenceEffects`. Node effects use `{ kind: "node", ref, position }`;
 mark effects add `kind: "mark"` and `markIndex`. Positions refer to the final
-transaction document; null denotes root. Effects require matching types, unique
+transaction document; null denotes root and is valid only for the `@d1` node
+reference (or a mark owned by the root). Effects require matching types, unique
 targets, and live mark owners, and cannot revive references lost in an earlier
 call. Use effects for intentional replacement or mark-attribute updates. Invalid
 effects fail with `invalid_reference_effect`. See the
@@ -169,15 +171,16 @@ uses `run NAME --snapshot ID --args JSON` and `run-batch --file PATH|-`. Core it
 
 ## Node and mark definitions
 
-T1 of the [node and mark tools plan](../../docs/tool-extensions.md#implementation-milestones)
-is implemented: define and register type-specific operations now. Receiver-based
-execution, operation discovery, `@d1`, and CLI syntax arrive in later milestones.
+T1/T2 of the [node and mark tools plan](../../docs/tool-extensions.md#implementation-milestones)
+are implemented: define, register, and execute type-specific operations locally.
+Operation discovery, generic node/mark behavior, and receiver CLI syntax arrive
+in later milestones.
 Registered type operations are not added to `listTools()` and cannot be executed
 through the existing named-tool APIs.
 
 `defineNodeOperation` and `defineMarkOperation` infer parsed argument types from
 Zod schemas. Their handlers receive the usual `state` and `refs`, plus a typed
-`receiver` (`ResolvedNode` or `ResolvedMark`), and return a transaction or
+`receiver` (`ResolvedNode` or `ResolvedMark`) and its `target` label, and return a transaction or
 `ToolResult`. For a host schema whose paragraphs declare a `note` attribute:
 
 ```ts
@@ -198,7 +201,17 @@ const setNote = defineNodeOperation({
 })
 const base = defineNodeTool({ operations: { setNote } })
 const paragraph = defineNodeTool({ type: "paragraph", extends: base })
-const core = createCore({ getState: () => editorState, nodeTools: [paragraph] })
+const core = createCore({
+  getState: () => editorState,
+  dispatchTransaction: (transaction) => {
+    editorState = editorState.apply(transaction)
+  },
+  nodeTools: [paragraph],
+})
+core.dispatchOperation(
+  { target: "@n1", operation: "setNote", args: { note: "Reviewed" } },
+  core.read(),
+)
 ```
 
 Use `defineMarkTool` and `markTools` for marks. A definition binds the actual
@@ -221,6 +234,50 @@ resolved `from`/`to` bounds. Each has a Zod input schema and optional descriptio
 These fields inherit, override, or disable with `false`, just like operations.
 Their execution/placement semantics land in T3/T4; T1 validates their definitions
 without invoking them. Generic implementations will live in `tools-basic`.
+
+`createOperationTransaction(call, { snapshot })` resolves the receiver against
+fresh state, selects its type's registered operation, parses the arguments, and
+returns a checked transaction without applying it. `dispatchOperation` uses the
+same path and forwards the result through `dispatchTransaction`. Like named
+single-tool execution, these methods expose the host state's plugins and accept
+transaction metadata. The host still owns application and publication.
+
+`dispatchOperations(calls, { snapshot })` stages an ordered batch and dispatches
+once after all calls succeed. It shares the named-tool batch tracker and
+selection/stored-mark propagation. Intermediate states have no plugins and
+metadata-bearing transactions fail with `unsupported_batch_metadata`. This is
+also true for a one-element batch. Empty batches do not dispatch, but still
+require a dispatcher and current snapshot.
+
+```ts
+core.dispatchOperations(
+  [
+    { target: "@n1", operation: "setNote", args: { note: "First" } },
+    { target: "@n1", operation: "setNote", args: { note: "Reviewed" } },
+  ],
+  core.read(),
+)
+```
+
+Resolve each receiver immediately before its call. Surviving labels track staged
+edits; deleted or ambiguous targets fail without publishing earlier calls.
+`OperationBatchError` contains `index`, `target`, `operation`, and the original
+`cause`. New local errors distinguish `unregistered_type`,
+`operation_not_available`, and `invalid_arguments`; reference, snapshot, schema,
+and transaction errors reuse the existing checks. No named-tool fallback occurs.
+Root operations use the actual top-node type, with `remove`, `insertBefore`, and
+`insertAfter` rejected as `not_applicable`.
+
+Local calls accept `args: unknown` so custom Zod schemas can parse runtime values.
+The protocol's `OperationCallSchema` is JSON-only; it is generated for future
+transport integration. New calls are not accepted by HTTP/CLI until T6. Existing
+named-tool endpoints remain available and now return/accept the new root labels.
+
+Use `target` when declaring `ToolResult.referenceEffects` for the receiver;
+clients cannot submit continuity effects. Read `core.read()` after dispatch to
+observe the actual host result, including filtering/appended transactions. A
+successful callback does not confirm acceptance or durable publication, and
+callback failures cannot undo host effects.
 
 Definition records, effective operation tables, and handler records are copied
 and frozen. Helpers read prototype getters as well as own fields, and method

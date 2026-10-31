@@ -29,7 +29,7 @@ test("core dispatches insertText through the host and reads fresh state", () => 
   const core = createCore({ getState: () => state, dispatchTransaction, tools: [insertText] })
   const transaction = core.createTransaction(
     "text.insert",
-    { at: { ref: "@n2", edge: "end" }, text: " Ada" },
+    { at: { ref: "@n1", edge: "end" }, text: " Ada" },
     { snapshot: core.read().snapshot },
   )
   expect(transaction.doc.toJSON()).toEqual(doc(p("Hello Ada")).toJSON())
@@ -37,13 +37,13 @@ test("core dispatches insertText through the host and reads fresh state", () => 
   expect(dispatchTransaction).not.toHaveBeenCalled()
   core.dispatchTool(
     "text.insert",
-    { at: { ref: "@n2", edge: "end" }, text: " Ada" },
+    { at: { ref: "@n1", edge: "end" }, text: " Ada" },
     { snapshot: core.read().snapshot },
   )
   expectDocument(core.read(), doc(p("Hello Ada")).toJSON())
   core.dispatchTool(
     "text.insert",
-    { at: { ref: "@n2", edge: "end" }, text: "!" },
+    { at: { ref: "@n1", edge: "end" }, text: "!" },
     { snapshot: core.read().snapshot },
   )
   expectDocument(core.read(), doc(p("Hello Ada!")).toJSON())
@@ -85,7 +85,7 @@ test("dispatch requires a callback and never forwards rejected transactions", ()
   expect(() =>
     dispatching.dispatchTool(
       "text.insert",
-      { at: { ref: "@n1", edge: "start" }, text: "x" },
+      { at: { ref: "@d1", edge: "start" }, text: "x" },
       { snapshot: dispatching.read().snapshot },
     ),
   ).toThrow(ToolError)
@@ -97,7 +97,7 @@ test("dispatch requires a callback and never forwards rejected transactions", ()
   expect(() =>
     dispatching.dispatchTool(
       "text.insert",
-      { at: { ref: "@n2", edge: "start" }, text: "x" },
+      { at: { ref: "@n1", edge: "start" }, text: "x" },
       { snapshot: dispatching.read().snapshot },
     ),
   ).toThrow(failure)
@@ -111,18 +111,18 @@ test("insertText preserves marks and rejects invalid arguments and selectors", (
     core
       .createTransaction(
         "text.insert",
-        { at: { ref: "@n3", edge: "end" }, text: "!" },
+        { at: { ref: "@n2", edge: "end" }, text: "!" },
         { snapshot: core.read().snapshot },
       )
       .doc.toJSON(),
   ).toEqual(doc(p(strong("Hello!"))).toJSON())
   for (const args of [
     { position: 1, text: "x" },
-    { at: { ref: "@n2", edge: "middle" }, text: "x" },
+    { at: { ref: "@n1", edge: "middle" }, text: "x" },
     { at: { ref: "@m1", edge: "start" }, text: "x" },
-    { at: { ref: "@n2", edge: "start" }, text: 5 },
+    { at: { ref: "@n1", edge: "start" }, text: 5 },
     { text: "x" },
-    { at: { ref: "@n2", edge: "start" }, text: "x", extra: true },
+    { at: { ref: "@n1", edge: "start" }, text: "x", extra: true },
   ]) {
     expect(() =>
       core.createTransaction("text.insert", args, { snapshot: core.read().snapshot }),
@@ -133,7 +133,7 @@ test("insertText preserves marks and rejects invalid arguments and selectors", (
       }),
     )
   }
-  for (const ref of ["@n1", "@n100"]) {
+  for (const ref of ["@d1", "@n100"]) {
     expect(() =>
       core.createTransaction(
         "text.insert",
@@ -160,7 +160,7 @@ test("registration is explicit, rejects duplicates, and snapshots the supplied d
   expect(
     core.createTransaction(
       "text.insert",
-      { at: { ref: "@n2", edge: "start" }, text: "New " },
+      { at: { ref: "@n1", edge: "start" }, text: "New " },
       { snapshot: core.read().snapshot },
     ).doc.textContent,
   ).toBe("New Hello")
@@ -380,13 +380,13 @@ test("tools work with a host using CommonJS ProseMirror exports", () => {
   expect(
     core.createTransaction(
       "text.insert",
-      { at: { ref: "@n2", edge: "start" }, text: "preview" },
+      { at: { ref: "@n1", edge: "start" }, text: "preview" },
       { snapshot: core.read().snapshot },
     ).doc.textContent,
   ).toBe("preview")
   core.dispatchTool(
     "text.insert",
-    { at: { ref: "@n2", edge: "start" }, text: "Hello" },
+    { at: { ref: "@n1", edge: "start" }, text: "Hello" },
     { snapshot: core.read().snapshot },
   )
   core.dispatchTools(

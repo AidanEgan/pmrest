@@ -46,7 +46,7 @@ test("tool discovery lists installed tools in order and describes input without 
   expect(
     core.createTransaction(
       "text.insert",
-      { at: { ref: "@n2", edge: "start" }, text: "New " },
+      { at: { ref: "@n1", edge: "start" }, text: "New " },
       { snapshot: core.read().snapshot },
     ).doc.textContent,
   ).toBe("New Hello")

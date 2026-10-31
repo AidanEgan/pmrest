@@ -6,10 +6,12 @@ import { ToolError } from "./tools.js"
 import type { ToolContext, ToolResult } from "./tools.js"
 
 export interface NodeOperationContext extends ToolContext {
+  readonly target: string
   readonly receiver: ResolvedNode
 }
 
 export interface MarkOperationContext extends ToolContext {
+  readonly target: string
   readonly receiver: ResolvedMark
 }
 

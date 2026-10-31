@@ -1,6 +1,7 @@
 # Node and mark tools
 
-Status: T1 (definitions and registration) is implemented. T2-T8 remain planned.
+Status: T1 (definitions/registration) and T2 (local receiver execution and `@d1`)
+are implemented. T3-T8 remain planned.
 This plan follows the completed [reference-targeting work](reference-targeting.md).
 It changes tool registration, dispatch, discovery, and the basic tool collection;
 it does not install a new ProseMirror schema or introduce durable drafts.
@@ -34,8 +35,12 @@ registers those operations, and callers use `dispatchTool`, `dispatchTools`, or
 snapshot checks, transaction validation, and batch tracking already exist.
 
 T1 also adds `defineNodeTool`, `defineMarkTool`, typed operation/lifecycle helpers,
-and `createCore({ nodeTools, markTools })` registration. These definitions are
-validated and snapshotted but are not executable through receiver commands yet.
+and `createCore({ nodeTools, markTools })` registration. T2 adds
+`createOperationTransaction`, `dispatchOperation`, and `dispatchOperations`, with
+typed receivers and `target` labels in handler context, using the existing
+transaction validation and batch tracker. Root labels now use `@d1`, with
+ordinary node numbering starting at the first child. Receiver commands are local
+only until T6 connects the HTTP/CLI adapters.
 See the [core registration API](../packages/core/README.md#node-and-mark-definitions).
 
 Keep that execution machinery. Add type-directed operation lookup ahead of it,
@@ -139,8 +144,11 @@ reference helpers, so custom handlers need not look up their receiver again.
 Additional selector fields must be declared by the operation; never interpret
 arbitrary reference-like strings inside text or attributes as targets.
 
-Expose local transaction construction and host dispatch using this call model;
-settle method names during implementation. Reuse existing staging semantics:
+Local APIs are `createOperationTransaction(call, options)`,
+`dispatchOperation(call, options)`, and `dispatchOperations(calls, options)`.
+Single calls use the actual host state, matching named single-tool semantics;
+batches stage pluginless candidates and reject transaction metadata. All share
+validation/tracking. Options require the read's snapshot. Reuse existing staging semantics:
 any staging failure publishes nothing, success dispatches once, and readback
 returns the actual host document. New reference-based HTTP single calls and
 batches use POST `/execute`; one call is a one-element batch with the same
@@ -376,7 +384,7 @@ operations over toggles with mixed-selection semantics.
 
 ## Implementation milestones
 
-T1 is **complete**; T2-T8 are **not started**. Complete them in order; each should
+T1/T2 are **complete**; T3-T8 are **not started**. Complete them in order; each should
 leave a working, checked repository. The detailed contracts above remain authoritative.
 Use these stable IDs when choosing the next implementation task, and update a
 milestone's status only after its completion checks pass.
@@ -401,8 +409,8 @@ schema-bound registry. Sixteen focused tests cover inheritance, overrides,
 removals, lifecycle contracts, mutation, invalid inputs, custom schema behavior,
 reserved names, schema replacement, getter-defined behavior, method receivers,
 and isolation from named-tool execution.
-All 126 Vitest tests, both Go suites, lint/formatting, generated-contract checks,
-typechecking, Go vet, and the build pass. Receiver execution is still T2.
+At T1 completion, all 126 Vitest tests, both Go suites, lint/formatting,
+generated-contract checks, typechecking, Go vet, and the build passed.
 
 Deliver typed operation, node-tool, and mark-tool definition helpers and
 `createCore` registration options. Establish single-base inheritance, whole
@@ -426,6 +434,18 @@ Done when:
   implicitly installed or exposed under global aliases.
 
 ### T2: Receiver execution, batches, and document reference
+
+Status: **complete**. Added the three local operation APIs, `OperationCall` and
+`OperationBatchError`, a shared named/receiver validation and batch path, and
+`target` alongside the typed receiver in handler context. The root is `@d1`;
+children start at `@n1`. Root-only read contracts, selectors, continuity effect
+validation, TS/Go artifacts, fixtures, and existing named CLI examples are
+migrated. Fourteen operation tests plus protocol and migrated regression coverage
+verify receiver lookup, removed methods/no fallback, exact atom marks, snapshots,
+rollback, continuity, root constraints, plugins/metadata, and actual host readback.
+All 142 Vitest tests, both Go suites, lint/formatting, generated-contract checks,
+typechecking, Go vet, and the build pass. Generic operations remain T3/T4;
+receiver HTTP/CLI submission and operation discovery remain T5/T6.
 
 Deliver the structured `{ target, operation, args }` call and local transaction/
 dispatch APIs, typed receiver context, and common execution pipeline. Introduce

@@ -142,7 +142,7 @@ through Vitest, but aren't automatically generated or updated by the harness.
 Keep HTTP-specific assertions in unit tests and user-visible CLI behavior in
 integration tests. The harness applies tool transactions to its state. A test
 can read the document, then call `harness.cli(["run", "text.insert", "--snapshot",
-snapshot, "--args", JSON.stringify({ at: { ref: "@n2", edge: "start" }, text: "New " })])`
+snapshot, "--args", JSON.stringify({ at: { ref: "@n1", edge: "start" }, text: "New " })])`
 then `harness.cli(["get"])` to assert the changed document. Rejected calls leave
 the harness document unchanged. Core batch reference tracking is covered by `unit/reference-tracking.test.ts`.
 Integration tests submit batch files through `run-batch --file`, check reference

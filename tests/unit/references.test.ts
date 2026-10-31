@@ -26,7 +26,7 @@ test("node and mark resolution agrees with ProseMirror positions for shared occu
   const shared = markedDocument().child(0)
   const source = doc(shared, shared)
   inspectReferences(source, (refs) => {
-    expect(refs.node({ ref: "@n1" })).toMatchObject({
+    expect(refs.node({ ref: "@d1" })).toMatchObject({
       node: source,
       path: [],
       position: null,
@@ -35,7 +35,7 @@ test("node and mark resolution agrees with ProseMirror positions for shared occu
       contentFrom: 0,
       contentTo: source.content.size,
     })
-    let nodeIndex = 1
+    let nodeIndex = 0
     let markIndex = 0
     source.descendants((node, position) => {
       const target = refs.node({ ref: `@n${++nodeIndex}` })
@@ -51,11 +51,11 @@ test("node and mark resolution agrees with ProseMirror positions for shared occu
         expect(target.index).toBe(index)
       })
     })
-    expect(nodeIndex).toBe(7)
+    expect(nodeIndex).toBe(6)
     expect(markIndex).toBe(6)
-    expect(refs.node({ ref: "@n3" }).contentFrom).toBe(1)
-    expect(refs.node({ ref: "@n3" }).contentTo).toBe(7)
-    expect(refs.node({ ref: "@n5" }).path).toEqual([1])
+    expect(refs.node({ ref: "@n2" }).contentFrom).toBe(1)
+    expect(refs.node({ ref: "@n2" }).contentTo).toBe(7)
+    expect(refs.node({ ref: "@n4" }).path).toEqual([1])
     expect(refs.mark({ ref: "@m3" }).mark.attrs.href).toBe("/people/42")
     expect(refs.mark({ ref: "@m6" }).owner.position).not.toBe(
       refs.mark({ ref: "@m3" }).owner.position,
@@ -82,23 +82,23 @@ test("semantic edges handle root, text, leaf atoms, and non-leaf atoms under a c
     ]),
   ])
   inspectReferences(source, (refs) => {
-    expect(refs.point({ ref: "@n1", edge: "start" })).toBe(0)
-    expect(refs.point({ ref: "@n1", edge: "end" })).toBe(13)
-    expect(refs.point({ ref: "@n3", edge: "start" })).toBe(1)
-    expect(refs.point({ ref: "@n3", edge: "end" })).toBe(5)
+    expect(refs.point({ ref: "@d1", edge: "start" })).toBe(0)
+    expect(refs.point({ ref: "@d1", edge: "end" })).toBe(13)
+    expect(refs.point({ ref: "@n2", edge: "start" })).toBe(1)
+    expect(refs.point({ ref: "@n2", edge: "end" })).toBe(5)
     for (const [edge, expected] of [
       ["before", 7],
       ["after", 11],
       ["start", 8],
       ["end", 10],
     ] as const) {
-      expect(refs.point({ ref: "@n5", edge })).toBe(expected)
+      expect(refs.point({ ref: "@n4", edge })).toBe(expected)
     }
-    expect(refs.point({ ref: "@n7", edge: "before" })).toBe(11)
-    expect(refs.point({ ref: "@n7", edge: "after" })).toBe(12)
+    expect(refs.point({ ref: "@n6", edge: "before" })).toBe(11)
+    expect(refs.point({ ref: "@n6", edge: "after" })).toBe(12)
     for (const [ref, edges] of [
-      ["@n1", ["before", "after"]],
-      ["@n7", ["start", "end"]],
+      ["@d1", ["before", "after"]],
+      ["@n6", ["start", "end"]],
     ] as const) {
       for (const edge of edges) {
         expect(() => refs.point({ ref, edge })).toThrow(
@@ -110,13 +110,13 @@ test("semantic edges handle root, text, leaf atoms, and non-leaf atoms under a c
 })
 
 test("selectors and helpers reject unknown references, wrong kinds, and malformed edges", () => {
-  expect(NodeSelectorSchema.safeParse({ ref: "@n2" }).success).toBe(true)
+  expect(NodeSelectorSchema.safeParse({ ref: "@n1" }).success).toBe(true)
   expect(MarkSelectorSchema.safeParse({ ref: "@m1" }).success).toBe(true)
   for (const invalid of [
     { ref: "@n0", edge: "end" },
     { ref: "@m1", edge: "end" },
-    { ref: "@n2", edge: "middle" },
-    { ref: "@n2", edge: "end", offset: 1 },
+    { ref: "@n1", edge: "middle" },
+    { ref: "@n1", edge: "end", offset: 1 },
   ]) {
     expect(PointSelectorSchema.safeParse(invalid).success).toBe(false)
   }
@@ -130,7 +130,7 @@ test("selectors and helpers reject unknown references, wrong kinds, and malforme
     expect(() => refs.node({ ref: "@m1" })).toThrow(
       expect.objectContaining({ code: "reference_kind_mismatch" }),
     )
-    expect(() => refs.mark({ ref: "@n3" })).toThrow(
+    expect(() => refs.mark({ ref: "@n2" })).toThrow(
       expect.objectContaining({ code: "reference_kind_mismatch" }),
     )
   })
@@ -180,7 +180,7 @@ test("execution captures fresh state once and allows selection changes and equal
   getState.mockClear()
   const transaction = core.createTransaction(
     "text.insert",
-    { at: { ref: "@n2", edge: "end" }, text: "!" },
+    { at: { ref: "@n1", edge: "end" }, text: "!" },
     initial,
   )
   expect(transaction.before).toBe(state.doc)
@@ -196,7 +196,7 @@ test("returned projection mutation cannot change the retained reference index", 
   view.document.content = []
   const transaction = core.createTransaction(
     "text.insert",
-    { at: { ref: "@n2", edge: "start" }, text: "@n999" },
+    { at: { ref: "@n1", edge: "start" }, text: "@n999" },
     view,
   )
   expect(transaction.doc.textContent).toBe("@n999Hello")
@@ -209,7 +209,7 @@ test("batches resolve repeated edges against the current candidate", () => {
     state = state.apply(transaction)
   })
   const core = createCore({ getState: () => state, tools: [insertText], dispatchTransaction })
-  const call = { name: "text.insert", args: { at: { ref: "@n2", edge: "end" }, text: "!" } }
+  const call = { name: "text.insert", args: { at: { ref: "@n1", edge: "end" }, text: "!" } }
   core.dispatchTools([call, call], core.read())
   expect(state.doc.textContent).toBe("Hello!!")
   expect(dispatchTransaction).toHaveBeenCalledTimes(1)
@@ -229,8 +229,8 @@ test("a custom inline root supports insertion at its content edges and empty tex
     },
   })
   const initial = core.read()
-  core.dispatchTool("text.insert", { at: { ref: "@n1", edge: "start" }, text: "" }, initial)
+  core.dispatchTool("text.insert", { at: { ref: "@d1", edge: "start" }, text: "" }, initial)
   expect(core.read()).toEqual(initial)
-  core.dispatchTool("text.insert", { at: { ref: "@n1", edge: "end" }, text: "Root" }, initial)
+  core.dispatchTool("text.insert", { at: { ref: "@d1", edge: "end" }, text: "Root" }, initial)
   expect(state.doc.textContent).toBe("Root")
 })

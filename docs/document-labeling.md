@@ -27,15 +27,15 @@ one reserved `$ref` field added directly to each node and each mark occurrence:
 {
   "snapshot": "s1",
   "document": {
-    "$ref": "@n1",
+    "$ref": "@d1",
     "type": "doc",
     "content": [
       {
-        "$ref": "@n2",
+        "$ref": "@n1",
         "type": "paragraph",
         "content": [
           {
-            "$ref": "@n3",
+            "$ref": "@n2",
             "type": "text",
             "text": "Hello",
             "marks": [{ "$ref": "@m1", "type": "strong" }]
@@ -54,10 +54,12 @@ attributes, content, and mark order; do not compress nodes or omit defaults.
 
 ## Label allocation
 
-Use `@n1`, `@n2`, ... for node occurrences and `@m1`, `@m2`, ... for mark
-occurrences. Traverse in a defined order: visit a node, label its marks in their
-existing order, then visit its children left to right. The root document,
-containers, text nodes, leaf atoms, and non-leaf atoms all receive node labels.
+Use `@d1` only for the root document; other node occurrences use `@n1`, `@n2`, ...
+and mark occurrences use `@m1`, `@m2`, ... . The root does not consume a node
+counter. Traverse in a defined order: visit a node, label its marks in their
+existing order, then visit its children left to right. Containers, text nodes,
+leaf atoms, and non-leaf atoms all receive node labels. This namespace supersedes
+the original all-`@n` projection under [tool milestone T2](tool-extensions.md#t2-receiver-execution-batches-and-document-reference).
 Traverse a non-leaf atom's children normally and label its own marks too.
 
 Labels identify occurrences at paths, not JavaScript object identities. Reusing
@@ -80,7 +82,7 @@ a new identifier. Observing A, then B, then A again creates three snapshot scope
 Identifiers are not durable storage revisions and need not survive core restart.
 
 Counters may restart for each snapshot. The identity is the pair
-`(snapshot, label)`: `@n3` by itself does not promise the same target after edits.
+`(snapshot, label)`: `@n2` by itself does not promise the same target after edits.
 Do not claim durable node identity through insertion, text splitting, merging,
 undo, or moves. This is separate from the longer-term draft reference lifecycle.
 Stage 2 will need to verify snapshot scope before accepting a label as a target.

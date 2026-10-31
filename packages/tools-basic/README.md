@@ -17,7 +17,7 @@ const { snapshot } = core.read()
 core.dispatchTool(
   "text.insert",
   {
-    at: { ref: "@n2", edge: "start" },
+    at: { ref: "@n1", edge: "start" },
     text: "Hello ",
   },
   { snapshot },

@@ -20,7 +20,7 @@ func TestGet(t *testing.T) {
 		body   string
 		fails  bool
 	}{
-		{"preserves JSON numbers and custom fields", 200, `{"snapshot":"fixture","document":{"$ref":"@n1","type":"doc","attrs":{"number":9007199254740993,"custom":null}}}`, false},
+		{"preserves JSON numbers and custom fields", 200, `{"snapshot":"fixture","document":{"$ref":"@d1","type":"doc","attrs":{"number":9007199254740993,"custom":null}}}`, false},
 		{"HTTP rejection", 500, `{"error":"failed"}`, true},
 		{"malformed JSON", 200, `{broken`, true},
 	} {
@@ -48,7 +48,7 @@ func TestGet(t *testing.T) {
 			if !tc.fails && !strings.Contains(stdout.String(), "9007199254740993") {
 				t.Fatal("number changed")
 			}
-			if !tc.fails && !strings.Contains(stdout.String(), `"$ref": "@n1"`) {
+			if !tc.fails && !strings.Contains(stdout.String(), `"$ref": "@d1"`) {
 				t.Fatal("label missing")
 			}
 		})
@@ -166,7 +166,7 @@ func TestRunTool(t *testing.T) {
 		if string(body) != `{"snapshot":"s1","args":{"text":"Hi","number":9007199254740993}}` {
 			t.Errorf("unexpected body %s", body)
 		}
-		_, _ = w.Write([]byte(`{"snapshot":"fixture","document":{"$ref":"@n1","type":"doc"}}`))
+		_, _ = w.Write([]byte(`{"snapshot":"fixture","document":{"$ref":"@d1","type":"doc"}}`))
 	}))
 	defer server.Close()
 	host, port, err := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
@@ -203,9 +203,9 @@ func TestRunBatch(t *testing.T) {
 					}
 					if reject {
 						w.WriteHeader(422)
-						_, _ = w.Write([]byte(`{"error":"reference_invalidated","callIndex":0,"toolName":"custom/name","ref":"@n3","reason":"target_deleted"}`))
+						_, _ = w.Write([]byte(`{"error":"reference_invalidated","callIndex":0,"toolName":"custom/name","ref":"@n2","reason":"target_deleted"}`))
 					} else {
-						_, _ = w.Write([]byte(`{"snapshot":"s2","document":{"$ref":"@n1","type":"doc"}}`))
+						_, _ = w.Write([]byte(`{"snapshot":"s2","document":{"$ref":"@d1","type":"doc"}}`))
 					}
 				}))
 				defer server.Close()
@@ -223,7 +223,7 @@ func TestRunBatch(t *testing.T) {
 					if err == nil || stdout.Len() != 0 {
 						t.Fatalf("expected rejection, got %v %s", err, &stdout)
 					}
-					for _, text := range []string{"reference_invalidated", "callIndex=0", "toolName=custom/name", "ref=@n3", "reason=target_deleted"} {
+					for _, text := range []string{"reference_invalidated", "callIndex=0", "toolName=custom/name", "ref=@n2", "reason=target_deleted"} {
 						if !strings.Contains(err.Error(), text) {
 							t.Errorf("missing %s in %v", text, err)
 						}

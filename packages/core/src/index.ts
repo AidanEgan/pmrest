@@ -1,5 +1,6 @@
 import type { EditorState, Transaction } from "prosemirror-state"
 import type { Node } from "prosemirror-model"
+import * as z from "zod"
 import {
   ListMarkTypesResponseSchema,
   ListNodeTypesResponseSchema,
@@ -9,6 +10,7 @@ import {
   ReadMarkTypeResponseSchema,
   ReadNodeTypeResponseSchema,
   ReadSchemaOverviewResponseSchema,
+  OperationCallSchema,
 } from "./protocol.js"
 import type {
   ListMarkTypesResponse,
@@ -33,8 +35,16 @@ import {
   summarizeTool,
   ToolBatchError,
   ToolError,
+  OperationBatchError,
+  ToolInputError,
 } from "./tools.js"
-import type { ToolCall, ToolDefinition, ToolExecutionOptions } from "./tools.js"
+import type {
+  OperationCall,
+  ToolCall,
+  ToolDefinition,
+  ToolExecutionOptions,
+  ToolResult,
+} from "./tools.js"
 import { labelDocument } from "./labeling.js"
 import type { LabelTarget } from "./labeling.js"
 import { createReferenceTracker } from "./reference-tracker.js"
@@ -70,6 +80,7 @@ export {
   ToolError,
   ToolInputError,
   ToolReferenceError,
+  OperationBatchError,
 } from "./tools.js"
 export type {
   ToolCall,
@@ -77,6 +88,7 @@ export type {
   ToolDefinition,
   ToolExecutionOptions,
   ToolResult,
+  OperationCall,
 } from "./tools.js"
 export type {
   ReferenceResolver,
@@ -95,9 +107,14 @@ export interface Core {
   createTransaction(name: string, args: unknown, options: ToolExecutionOptions): Transaction
   dispatchTool(name: string, args: unknown, options: ToolExecutionOptions): void
   dispatchTools(calls: readonly ToolCall[], options: ToolExecutionOptions): void
+  createOperationTransaction(call: OperationCall, options: ToolExecutionOptions): Transaction
+  dispatchOperation(call: OperationCall, options: ToolExecutionOptions): void
+  dispatchOperations(calls: readonly OperationCall[], options: ToolExecutionOptions): void
   listTools(): ListToolsResponse
   readTool(name: string): ReadToolResponse
 }
+
+const localOperationCallSchema = OperationCallSchema.extend({ args: z.unknown() })
 
 export function createCore({
   getState,
@@ -158,6 +175,76 @@ export function createCore({
     const input = parseToolInput(tool, args)
     const refs = tracker.resolver(state.doc)
     const result = tool.execute({ state, refs }, input)
+    return validateTransaction(result, state, tracker)
+  }
+  function executeOperation(
+    call: OperationCall,
+    state: EditorState,
+    tracker: ReturnType<typeof createReferenceTracker>,
+  ): Transaction {
+    // Local handlers can accept non-JSON values, while the wire schema stays JSON-only.
+    let parsed: z.output<typeof localOperationCallSchema>
+    try {
+      parsed = localOperationCallSchema.parse(call)
+    } catch (error) {
+      if (error instanceof z.ZodError) throw new ToolInputError(error)
+      throw error
+    }
+    const refs = tracker.resolver(state.doc)
+    let result: Transaction | ToolResult
+    if (parsed.target.startsWith("@m")) {
+      const receiver = refs.mark({ ref: parsed.target })
+      const tool = typeRegistry?.mark(receiver.mark.type.name)
+      if (!tool)
+        throw new ToolError(
+          "unregistered_type",
+          `No mark tool registered for ${receiver.mark.type.name}`,
+        )
+      const operation = tool.operations[parsed.operation]
+      if (!operation)
+        throw new ToolError(
+          "operation_not_available",
+          `Operation ${parsed.operation} is unavailable for ${parsed.target}`,
+        )
+      result = operation.execute(
+        { state, refs, receiver, target: parsed.target },
+        parseToolInput(operation, parsed.args),
+      )
+    } else {
+      const receiver = refs.node({ ref: parsed.target })
+      const tool = typeRegistry?.node(receiver.node.type.name)
+      if (!tool)
+        throw new ToolError(
+          "unregistered_type",
+          `No node tool registered for ${receiver.node.type.name}`,
+        )
+      if (
+        receiver.position === null &&
+        ["remove", "insertBefore", "insertAfter"].includes(parsed.operation)
+      ) {
+        throw new ToolError(
+          "not_applicable",
+          "The document root cannot be removed or given siblings",
+        )
+      }
+      const operation = tool.operations[parsed.operation]
+      if (!operation)
+        throw new ToolError(
+          "operation_not_available",
+          `Operation ${parsed.operation} is unavailable for ${parsed.target}`,
+        )
+      result = operation.execute(
+        { state, refs, receiver, target: parsed.target },
+        parseToolInput(operation, parsed.args),
+      )
+    }
+    return validateTransaction(result, state, tracker)
+  }
+  function validateTransaction(
+    result: Transaction | ToolResult,
+    state: EditorState,
+    tracker: ReturnType<typeof createReferenceTracker>,
+  ): Transaction {
     const isEnvelope = result !== null && typeof result === "object" && "transaction" in result
     const transaction = isEnvelope ? result.transaction : result
     const effects = isEnvelope ? result.referenceEffects : undefined
@@ -181,6 +268,56 @@ export function createCore({
     tracker.advance(transaction, effects)
     return transaction
   }
+  function requireDispatcher() {
+    if (!dispatchTransaction) {
+      throw new ToolError(
+        "dispatch_not_configured",
+        "Provide dispatchTransaction to dispatch tools",
+      )
+    }
+    return dispatchTransaction
+  }
+  function dispatchBatch<Call>(
+    calls: readonly Call[],
+    options: ToolExecutionOptions,
+    execute: (
+      call: Call,
+      state: EditorState,
+      tracker: ReturnType<typeof createReferenceTracker>,
+    ) => Transaction,
+    failure: (index: number, call: Call, cause: unknown) => Error,
+  ) {
+    const dispatch = requireDispatcher()
+    const { state: initial, references } = beginExecution(options)
+    if (!calls.length) return
+    const combined = initial.tr
+    // Plugin hooks run once in the host, never against intermediate candidates.
+    let candidate = initial.reconfigure({ plugins: [] })
+    const tracker = createReferenceTracker(initial.doc, references)
+    for (const [index, call] of calls.entries()) {
+      try {
+        const transaction = execute(call, candidate, tracker)
+        if (!transaction.isGeneric) {
+          throw new ToolError(
+            "unsupported_batch_metadata",
+            "Batched tool transactions must not contain metadata",
+          )
+        }
+        for (const step of transaction.steps) combined.step(step)
+        candidate = candidate.apply(transaction)
+        const selection = candidate.selection.getBookmark().resolve(combined.doc)
+        if (transaction.selectionSet || !combined.selection.eq(selection))
+          combined.setSelection(selection)
+        if (transaction.storedMarksSet || combined.storedMarks !== candidate.storedMarks)
+          combined.setStoredMarks(candidate.storedMarks)
+        if (transaction.scrolledIntoView) combined.scrollIntoView()
+      } catch (error) {
+        throw failure(index, call, error)
+      }
+    }
+    combined.doc.check()
+    dispatch(combined)
+  }
   return {
     listTools() {
       return ListToolsResponseSchema.parse({ tools: [...registry.values()].map(summarizeTool) })
@@ -197,55 +334,40 @@ export function createCore({
       return executeTool(name, args, state, createReferenceTracker(state.doc, references))
     },
     dispatchTool(name, args, options) {
-      if (!dispatchTransaction) {
-        throw new ToolError(
-          "dispatch_not_configured",
-          "Provide dispatchTransaction to dispatch tools",
-        )
-      }
+      const dispatch = requireDispatcher()
       const { state, references } = beginExecution(options)
-      dispatchTransaction(
-        executeTool(name, args, state, createReferenceTracker(state.doc, references)),
-      )
+      dispatch(executeTool(name, args, state, createReferenceTracker(state.doc, references)))
     },
     dispatchTools(calls, options) {
-      if (!dispatchTransaction) {
-        throw new ToolError(
-          "dispatch_not_configured",
-          "Provide dispatchTransaction to dispatch tools",
-        )
-      }
-      const { state: initial, references } = beginExecution(options)
-      if (!calls.length) return
-      const combined = initial.tr
-      // Plugin hooks run once in the host, never against intermediate candidates.
-      let candidate = initial.reconfigure({ plugins: [] })
-      const tracker = createReferenceTracker(initial.doc, references)
-      for (const [index, call] of calls.entries()) {
-        try {
-          const transaction = executeTool(call.name, call.args, candidate, tracker)
-          if (!transaction.isGeneric) {
-            throw new ToolError(
-              "unsupported_batch_metadata",
-              "Batched tool transactions must not contain metadata",
-            )
-          }
-          for (const step of transaction.steps) combined.step(step)
-          candidate = candidate.apply(transaction)
-          const selection = candidate.selection.getBookmark().resolve(combined.doc)
-          if (transaction.selectionSet || !combined.selection.eq(selection)) {
-            combined.setSelection(selection)
-          }
-          if (transaction.storedMarksSet || combined.storedMarks !== candidate.storedMarks) {
-            combined.setStoredMarks(candidate.storedMarks)
-          }
-          if (transaction.scrolledIntoView) combined.scrollIntoView()
-        } catch (error) {
-          throw new ToolBatchError(index, call.name, error)
-        }
-      }
-      combined.doc.check()
-      dispatchTransaction(combined)
+      dispatchBatch(
+        calls,
+        options,
+        (call, state, tracker) => executeTool(call.name, call.args, state, tracker),
+        (index, call, cause) => new ToolBatchError(index, call.name, cause),
+      )
+    },
+    createOperationTransaction(call, options) {
+      const { state, references } = beginExecution(options)
+      return executeOperation(call, state, createReferenceTracker(state.doc, references))
+    },
+    dispatchOperation(call, options) {
+      const dispatch = requireDispatcher()
+      const { state, references } = beginExecution(options)
+      dispatch(executeOperation(call, state, createReferenceTracker(state.doc, references)))
+    },
+    dispatchOperations(calls, options) {
+      dispatchBatch(
+        calls,
+        options,
+        executeOperation,
+        (index, call, cause) =>
+          new OperationBatchError(
+            index,
+            typeof call?.target === "string" ? call.target : undefined,
+            typeof call?.operation === "string" ? call.operation : undefined,
+            cause,
+          ),
+      )
     },
     read() {
       const source = getState().doc

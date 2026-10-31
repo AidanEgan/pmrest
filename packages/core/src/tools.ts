@@ -18,6 +18,12 @@ export interface ToolCall {
   readonly args: unknown
 }
 
+export interface OperationCall {
+  readonly target: string
+  readonly operation: string
+  readonly args: unknown
+}
+
 export interface ToolResult {
   readonly transaction: Transaction
   readonly referenceEffects?: readonly ReferenceEffect[]
@@ -59,7 +65,7 @@ export class ToolInputError extends ToolError {
   }
 }
 
-export function parseToolInput(tool: ToolDefinition, args: unknown): unknown {
+export function parseToolInput(tool: Pick<ToolDefinition, "input">, args: unknown): unknown {
   try {
     return tool.input.parse(args)
   } catch (error) {
@@ -76,6 +82,22 @@ export class ToolBatchError extends ToolError {
   ) {
     super("tool_batch_failed", `Tool call ${index + 1} (${toolName}) failed`, { cause })
     this.name = "ToolBatchError"
+  }
+}
+
+export class OperationBatchError extends ToolError {
+  constructor(
+    readonly index: number,
+    readonly target: string | undefined,
+    readonly operation: string | undefined,
+    cause: unknown,
+  ) {
+    super(
+      "operation_batch_failed",
+      `Operation call ${index + 1} (${target ?? "?"} ${operation ?? "?"}) failed`,
+      { cause },
+    )
+    this.name = "OperationBatchError"
   }
 }
 

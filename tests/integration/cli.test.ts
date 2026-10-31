@@ -129,7 +129,7 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
         "--snapshot",
         JSON.parse(initial.stdout).snapshot,
         "--args",
-        JSON.stringify({ at: { ref: "@n2", edge: "start" }, text: "New " }),
+        JSON.stringify({ at: { ref: "@n1", edge: "start" }, text: "New " }),
       ])
       expect(first.exitCode).toBe(0)
       expect(first.stderr).toBe("")
@@ -140,7 +140,7 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
         "--snapshot",
         JSON.parse(first.stdout).snapshot,
         "--args",
-        JSON.stringify({ at: { ref: "@n2", edge: "end" }, text: "!" }),
+        JSON.stringify({ at: { ref: "@n1", edge: "end" }, text: "!" }),
       ])
       expect(second.exitCode).toBe(0)
       expectDocument(JSON.parse(second.stdout), doc(p("New Hello Ada!")).toJSON())
@@ -150,7 +150,7 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
         "--snapshot",
         JSON.parse(initial.stdout).snapshot,
         "--args",
-        JSON.stringify({ at: { ref: "@n2", edge: "end" }, text: "stale" }),
+        JSON.stringify({ at: { ref: "@n1", edge: "end" }, text: "stale" }),
       ])
       expect(stale.exitCode).toBe(1)
       expect(stale.stdout).toBe("")
@@ -166,8 +166,8 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
       expect(JSON.parse(read.stdout)).toEqual(JSON.parse(second.stdout))
       for (const [name, args, error] of [
         ["missing", "{}", "unknown_tool"],
-        ["text.insert", '{"at":{"ref":"@n2","edge":"start"},"text":42}', "invalid_arguments"],
-        ["text.insert", '{"at":{"ref":"@n1","edge":"start"},"text":"x"}', "not_applicable"],
+        ["text.insert", '{"at":{"ref":"@n1","edge":"start"},"text":42}', "invalid_arguments"],
+        ["text.insert", '{"at":{"ref":"@d1","edge":"start"},"text":"x"}', "not_applicable"],
         ["text.insert", "{broken", "valid JSON"],
       ]) {
         const result = await harness.cli([
@@ -242,12 +242,12 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
     `CLI batches preserve refs and roll back failures at ${basePath}`,
     async ({ harness, document }) => {
       const initial = JSON.parse((await harness.cli(["get"])).stdout)
-      const append = { name: "text.insert", args: { at: { ref: "@n2", edge: "end" }, text: "!" } }
+      const append = { name: "text.insert", args: { at: { ref: "@n1", edge: "end" }, text: "!" } }
       const invalidated = await batchFile({
         snapshot: initial.snapshot,
         calls: [
-          { name: "test.remove", args: { ref: "@n4" } },
-          { name: "text.insert", args: { at: { ref: "@n4", edge: "before" }, text: "bad" } },
+          { name: "test.remove", args: { ref: "@n3" } },
+          { name: "text.insert", args: { at: { ref: "@n3", edge: "before" }, text: "bad" } },
         ],
       })
       const failure = await harness.cli(["run-batch", "--file", invalidated])
@@ -257,7 +257,7 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
         "reference_invalidated",
         "callIndex=1",
         "toolName=text.insert",
-        "ref=@n4",
+        "ref=@n3",
         "reason=target_deleted",
       ])
         expect(failure.stderr).toContain(text)
@@ -265,7 +265,7 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
       const path = await batchFile({
         snapshot: initial.snapshot,
         calls: [
-          { name: "text.insert", args: { at: { ref: "@n4", edge: "before" }, text: "New " } },
+          { name: "text.insert", args: { at: { ref: "@n3", edge: "before" }, text: "New " } },
           append,
           append,
         ],

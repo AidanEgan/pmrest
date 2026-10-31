@@ -201,14 +201,14 @@ test("HTTP tool execution validates requests and applies edits through the host"
     ["text.insert", "{}", "application/json", 400, "invalid_request"],
     [
       "text.insert",
-      '{"args":{"text":42,"at":{"ref":"@n2","edge":"start"}}}',
+      '{"args":{"text":42,"at":{"ref":"@n1","edge":"start"}}}',
       "application/json",
       400,
       "invalid_arguments",
     ],
     [
       "text.insert",
-      '{"args":{"text":"x","at":{"ref":"@n1","edge":"start"}}}',
+      '{"args":{"text":"x","at":{"ref":"@d1","edge":"start"}}}',
       "application/json",
       422,
       "not_applicable",
@@ -247,7 +247,7 @@ test("HTTP tool execution validates requests and applies edits through the host"
     headers: { "Content-Type": "application/json; charset=utf-8" },
     body: JSON.stringify({
       snapshot: initial.snapshot,
-      args: { at: { ref: "@n2", edge: "start" }, text: "New " },
+      args: { at: { ref: "@n1", edge: "start" }, text: "New " },
     }),
   })
   expect(response.status).toBe(200)
@@ -261,7 +261,7 @@ test("HTTP tool execution validates requests and applies edits through the host"
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       snapshot: "unavailable",
-      args: { at: { ref: "@n2", edge: "start" }, text: "x" },
+      args: { at: { ref: "@n1", edge: "start" }, text: "x" },
     }),
   })
   expect(unavailable.status).toBe(503)
@@ -355,7 +355,7 @@ test("Zod errors from handlers and host callbacks are execution failures", async
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         snapshot: core.read().snapshot,
-        args: failAt === "handler" ? {} : { at: { ref: "@n2", edge: "start" }, text: "Applied " },
+        args: failAt === "handler" ? {} : { at: { ref: "@n1", edge: "start" }, text: "Applied " },
       }),
     })
     expect(response.status).toBe(500)
@@ -426,13 +426,13 @@ test("execution snapshots describe actual host plugin results and preserve scope
                 calls: [
                   {
                     name: "text.insert",
-                    args: { at: { ref: "@n2", edge: "start" }, text: "CLI " },
+                    args: { at: { ref: "@n1", edge: "start" }, text: "CLI " },
                   },
                 ],
               }
             : {
                 snapshot: before.snapshot,
-                args: { at: { ref: "@n2", edge: "start" }, text: "CLI " },
+                args: { at: { ref: "@n1", edge: "start" }, text: "CLI " },
               },
         ),
       },
@@ -499,7 +499,7 @@ test("batch HTTP validates envelopes, preserves JSON arguments, and reports inde
   }
   expect((await submit({}, "text/plain")).status).toBe(415)
   expect((await submit("x".repeat(1024 * 1024))).status).toBe(413)
-  const append = { name: "text.insert", args: { at: { ref: "@n2", edge: "end" }, text: "!" } }
+  const append = { name: "text.insert", args: { at: { ref: "@n1", edge: "end" }, text: "!" } }
   for (const [call, status, error] of [
     [{ name: "missing", args: {} }, 404, "unknown_tool"],
     [{ name: "text.insert", args: { text: 42 } }, 400, "invalid_arguments"],

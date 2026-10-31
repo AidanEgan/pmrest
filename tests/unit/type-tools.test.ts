@@ -46,13 +46,23 @@ const application = defineMarkApplication({
 })
 const handlerState = EditorState.create({ doc: doc(p(strong("Hello"))) })
 const refs = createReferenceResolver(handlerState.doc, labelDocument(handlerState.doc).references)
-const nodeContext = { state: handlerState, refs, receiver: refs.node({ ref: "@n2" }) }
-const markContext = { state: handlerState, refs, receiver: refs.mark({ ref: "@m1" }) }
+const nodeContext = {
+  state: handlerState,
+  refs,
+  target: "@n1",
+  receiver: refs.node({ ref: "@n1" }),
+}
+const markContext = {
+  state: handlerState,
+  refs,
+  target: "@m1",
+  receiver: refs.mark({ ref: "@m1" }),
+}
 const creationContext = {
   state: handlerState,
   refs,
   type: schema.nodes.paragraph!,
-  parent: refs.node({ ref: "@n1" }),
+  parent: refs.node({ ref: "@d1" }),
   position: 0,
 }
 const applicationContext = { state: handlerState, refs, type: schema.marks.strong!, from: 1, to: 6 }

@@ -1,15 +1,21 @@
 import * as z from "zod"
 import type { Mark, Node } from "prosemirror-model"
+import { NodeSelectorSchema } from "./protocol.js"
 import type { NodeSelector, MarkSelector, PointSelector } from "./protocol.js"
 import type { LabelTarget } from "./labeling.js"
 import { ToolReferenceError } from "./tools.js"
 
 export const ReferenceEffectSchema = z.discriminatedUnion("kind", [
-  z.strictObject({
-    kind: z.literal("node"),
-    ref: z.string().regex(/^@n[1-9]\d*$/),
-    position: z.number().int().min(0).nullable(),
-  }),
+  z
+    .strictObject({
+      kind: z.literal("node"),
+      ref: NodeSelectorSchema.shape.ref,
+      position: z.number().int().min(0).nullable(),
+    })
+    .refine(
+      ({ ref, position }) => (ref === "@d1") === (position === null),
+      "Only the document reference can identify the root",
+    ),
   z.strictObject({
     kind: z.literal("mark"),
     ref: z.string().regex(/^@m[1-9]\d*$/),

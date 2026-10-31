@@ -17,6 +17,7 @@ import {
   ReadMarkTypeResponseSchema,
   ReadNodeTypeResponseSchema,
   ReadSchemaOverviewResponseSchema,
+  OperationCallSchema,
 } from "@pmrest/core/protocol"
 
 const fixture = JSON.parse(
@@ -72,6 +73,9 @@ test("tool discovery fixtures preserve optional descriptions and nullable input 
   assert.deepEqual(NodeSelectorSchema.parse(fixture.nodeSelector), fixture.nodeSelector)
   assert.deepEqual(MarkSelectorSchema.parse(fixture.markSelector), fixture.markSelector)
   assert.deepEqual(PointSelectorSchema.parse(fixture.pointSelector), fixture.pointSelector)
+  assert.deepEqual(NodeSelectorSchema.parse(fixture.rootSelector), fixture.rootSelector)
+  assert.deepEqual(OperationCallSchema.parse(fixture.operationCall), fixture.operationCall)
+  assert.deepEqual(ExecutionErrorSchema.parse(fixture.operationError), fixture.operationError)
 })
 
 test("the envelope rejects malformed input and non-JSON arguments", () => {
@@ -106,4 +110,41 @@ test("execution requests require an explicit nonempty snapshot", () => {
   for (const invalid of [{ args: {} }, { snapshot: "", args: {} }, { snapshot: 42, args: {} }]) {
     assert.equal(ExecuteToolRequestSchema.safeParse(invalid).success, false)
   }
+})
+
+test("operation calls are strict, JSON-only, and distinct from named calls", () => {
+  const call = { target: "@d1", operation: "inspect", args: {} }
+  for (const invalid of [
+    { ...call, target: "@d2" },
+    { ...call, target: "@n0" },
+    { ...call, operation: " " },
+    { ...call, name: "inspect" },
+    { ...call, args: new Date(0) },
+    { target: "@n1", operation: "inspect" },
+  ])
+    assert.equal(OperationCallSchema.safeParse(invalid).success, false)
+  assert.equal(
+    ExecuteToolsRequestSchema.safeParse({ snapshot: "s1", calls: [call] }).success,
+    false,
+  )
+})
+
+test("only the root can carry @d1 in a labeled document", () => {
+  const document = { $ref: "@d1", type: "article", content: [{ $ref: "@n1", type: "paragraph" }] }
+  assert.equal(ReadDocumentResponseSchema.safeParse({ snapshot: "s1", document }).success, true)
+  for (const ref of ["@n1", "@d2"])
+    assert.equal(
+      ReadDocumentResponseSchema.safeParse({ snapshot: "s1", document: { ...document, $ref: ref } })
+        .success,
+      false,
+    )
+  assert.equal(
+    ReadDocumentResponseSchema.safeParse({
+      snapshot: "s1",
+      document: { ...document, content: [{ $ref: "@d1", type: "paragraph" }] },
+    }).success,
+    false,
+  )
+  assert.equal(NodeSelectorSchema.safeParse({ ref: "@d1" }).success, true)
+  assert.equal(NodeSelectorSchema.safeParse({ ref: "@d2" }).success, false)
 })

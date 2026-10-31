@@ -51,7 +51,7 @@ test("bulk insertion serializes its step once regardless of tracked node count",
     },
   })
   const h = setup(doc(...Array.from({ length: 100 }, () => p("Original"))), [bulk])
-  h.core.dispatchTools([{ name: "bulk", args: {} }, append("@n4")], h.core.read())
+  h.core.dispatchTools([{ name: "bulk", args: {} }, append("@n3")], h.core.read())
   expect(serialize).toHaveBeenCalledTimes(1)
   expect(h.state().doc.childCount).toBe(200)
   expect(h.state().doc.child(101).textContent).toBe("Original!")
@@ -66,7 +66,7 @@ test("sibling insertion/deletion shifts surviving occurrences without relabeling
   })
   const h = setup(doc(shared, shared), [insert, removeFirst])
   h.core.dispatchTools(
-    [{ name: "insert", args: {} }, { name: "remove", args: {} }, append("@n4")],
+    [{ name: "insert", args: {} }, { name: "remove", args: {} }, append("@n3")],
     h.core.read(),
   )
   expect(h.state().doc.toJSON()).toEqual(doc(p("A"), p("A!")).toJSON())
@@ -81,7 +81,7 @@ test("deleted references and descendants never bind to replacement content; fail
   })
   const h = setup(doc(p("A"), p("B")), [replace])
   const initial = h.core.read()
-  for (const ref of ["@n2", "@n3"]) {
+  for (const ref of ["@n1", "@n2"]) {
     expect(() =>
       h.core.dispatchTools([{ name: "replace", args: {} }, append(ref)], initial),
     ).toThrow(
@@ -97,7 +97,7 @@ test("deleted references and descendants never bind to replacement content; fail
     expect(h.core.read()).toEqual(initial)
     expect(h.dispatch).not.toHaveBeenCalled()
   }
-  h.core.dispatchTools([{ name: "replace", args: {} }, append("@n4")], initial)
+  h.core.dispatchTools([{ name: "replace", args: {} }, append("@n3")], initial)
   expect(h.state().doc.toJSON()).toEqual(doc(p("A"), p("B!")).toJSON())
 })
 
@@ -117,7 +117,7 @@ test("mark-only text splitting invalidates ambiguous descendants but preserves t
   })
   const h = setup(doc(p(strong("Hello"))), [format, inspect])
   const initial = h.core.read()
-  for (const call of [append("@n3"), { name: "inspect", args: { ref: "@m1" } }]) {
+  for (const call of [append("@n2"), { name: "inspect", args: { ref: "@m1" } }]) {
     expect(() => h.core.dispatchTools([{ name: "format", args: {} }, call], initial)).toThrow(
       expect.objectContaining({
         index: 1,
@@ -128,7 +128,7 @@ test("mark-only text splitting invalidates ambiguous descendants but preserves t
       }),
     )
   }
-  h.core.dispatchTools([{ name: "format", args: {} }, append("@n2")], initial)
+  h.core.dispatchTools([{ name: "format", args: {} }, append("@n1")], initial)
   expect(h.state().doc.textContent).toBe("Hello!")
 })
 
@@ -169,7 +169,7 @@ test("text merging invalidates both old occurrences", () => {
     execute: ({ state }) => state.tr.removeMark(1, 3),
   })
   const h = setup(doc(p(strong("A"), "B")), [merge])
-  for (const ref of ["@n3", "@n4"]) {
+  for (const ref of ["@n2", "@n3"]) {
     expect(() =>
       h.core.dispatchTools([{ name: "merge", args: {} }, append(ref)], h.core.read()),
     ).toThrow(
@@ -185,10 +185,10 @@ test("attribute updates and text extension preserve unambiguous labels", () => {
     name: "attr",
     input: empty,
     execute: ({ state, refs }) =>
-      state.tr.setNodeAttribute(refs.node({ ref: "@n2" }).position!, "note", "updated"),
+      state.tr.setNodeAttribute(refs.node({ ref: "@n1" }).position!, "note", "updated"),
   })
   const h = setup(doc(p("Hello")), [attr])
-  h.core.dispatchTools([{ name: "attr", args: {} }, append("@n3"), append("@n3")], h.core.read())
+  h.core.dispatchTools([{ name: "attr", args: {} }, append("@n2"), append("@n2")], h.core.read())
   expect(h.state().doc.child(0).attrs.note).toBe("updated")
   expect(h.state().doc.textContent).toBe("Hello!!")
 })
@@ -200,12 +200,12 @@ test("explicit continuity preserves intentional replacement; malformed declarati
       input: empty,
       execute: ({ state }) => ({
         transaction: state.tr.replaceWith(0, state.doc.child(0).nodeSize, p("Replaced")),
-        referenceEffects: [{ kind: "node", ref: "@n2", position }],
+        referenceEffects: [{ kind: "node", ref: "@n1", position }],
       }),
     })
     const h = setup(doc(p("A")), [replace])
     if (position === 0) {
-      h.core.dispatchTools([{ name: "replace", args: {} }, append("@n2")], h.core.read())
+      h.core.dispatchTools([{ name: "replace", args: {} }, append("@n1")], h.core.read())
       expect(h.state().doc.textContent).toBe("Replaced!")
     } else {
       expect(() => h.core.dispatchTools([{ name: "replace", args: {} }], h.core.read())).toThrow(
@@ -327,7 +327,7 @@ test("continuity cannot resurrect a target invalidated by an earlier call", () =
     input: empty,
     execute: ({ state }) => ({
       transaction: state.tr,
-      referenceEffects: [{ kind: "node", ref: "@n2", position: 0 }],
+      referenceEffects: [{ kind: "node", ref: "@n1", position: 0 }],
     }),
   })
   const h = setup(doc(p("A"), p("B")), [removeFirst, preserve])
@@ -361,10 +361,10 @@ test("structural splits and joins invalidate affected container references", () 
   ] as const) {
     const h = setup(document, [tool])
     expect(() =>
-      h.core.dispatchTools([{ name: tool.name, args: {} }, append("@n2")], h.core.read()),
+      h.core.dispatchTools([{ name: tool.name, args: {} }, append("@n1")], h.core.read()),
     ).toThrow(
       expect.objectContaining({
-        cause: expect.objectContaining({ code: "reference_invalidated", ref: "@n2" }),
+        cause: expect.objectContaining({ code: "reference_invalidated", ref: "@n1" }),
       }),
     )
     expect(h.dispatch).not.toHaveBeenCalled()
@@ -376,12 +376,12 @@ test("container markup updates preserve the container and its carried descendant
     name: "markup",
     input: empty,
     execute: ({ state, refs }) => {
-      const target = refs.node({ ref: "@n2" })
+      const target = refs.node({ ref: "@n1" })
       return state.tr.setNodeMarkup(target.position!, undefined, { note: "updated" })
     },
   })
   const h = setup(doc(p("Hello")), [markup])
-  h.core.dispatchTools([{ name: "markup", args: {} }, append("@n2"), append("@n3")], h.core.read())
+  h.core.dispatchTools([{ name: "markup", args: {} }, append("@n1"), append("@n2")], h.core.read())
   expect(h.state().doc.textContent).toBe("Hello!!")
   expect(h.state().doc.child(0).attrs.note).toBe("updated")
 })

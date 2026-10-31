@@ -12,8 +12,8 @@ export type CommandEnvelope = z.infer<typeof CommandEnvelopeSchema>
 export const NodeSelectorSchema = z.strictObject({
   ref: z
     .string()
-    .regex(/^@n[1-9]\d*$/)
-    .describe("Node occurrence label from the supplied snapshot."),
+    .regex(/^(?:@d1|@n[1-9]\d*)$/)
+    .describe("Node occurrence or document root label from the supplied snapshot."),
 })
 export const MarkSelectorSchema = z.strictObject({
   ref: z
@@ -49,9 +49,10 @@ export const LabeledNodeSchema = z.strictObject({
 
 export const ReadDocumentResponseSchema = z.strictObject({
   snapshot: z.string().min(1),
-  document: LabeledNodeSchema,
+  document: LabeledNodeSchema.extend({ $ref: z.literal("@d1") }),
 })
 export type LabeledNode = z.infer<typeof LabeledNodeSchema>
+export type LabeledDocument = z.infer<typeof ReadDocumentResponseSchema>["document"]
 export type LabeledMark = z.infer<typeof LabeledMarkSchema>
 export type ReadDocumentResponse = z.infer<typeof ReadDocumentResponseSchema>
 
@@ -144,10 +145,22 @@ export const ExecuteToolsRequestSchema = z.strictObject({
 })
 export type ExecuteToolsRequest = z.infer<typeof ExecuteToolsRequestSchema>
 
+export const OperationCallSchema = z.strictObject({
+  target: z.string().regex(/^(?:@d1|@[nm][1-9]\d*)$/),
+  operation: z
+    .string()
+    .min(1)
+    .refine((name) => Boolean(name.trim()), "Operation names must not be empty"),
+  args: z.json(),
+})
+export type OperationCall = z.infer<typeof OperationCallSchema>
+
 export const ExecutionErrorSchema = z.strictObject({
   error: z.string(),
   callIndex: z.number().int().min(0).optional(),
   toolName: z.string().optional(),
+  target: z.string().optional(),
+  operation: z.string().optional(),
   ref: z.string().optional(),
   reason: z.string().optional(),
 })
@@ -158,6 +171,7 @@ export const protocolSchemas = {
   NodeSelector: NodeSelectorSchema,
   MarkSelector: MarkSelectorSchema,
   PointSelector: PointSelectorSchema,
+  OperationCall: OperationCallSchema,
   ReadDocumentResponse: ReadDocumentResponseSchema,
   ReadSchemaOverviewResponse: ReadSchemaOverviewResponseSchema,
   ListNodeTypesResponse: ListNodeTypesResponseSchema,

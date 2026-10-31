@@ -40,7 +40,7 @@ GET requests only describe tools. Individual tool routes also accept POST:
 POST /pmrest/tools/text.insert
 Content-Type: application/json
 
-{"snapshot":"ID_FROM_DOCUMENT_GET","args":{"at":{"ref":"@n2","edge":"start"},"text":"Hello "}}
+{"snapshot":"ID_FROM_DOCUMENT_GET","args":{"at":{"ref":"@n1","edge":"start"},"text":"Hello "}}
 ```
 
 The server validates the JSON envelope, forwards its snapshot and arguments to

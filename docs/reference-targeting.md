@@ -84,14 +84,14 @@ tool calls. A single call uses the same execution path as a batch. Proposed shap
     {
       "name": "text.insert",
       "args": {
-        "at": { "ref": "@n2", "edge": "start" },
+        "at": { "ref": "@n1", "edge": "start" },
         "text": "Hello "
       }
     },
     {
       "name": "text.insert",
       "args": {
-        "at": { "ref": "@n4", "edge": "end" },
+        "at": { "ref": "@n3", "edge": "end" },
         "text": "!"
       }
     }
@@ -134,11 +134,11 @@ an operation should act.
 
 | Selector                             | Meaning                                                               |
 | ------------------------------------ | --------------------------------------------------------------------- |
-| `{ "ref": "@n2" }`                   | The node itself, for operations such as attribute updates or deletion |
-| `{ "ref": "@n2", "edge": "before" }` | Immediately before the node                                           |
-| `{ "ref": "@n2", "edge": "after" }`  | Immediately after the node                                            |
-| `{ "ref": "@n2", "edge": "start" }`  | Start of the node's text or content                                   |
-| `{ "ref": "@n2", "edge": "end" }`    | End of the node's text or content                                     |
+| `{ "ref": "@n1" }`                   | The node itself, for operations such as attribute updates or deletion |
+| `{ "ref": "@n1", "edge": "before" }` | Immediately before the node                                           |
+| `{ "ref": "@n1", "edge": "after" }`  | Immediately after the node                                            |
+| `{ "ref": "@n1", "edge": "start" }`  | Start of the node's text or content                                   |
+| `{ "ref": "@n1", "edge": "end" }`    | End of the node's text or content                                     |
 | `{ "ref": "@m3" }`                   | One specific mark occurrence                                          |
 
 Resolve selectors against the current candidate immediately before each call.
@@ -153,7 +153,7 @@ Represent the root explicitly rather than inventing a position before it.
 
 Tool input schemas explicitly declare selector fields and describe their meaning
 for discovery. Do not scan arbitrary strings or JSON objects for references:
-`"@n2"` can be literal text or ordinary application data. Runtime resolution must
+`"@n1"` can be literal text or ordinary application data. Runtime resolution must
 check reference existence, kind, liveness, and operation applicability.
 
 Extend the tool context with reference helpers. Illustrative handler shape:
@@ -274,7 +274,7 @@ Illustrative payload:
 {
   "error": "reference_invalidated",
   "callIndex": 1,
-  "ref": "@n3",
+  "ref": "@n2",
   "reason": "target_deleted"
 }
 ```
@@ -326,12 +326,12 @@ each tool's argument schema; no generated HTTP client or OpenAPI layer is added.
 
 ## Follow-up plan
 
-The [node and mark tools plan](tool-extensions.md) schedules receiver-directed
-operation dispatch, root label `@d1`, and exact text matching with first/Nth
-occurrence selection. Those features are not implemented by the three completed
-increments here. It preserves this plan's snapshot, tracking, invalidation, and
-staging guarantees; its root labeling and call contracts supersede the current
-ones when that migration lands.
+The [node and mark tools plan](tool-extensions.md) adds local receiver-directed
+dispatch and root label `@d1` in T2, preserving these snapshot, tracking,
+invalidation, and staging guarantees. The original named-tool APIs remain
+available. Exact text matching and receiver HTTP/CLI commands remain later
+milestones. `@d1` now replaces the original root node label, with ordinary node
+numbering starting at its first child.
 
 ## Deferred work
 

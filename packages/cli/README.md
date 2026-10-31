@@ -21,7 +21,7 @@ unknown attributes and large numeric literals. Errors go to stderr and exit 1.
 The request timeout is ten seconds. `get --help` lists options.
 
 `get` and successful `run` responses print `{ snapshot, document }`. Each node
-has an `@n...` `$ref` and each mark occurrence has an `@m...` `$ref`, directly in
+has an `@n...` `$ref` (the document root uses `@d1`) and each mark occurrence has an `@m...` `$ref`, directly in
 the pretty-printed document JSON. Labels are always present, with no raw mode.
 An unchanged document keeps its snapshot scope; edits observed by the next read
 create a new scope. Use the snapshot and label together when interpreting output;
@@ -46,7 +46,7 @@ Run a registered tool using JSON arguments (default `{}`):
 ```sh
 ../../bin/pmrest get
 # Copy the snapshot ID from this read, and select a node label from its document.
-../../bin/pmrest run text.insert --snapshot ID_FROM_GET --args '{"at":{"ref":"@n2","edge":"start"},"text":"Hello "}'
+../../bin/pmrest run text.insert --snapshot ID_FROM_GET --args '{"at":{"ref":"@n1","edge":"start"},"text":"Hello "}'
 ../../bin/pmrest get
 ```
 
@@ -82,8 +82,8 @@ Read a document, then create `batch.json` using that snapshot and its labels:
 {
   "snapshot": "ID_FROM_GET",
   "calls": [
-    { "name": "text.insert", "args": { "at": { "ref": "@n2", "edge": "end" }, "text": "Hello" } },
-    { "name": "text.insert", "args": { "at": { "ref": "@n2", "edge": "end" }, "text": "!" } }
+    { "name": "text.insert", "args": { "at": { "ref": "@n1", "edge": "end" }, "text": "Hello" } },
+    { "name": "text.insert", "args": { "at": { "ref": "@n1", "edge": "end" }, "text": "!" } }
   ]
 }
 ```

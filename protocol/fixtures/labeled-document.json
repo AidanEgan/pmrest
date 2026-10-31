@@ -1,22 +1,22 @@
 {
   "snapshot": "fixture-snapshot",
   "document": {
-    "$ref": "@n1",
+    "$ref": "@d1",
     "type": "doc",
     "content": [
       {
-        "$ref": "@n2",
+        "$ref": "@n1",
         "type": "paragraph",
         "attrs": { "note": { "custom": true, "nested": [1, null, "Ada"] } },
         "content": [
           {
-            "$ref": "@n3",
+            "$ref": "@n2",
             "type": "text",
             "text": "Hello ",
             "marks": [{ "$ref": "@m1", "type": "strong" }]
           },
           {
-            "$ref": "@n4",
+            "$ref": "@n3",
             "type": "mention",
             "attrs": { "userId": "u42", "label": "Ada" },
             "marks": [

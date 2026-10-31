@@ -46,7 +46,7 @@
     "snapshot": "fixture-snapshot",
     "args": {
       "at": {
-        "ref": "@n2",
+        "ref": "@n1",
         "edge": "start"
       },
       "text": "Hello \"Ada\"\n",
@@ -54,13 +54,25 @@
     }
   },
   "nodeSelector": {
-    "ref": "@n2"
+    "ref": "@n1"
+  },
+  "rootSelector": { "ref": "@d1" },
+  "operationCall": {
+    "target": "@d1",
+    "operation": "inspect",
+    "args": { "nested": [null, true, 42, { "value": "text" }] }
+  },
+  "operationError": {
+    "error": "operation_not_available",
+    "callIndex": 0,
+    "target": "@n1",
+    "operation": "setAttrs"
   },
   "markSelector": {
     "ref": "@m1"
   },
   "pointSelector": {
-    "ref": "@n2",
+    "ref": "@n1",
     "edge": "end"
   },
   "batchRequest": {
@@ -70,7 +82,7 @@
         "name": "text.insert",
         "args": {
           "at": {
-            "ref": "@n2",
+            "ref": "@n1",
             "edge": "end"
           },
           "text": "!"
@@ -88,7 +100,7 @@
     "error": "reference_invalidated",
     "callIndex": 0,
     "toolName": "custom",
-    "ref": "@n3",
+    "ref": "@n2",
     "reason": "target_deleted"
   }
 }

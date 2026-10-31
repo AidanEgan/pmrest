@@ -4,45 +4,49 @@ type Auxiliary_1 = string | number | boolean | null | Auxiliary_1[] | {
     [key: string]: Auxiliary_1;
 };
 
-type Auxiliary_6 = {
-    $ref: string;
-    type: string;
-    text?: string | undefined;
-    attrs?: {
-        [key: string]: Auxiliary_7;
-    } | undefined;
-    marks?: {
-        $ref: string;
-        type: string;
-        attrs?: {
-            [key: string]: Auxiliary_9;
-        } | undefined;
-    }[] | undefined;
-    content?: Auxiliary_6[] | undefined;
-};
-
-type Auxiliary_7 = string | number | boolean | null | Auxiliary_7[] | {
-    [key: string]: Auxiliary_7;
+type Auxiliary_6 = string | number | boolean | null | Auxiliary_6[] | {
+    [key: string]: Auxiliary_6;
 };
 
 type Auxiliary_9 = string | number | boolean | null | Auxiliary_9[] | {
     [key: string]: Auxiliary_9;
 };
 
-type Auxiliary_17 = string | number | boolean | null | Auxiliary_17[] | {
-    [key: string]: Auxiliary_17;
+type Auxiliary_11 = string | number | boolean | null | Auxiliary_11[] | {
+    [key: string]: Auxiliary_11;
 };
 
-type Auxiliary_33 = string | number | boolean | null | Auxiliary_33[] | {
-    [key: string]: Auxiliary_33;
+type Auxiliary_12 = {
+    $ref: string;
+    type: string;
+    text?: string | undefined;
+    attrs?: {
+        [key: string]: Auxiliary_9;
+    } | undefined;
+    marks?: {
+        $ref: string;
+        type: string;
+        attrs?: {
+            [key: string]: Auxiliary_11;
+        } | undefined;
+    }[] | undefined;
+    content?: Auxiliary_12[] | undefined;
 };
 
-type Auxiliary_35 = string | number | boolean | null | Auxiliary_35[] | {
-    [key: string]: Auxiliary_35;
+type Auxiliary_21 = string | number | boolean | null | Auxiliary_21[] | {
+    [key: string]: Auxiliary_21;
 };
 
-type Auxiliary_38 = string | number | boolean | null | Auxiliary_38[] | {
-    [key: string]: Auxiliary_38;
+type Auxiliary_37 = string | number | boolean | null | Auxiliary_37[] | {
+    [key: string]: Auxiliary_37;
+};
+
+type Auxiliary_39 = string | number | boolean | null | Auxiliary_39[] | {
+    [key: string]: Auxiliary_39;
+};
+
+type Auxiliary_42 = string | number | boolean | null | Auxiliary_42[] | {
+    [key: string]: Auxiliary_42;
 };
 
 export interface CommandEnvelope {
@@ -54,7 +58,7 @@ export interface CommandEnvelope {
 }
 
 export interface NodeSelector {
-    /** Node occurrence label from the supplied snapshot. */
+    /** Node occurrence or document root label from the supplied snapshot. */
     ref: string;
 }
 
@@ -64,15 +68,36 @@ export interface MarkSelector {
 }
 
 export interface PointSelector {
-    /** Node occurrence label from the supplied snapshot. */
+    /** Node occurrence or document root label from the supplied snapshot. */
     ref: string;
     /** Before/after the node, or the start/end of its text or content. */
     edge: "before" | "after" | "start" | "end";
 }
 
+export interface OperationCall {
+    target: string;
+    operation: string;
+    args: Auxiliary_6;
+}
+
 export interface ReadDocumentResponse {
     snapshot: string;
-    document: Auxiliary_6;
+    document: {
+        $ref: "@d1";
+        type: string;
+        text?: string | undefined;
+        attrs?: {
+            [key: string]: Auxiliary_9;
+        } | undefined;
+        marks?: {
+            $ref: string;
+            type: string;
+            attrs?: {
+                [key: string]: Auxiliary_11;
+            } | undefined;
+        }[] | undefined;
+        content?: Auxiliary_12[] | undefined;
+    };
 }
 
 export interface ReadSchemaOverviewResponse {
@@ -102,7 +127,7 @@ export interface ReadNodeTypeResponse {
                 value: null;
             } | {
                 kind: "json";
-                value: Auxiliary_17;
+                value: Auxiliary_21;
             } | {
                 kind: "unrepresentable";
                 value: null;
@@ -144,7 +169,7 @@ export interface ReadMarkTypeResponse {
                 value: null;
             } | {
                 kind: "json";
-                value: Auxiliary_17;
+                value: Auxiliary_21;
             } | {
                 kind: "unrepresentable";
                 value: null;
@@ -177,20 +202,20 @@ export interface ReadToolResponse {
     name: string;
     description?: string | undefined;
     inputSchema: {
-        [key: string]: Auxiliary_33;
+        [key: string]: Auxiliary_37;
     } | null;
 }
 
 export interface ExecuteToolRequest {
     snapshot: string;
-    args: Auxiliary_35;
+    args: Auxiliary_39;
 }
 
 export interface ExecuteToolsRequest {
     snapshot: string;
     calls: {
         name: string;
-        args: Auxiliary_38;
+        args: Auxiliary_42;
     }[];
 }
 
@@ -198,6 +223,8 @@ export interface ExecutionError {
     error: string;
     callIndex?: number | undefined;
     toolName?: string | undefined;
+    target?: string | undefined;
+    operation?: string | undefined;
     ref?: string | undefined;
     reason?: string | undefined;
 }

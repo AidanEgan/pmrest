@@ -4,11 +4,12 @@ The scaffold, document read, schema discovery, and local tool execution are
 implemented, along with single-tool and batch HTTP/CLI dispatch. Draft lifecycle milestones below remain future
 work, not implemented functionality or a stable public API.
 
-## Current work: node and mark tools — T1 complete
+## Current work: node and mark tools — T1/T2 complete
 
 See the [node and mark tools plan](tool-extensions.md) for the next structural
 change and basic tool expansion. Existing named-tool APIs below describe the
-current implementation; the new receiver-based APIs are not implemented yet.
+current named-tool implementation; receiver-based APIs are now available locally.
+Receiver HTTP/CLI commands remain T6.
 
 - Register node/mark definitions with inherited, overridden, added, or removed
   operations and dispatch through the referenced receiver's schema type.
@@ -21,9 +22,11 @@ current implementation; the new receiver-based APIs are not implemented yet.
 
 The [implementation milestones](tool-extensions.md#implementation-milestones)
 have explicit scope, affected components, dependencies, and completion checks.
-**T1 is complete; T2-T8 are not started.** T1 adds typed definition helpers,
+**T1/T2 are complete; T3-T8 are not started.** T1 adds typed definition helpers,
 inheritance, immutable effective registries, schema bindings, and explicit
-`nodeTools`/`markTools` core registration; receiver execution remains T2.
+`nodeTools`/`markTools` core registration. T2 adds local receiver transactions,
+single/batch dispatch, indexed errors, and `@d1`, with regenerated TS/Go contracts
+and existing server/CLI flows migrated to the new label namespace.
 
 | Milestone | Outcome                                                            |
 | --------- | ------------------------------------------------------------------ |

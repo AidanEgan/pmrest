@@ -18,13 +18,13 @@ import { doc, p, strong } from "../fixtures/documents.js"
 
 const state = EditorState.create({ doc: doc(p(strong("Hello"))) })
 const refs = createReferenceResolver(state.doc, labelDocument(state.doc).references)
-const nodeContext = { state, refs, receiver: refs.node({ ref: "@n2" }) }
-const markContext = { state, refs, receiver: refs.mark({ ref: "@m1" }) }
+const nodeContext = { state, refs, target: "@n1", receiver: refs.node({ ref: "@n1" }) }
+const markContext = { state, refs, target: "@m1", receiver: refs.mark({ ref: "@m1" }) }
 const creationContext = {
   state,
   refs,
   type: state.schema.nodes.paragraph!,
-  parent: refs.node({ ref: "@n1" }),
+  parent: refs.node({ ref: "@d1" }),
   position: 0,
 }
 const applicationContext = { state, refs, type: state.schema.marks.strong!, from: 1, to: 6 }

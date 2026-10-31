@@ -25,7 +25,7 @@ In another terminal:
 ./bin/pmrest get tools
 ./bin/pmrest get tools text.insert
 # Use the snapshot ID from the preceding get.
-./bin/pmrest run text.insert --snapshot ID_FROM_GET --args '{"at":{"ref":"@n2","edge":"start"},"text":"Hello "}'
+./bin/pmrest run text.insert --snapshot ID_FROM_GET --args '{"at":{"ref":"@n1","edge":"start"},"text":"Hello "}'
 ./bin/pmrest get
 ```
 
@@ -40,9 +40,9 @@ Labels appear directly beside the nodes and mark occurrences they identify:
 {
   "snapshot": "opaque-snapshot-id",
   "document": {
-    "$ref": "@n1",
+    "$ref": "@d1",
     "type": "doc",
-    "content": [{ "$ref": "@n2", "type": "paragraph" }]
+    "content": [{ "$ref": "@n1", "type": "paragraph" }]
   }
 }
 ```
@@ -197,8 +197,8 @@ There is no OpenAPI or generated HTTP client. See [protocol generation](protocol
 The next editing milestone is documented in the
 [node and mark tools plan](docs/tool-extensions.md): inherited operations per
 schema type, reference-directed commands, `@d1`, text matching, and expanded
-basic definitions. T1's definition helpers and `nodeTools`/`markTools` registration
-are implemented; receiver commands remain planned. See the
+basic definitions. T1/T2's definition helpers, registration, and local receiver
+execution are implemented; receiver HTTP/CLI commands remain planned. See the
 [core registration API](packages/core/README.md#node-and-mark-definitions).
 The examples above continue using the existing named-tool execution API.
 
