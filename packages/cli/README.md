@@ -58,7 +58,7 @@ the outgoing request. HTTP failures include the server's error code on stderr.
 There are no automatic retries or automatic snapshot refreshes. An obsolete
 snapshot returns HTTP 409; read again and choose labels from the new document.
 `text.insert` takes a node edge (`before`, `after`, `start`, or `end`) instead of
-an absolute position. Remote batches and automatic context storage remain future work.
+an absolute position. Automatic context storage remains future work.
 
 Use Go 1.24+. There are no external Go dependencies. The module path is local
 until a repository publication path is chosen. Generated protocol code comes from
@@ -73,3 +73,33 @@ go vet ./...
 From the repository root, `npm run test:integration` uses Vitest to build a
 temporary executable and run it against the Node server. `npm run check` also
 checks generation, TypeScript, and Go tests. See [the harness guide](../../tests/README.md).
+
+## Batch execution
+
+Read a document, then create `batch.json` using that snapshot and its labels:
+
+```json
+{
+  "snapshot": "ID_FROM_GET",
+  "calls": [
+    { "name": "text.insert", "args": { "at": { "ref": "@n2", "edge": "end" }, "text": "Hello" } },
+    { "name": "text.insert", "args": { "at": { "ref": "@n2", "edge": "end" }, "text": "!" } }
+  ]
+}
+```
+
+```sh
+pmrest run-batch --file batch.json
+cat batch.json | pmrest run-batch --file -
+```
+
+These are alternative ways to submit the same batch; use the returned snapshot
+and labels when preparing the next request. Connection flags work as with `run`.
+The CLI sends one POST to `/execute` without rewriting the file or fetching a new
+snapshot. Input is limited to 1 MiB. Server validation remains authoritative.
+
+All calls use the original labels, tracked through preceding edits. A staging
+failure leaves the host document unchanged. Errors include zero-based `callIndex`,
+`toolName`, and reference details when available, on stderr with exit status 1.
+Successful output is the current `{ snapshot, document }` envelope. Host dispatch
+and readback failures can occur after publication; read again before retrying.

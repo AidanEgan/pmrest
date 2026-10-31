@@ -145,4 +145,6 @@ can read the document, then call `harness.cli(["run", "text.insert", "--snapshot
 snapshot, "--args", JSON.stringify({ at: { ref: "@n2", edge: "start" }, text: "New " })])`
 then `harness.cli(["get"])` to assert the changed document. Rejected calls leave
 the harness document unchanged. Core batch reference tracking is covered by `unit/reference-tracking.test.ts`.
-Remote multi-call submission remains future work.
+Integration tests submit batch files through `run-batch --file`, check reference
+tracking and rollback at all route prefixes, and assert indexed CLI errors. Go
+tests cover file/stdin input, unchanged JSON numbers, and failure diagnostics.

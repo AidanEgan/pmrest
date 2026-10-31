@@ -138,6 +138,21 @@ export const ExecuteToolRequestSchema = z.strictObject({
 })
 export type ExecuteToolRequest = z.infer<typeof ExecuteToolRequestSchema>
 
+export const ExecuteToolsRequestSchema = z.strictObject({
+  snapshot: z.string().min(1),
+  calls: z.array(z.strictObject({ name: z.string().min(1), args: z.json() })).min(1),
+})
+export type ExecuteToolsRequest = z.infer<typeof ExecuteToolsRequestSchema>
+
+export const ExecutionErrorSchema = z.strictObject({
+  error: z.string(),
+  callIndex: z.number().int().min(0).optional(),
+  toolName: z.string().optional(),
+  ref: z.string().optional(),
+  reason: z.string().optional(),
+})
+export type ExecutionError = z.infer<typeof ExecutionErrorSchema>
+
 export const protocolSchemas = {
   CommandEnvelope: CommandEnvelopeSchema,
   NodeSelector: NodeSelectorSchema,
@@ -152,4 +167,6 @@ export const protocolSchemas = {
   ListToolsResponse: ListToolsResponseSchema,
   ReadToolResponse: ReadToolResponseSchema,
   ExecuteToolRequest: ExecuteToolRequestSchema,
+  ExecuteToolsRequest: ExecuteToolsRequestSchema,
+  ExecutionError: ExecutionErrorSchema,
 }

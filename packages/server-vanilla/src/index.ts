@@ -1,12 +1,57 @@
 import { createServer } from "node:http"
 import type { Server } from "node:http"
-import { ExecuteToolRequestSchema } from "@pmrest/core/protocol"
-import type { ExecuteToolRequest } from "@pmrest/core/protocol"
+import { ExecuteToolRequestSchema, ExecuteToolsRequestSchema } from "@pmrest/core/protocol"
+import type { ExecuteToolRequest, ExecuteToolsRequest, ExecutionError } from "@pmrest/core/protocol"
 import type { Core } from "@pmrest/core"
-import { ToolError, ToolInputError, UnknownSchemaTypeError } from "@pmrest/core"
+import {
+  ToolError,
+  ToolInputError,
+  ToolBatchError,
+  ToolReferenceError,
+  UnknownSchemaTypeError,
+} from "@pmrest/core"
 
 function isExecutionRequest(value: unknown): value is ExecuteToolRequest {
-  return ExecuteToolRequestSchema.safeParse(value).success
+  try {
+    return ExecuteToolRequestSchema.safeParse(value).success
+  } catch {
+    // Recursive validation can throw on deeply nested JSON.
+    return false
+  }
+}
+
+function isBatchRequest(value: unknown): value is ExecuteToolsRequest {
+  try {
+    return ExecuteToolsRequestSchema.safeParse(value).success
+  } catch {
+    return false
+  }
+}
+
+function executionFailure(error: unknown): { status: number; body: ExecutionError } {
+  const batch = error instanceof ToolBatchError ? error : undefined
+  const cause = batch ? batch.cause : error
+  let status = 500
+  let code = "tool_execution_failed"
+  if (cause instanceof ToolInputError) {
+    status = 400
+    code = "invalid_arguments"
+  } else if (cause instanceof ToolError) {
+    code = cause.code
+    if (code === "unknown_tool") status = 404
+    else if (code === "dispatch_not_configured") status = 503
+    else if (code === "stale_snapshot" || code === "snapshot_unavailable") status = 409
+    else if (code !== "invalid_transaction") status = 422
+    else code = "tool_execution_failed"
+  }
+  return {
+    status,
+    body: {
+      error: code,
+      ...(batch ? { callIndex: batch.index, toolName: batch.toolName } : {}),
+      ...(cause instanceof ToolReferenceError ? { ref: cause.ref, reason: cause.reason } : {}),
+    },
+  }
 }
 
 export interface ServerOptions {
@@ -72,13 +117,17 @@ export async function startServer({
       }
       read = () => (detail[0] === "nodes" ? core.readNodeType(name) : core.readMarkType(name))
     }
-    if (!read) {
+    const batchPath = path === `${prefix}/execute`
+    if (!read && !batchPath) {
       response.writeHead(404).end(JSON.stringify({ error: "not_found" }))
       return
     }
-    const executing = executionName !== undefined && request.method === "POST"
-    if (request.method !== "GET" && !executing) {
-      response.setHeader("Allow", executionName === undefined ? "GET" : "GET, POST")
+    const executing = (batchPath || executionName !== undefined) && request.method === "POST"
+    if ((batchPath || request.method !== "GET") && !executing) {
+      response.setHeader(
+        "Allow",
+        batchPath ? "POST" : executionName === undefined ? "GET" : "GET, POST",
+      )
       response.writeHead(405).end(JSON.stringify({ error: "method_not_allowed" }))
       return
     }
@@ -118,36 +167,29 @@ export async function startServer({
         response.writeHead(400).end(JSON.stringify({ error: "invalid_json" }))
         return
       }
-      let args: unknown
-      let snapshot: string
-      try {
-        if (!isExecutionRequest(input)) throw new Error("Invalid execution request")
-        // Zod's clone strips reserved keys; pass the validated original JSON.
-        args = input.args
-        snapshot = input.snapshot
-      } catch {
-        response.writeHead(400).end(JSON.stringify({ error: "invalid_request" }))
-        return
+      let execute: () => void
+      if (batchPath) {
+        if (!isBatchRequest(input)) {
+          response.writeHead(400).end(JSON.stringify({ error: "invalid_request" }))
+          return
+        }
+        // Retain validated original JSON, including reserved attribute keys.
+        const batch = input
+        execute = () => core.dispatchTools(batch.calls, { snapshot: batch.snapshot })
+      } else {
+        if (!isExecutionRequest(input)) {
+          response.writeHead(400).end(JSON.stringify({ error: "invalid_request" }))
+          return
+        }
+        const single = input
+        execute = () =>
+          core.dispatchTool(executionName!, single.args, { snapshot: single.snapshot })
       }
       try {
-        core.dispatchTool(executionName!, args, { snapshot })
+        execute()
       } catch (error) {
-        if (error instanceof ToolInputError) {
-          response.writeHead(400).end(JSON.stringify({ error: "invalid_arguments" }))
-        } else if (error instanceof ToolError && error.code === "unknown_tool") {
-          response.writeHead(404).end(JSON.stringify({ error: "unknown_tool" }))
-        } else if (error instanceof ToolError && error.code === "dispatch_not_configured") {
-          response.writeHead(503).end(JSON.stringify({ error: "dispatch_not_configured" }))
-        } else if (
-          error instanceof ToolError &&
-          (error.code === "stale_snapshot" || error.code === "snapshot_unavailable")
-        ) {
-          response.writeHead(409).end(JSON.stringify({ error: error.code }))
-        } else if (error instanceof ToolError && error.code !== "invalid_transaction") {
-          response.writeHead(422).end(JSON.stringify({ error: error.code }))
-        } else {
-          response.writeHead(500).end(JSON.stringify({ error: "tool_execution_failed" }))
-        }
+        const failure = executionFailure(error)
+        response.writeHead(failure.status).end(JSON.stringify(failure.body))
         return
       }
       try {
@@ -159,7 +201,7 @@ export async function startServer({
       return
     }
     try {
-      const body = JSON.stringify(read())
+      const body = JSON.stringify(read!())
       response.writeHead(200).end(body)
     } catch (error) {
       if (toolPath && error instanceof ToolError && error.code === "unknown_tool") {

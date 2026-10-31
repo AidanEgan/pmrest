@@ -1,6 +1,14 @@
 {
   "list": {
-    "tools": [{ "name": "text.insert", "description": "Insert text." }, { "name": "custom" }]
+    "tools": [
+      {
+        "name": "text.insert",
+        "description": "Insert text."
+      },
+      {
+        "name": "custom"
+      }
+    ]
   },
   "detail": {
     "name": "text.insert",
@@ -12,28 +20,75 @@
         "at": {
           "type": "object",
           "properties": {
-            "ref": { "type": "string" },
-            "edge": { "enum": ["before", "after", "start", "end"] }
+            "ref": {
+              "type": "string"
+            },
+            "edge": {
+              "enum": ["before", "after", "start", "end"]
+            }
           },
           "required": ["ref", "edge"],
           "additionalProperties": false
         },
-        "text": { "type": "string" }
+        "text": {
+          "type": "string"
+        }
       },
       "required": ["at", "text"],
       "additionalProperties": false
     }
   },
-  "opaque": { "name": "custom", "inputSchema": null },
+  "opaque": {
+    "name": "custom",
+    "inputSchema": null
+  },
   "request": {
     "snapshot": "fixture-snapshot",
     "args": {
-      "at": { "ref": "@n2", "edge": "start" },
+      "at": {
+        "ref": "@n2",
+        "edge": "start"
+      },
       "text": "Hello \"Ada\"\n",
       "custom": [null, true, 42]
     }
   },
-  "nodeSelector": { "ref": "@n2" },
-  "markSelector": { "ref": "@m1" },
-  "pointSelector": { "ref": "@n2", "edge": "end" }
+  "nodeSelector": {
+    "ref": "@n2"
+  },
+  "markSelector": {
+    "ref": "@m1"
+  },
+  "pointSelector": {
+    "ref": "@n2",
+    "edge": "end"
+  },
+  "batchRequest": {
+    "snapshot": "fixture-snapshot",
+    "calls": [
+      {
+        "name": "text.insert",
+        "args": {
+          "at": {
+            "ref": "@n2",
+            "edge": "end"
+          },
+          "text": "!"
+        }
+      },
+      {
+        "name": "custom",
+        "args": {
+          "nested": [null, true, 42]
+        }
+      }
+    ]
+  },
+  "batchError": {
+    "error": "reference_invalidated",
+    "callIndex": 0,
+    "toolName": "custom",
+    "ref": "@n3",
+    "reason": "target_deleted"
+  }
 }

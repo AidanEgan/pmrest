@@ -1,7 +1,7 @@
 # Reference-based editing: stage 2 plan
 
-Status: increments 1 (reference resolution) and 2 (batch tracking) are implemented.
-Multi-call server/CLI submission remains planned. This extends
+Status: all three increments are implemented: reference resolution, batch tracking,
+and server/CLI submission. This extends
 [stage 1 document labeling](document-labeling.md) with reference-based tool
 arguments and reference tracking within a submission.
 Built-in CLI tools should accept labels and semantic selectors so users do not
@@ -17,7 +17,8 @@ Core retains the current snapshot index and requires `{ snapshot }` for
 The existing single-call HTTP/CLI path carries snapshot context so the converted
 built-in tool remains usable: POST `/tools/:name` accepts `{ snapshot, args }`,
 and `pmrest run` requires `--snapshot ID`. Unavailable/stale snapshots return 409.
-This plumbing does not add remote batches or automatic CLI context storage.
+Remote batches are exposed separately through `/execute`; CLI context storage is
+still explicit.
 
 ## Implemented increment: batch tracking
 
@@ -43,7 +44,33 @@ Supported step IDs are `replace`, `replaceAround`, `attr`, `docAttr`, `addMark`,
 `unsupported_reference_tracking`; an adapter API is not yet implemented. Custom
 tools composing supported steps work normally. Existing plugin/metadata batch
 restrictions remain. Single-call execution uses the same validation/tracking
-pipeline. HTTP/CLI still exposes one call per request; remote batches are next.
+pipeline. HTTP/CLI batch submission uses the same core batch API.
+
+## Implemented increment: server and CLI
+
+POST `<basePath>/execute` accepts the `{ snapshot, calls }` envelope below with at
+least one call. It stages through `core.dispatchTools`, dispatches once, and returns
+the actual host snapshot, including host plugin changes or filtering. Existing
+POST `/tools/:name` remains a single-tool adapter using `dispatchTool`; it retains
+single-tool plugin-state/metadata behavior. Batch plugin/metadata restrictions
+still apply even when submitting one call to `/execute`. GET `/execute` returns
+405 with `Allow: POST`; this route does not reserve any tool name.
+
+`pmrest run-batch --file batch.json` sends the file verbatim. `--file -` reads stdin.
+The file contains its own snapshot and ordered calls; no snapshot is fetched or
+rewritten automatically. The CLI validates JSON syntax and the 1 MiB input limit;
+wire shape, tool arguments, references, and applicability are validated on the
+server. Numeric literals and reserved JSON keys are preserved.
+
+Execution errors return a stable `error` code. Staging failures add zero-based
+`callIndex` and `toolName`; reference errors also include `ref` and `reason`.
+Malformed JSON/envelopes and tool arguments return 400, unknown tools 404, stale or
+unavailable snapshots 409, inapplicable/reference/tracking failures 422, and a
+missing dispatcher 503. Content type and size errors return 415/413. Unexpected
+handler, dispatch, or readback failures return generic 500 errors without exception
+messages. CLI failures exit 1, keep stdout empty, and include these diagnostics on
+stderr. No automatic retries occur. Failure after host dispatch cannot be rolled
+back by this adapter.
 
 ## Execution contract
 
@@ -257,12 +284,10 @@ the CLI sends selectors and displays responses without implementing ProseMirror
 coordinates or reference mapping. Use the same core path for local and remote
 execution, including single-call submissions.
 
-Extend Zod wire contracts and regenerate TypeScript/Go artifacts through the
-existing pipeline. Update tool discovery to describe reference arguments. Select
-the batch endpoint, CLI batch-input syntax, snapshot flag/read-context behavior,
-and further error codes/statuses during implementation. Single-tool execution
-already carries explicit snapshot context. Keep the current no-automatic-retry
-policy.
+Zod contracts `ExecuteToolsRequest` and `ExecutionError` are included in the
+TypeScript/Go generation pipeline. Shared fixtures exercise batch requests and
+indexed errors, including call index zero. Tool discovery continues describing
+each tool's argument schema; no generated HTTP client or OpenAPI layer is added.
 
 ## Implementation increments
 
@@ -270,7 +295,7 @@ policy.
    context, add shared selectors/context helpers, and convert `text.insert`.
 2. **Batch tracking — implemented:** preserve surviving references, record invalidations, support
    explicit continuity where necessary, and discard candidate tracking on failure.
-3. **Server and CLI:** carry snapshot context for single and multiple calls,
+3. **Server and CLI — implemented:** carry snapshot context for single and multiple calls,
    expose structured errors and updated discovery, and exercise actual CLI edits.
 
 ## Acceptance checks

@@ -8,6 +8,8 @@ import {
   ListToolsResponseSchema,
   ReadToolResponseSchema,
   ExecuteToolRequestSchema,
+  ExecuteToolsRequestSchema,
+  ExecutionErrorSchema,
   NodeSelectorSchema,
   MarkSelectorSchema,
   PointSelectorSchema,
@@ -65,6 +67,8 @@ test("tool discovery fixtures preserve optional descriptions and nullable input 
   assert.deepEqual(ReadToolResponseSchema.parse(fixture.detail), fixture.detail)
   assert.deepEqual(ReadToolResponseSchema.parse(fixture.opaque), fixture.opaque)
   assert.deepEqual(ExecuteToolRequestSchema.parse(fixture.request), fixture.request)
+  assert.deepEqual(ExecuteToolsRequestSchema.parse(fixture.batchRequest), fixture.batchRequest)
+  assert.deepEqual(ExecutionErrorSchema.parse(fixture.batchError), fixture.batchError)
   assert.deepEqual(NodeSelectorSchema.parse(fixture.nodeSelector), fixture.nodeSelector)
   assert.deepEqual(MarkSelectorSchema.parse(fixture.markSelector), fixture.markSelector)
   assert.deepEqual(PointSelectorSchema.parse(fixture.pointSelector), fixture.pointSelector)

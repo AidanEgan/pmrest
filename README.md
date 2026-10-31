@@ -185,8 +185,10 @@ custom runtime checks remain authoritative. See [tool discovery](packages/core/R
 The HTTP server and CLI implement reads, discovery, and single-tool execution.
 `pmrest run NAME --snapshot ID --args JSON` posts to `/tools/:name` and prints the current
 snapshot after host dispatch. Snapshot checks reject obsolete document context;
-`text.insert` resolves label-based selectors on the host. Remote batches,
-drafts, durable revision checks, authentication, HTTPS hosting, and browser
+`text.insert` resolves label-based selectors on the host. Ordered batches use
+`pmrest run-batch --file batch.json` (or `--file -` for stdin) and POST `/execute`.
+See [batch input and errors](packages/cli/README.md#batch-execution).
+Drafts, durable revision checks, authentication, HTTPS hosting, and browser
 bridging are not implemented. The earlier command envelope remains provisional
 and unused by GET.
 There is no OpenAPI or generated HTTP client. See [protocol generation](protocol/README.md),

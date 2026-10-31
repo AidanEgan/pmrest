@@ -164,8 +164,8 @@ Zod error in `cause`, retaining its validation issues. Zod errors thrown later b
 a handler or the host callback propagate unchanged as execution failures.
 `ToolError` supplies stable `code` values for registration, lookup,
 transaction errors, and tool-specific failures. Tool handlers remain trusted host
-code. The vanilla adapter exposes single-tool dispatch over HTTP, and the CLI
-uses `run NAME --snapshot ID --args JSON`. Core itself remains network-free.
+code. The vanilla adapter exposes single-tool and batch dispatch over HTTP. The CLI
+uses `run NAME --snapshot ID --args JSON` and `run-batch --file PATH|-`. Core itself remains network-free.
 
 ## Reference helpers
 

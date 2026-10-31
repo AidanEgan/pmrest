@@ -68,3 +68,18 @@ change was applied, read the current document before deciding whether to retry.
 
 The adapter does not create an editor or connect to a separate browser. The state
 provider runs in the same Node process. See the [root README](../../README.md).
+
+## Batch execution
+
+POST `<basePath>/execute` accepts `{ snapshot, calls: [{ name, args }, ...] }`.
+The calls array must be nonempty. It forwards validated original JSON to
+`core.dispatchTools`, then reads and returns the actual labeled host snapshot.
+GET is unsupported (`405`, `Allow: POST`); tool names remain under `/tools/:name`.
+The same UTF-8, JSON content type, 1 MiB limit, and snapshot checks apply.
+
+Staging failures include zero-based `callIndex` and `toolName`. Reference errors
+include `ref` and `reason`. HTTP status follows the underlying failure: argument
+errors 400, unknown tools 404, stale snapshots 409, reference/applicability errors
+422, and unexpected failures 500. Exception messages are never serialized.
+Staging failures dispatch nothing; host callbacks still own final acceptance,
+plugin processing, publication, and any effects that cannot be rolled back.

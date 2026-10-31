@@ -184,6 +184,11 @@ updates, mark removal/addition, and insertion of schema-valid JSON fragments.
 Complex operations such as wrapping a range in a list are single semantic
 commands whose implementations use ProseMirror's structural editing utilities.
 
+Batch execution is implemented through POST `/execute` and CLI
+`run-batch --file PATH|-`. It stages through core and returns the actual host
+snapshot; failures include indexed diagnostics. Durable draft/session APIs below
+remain future work.
+
 ## Proposed execution lifecycle
 
 1. The host opens a draft from a saved document and initializes a runner.

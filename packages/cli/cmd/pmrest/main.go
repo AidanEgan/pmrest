@@ -23,16 +23,20 @@ func main() {
 	}
 }
 
-const usage = "Usage: pmrest get [schema [nodes|marks [name]] | tools [name]] [connection flags]\n       pmrest run NAME --snapshot ID [--args JSON] [connection flags]\nConnection flags: --host localhost --port 3000 --base-path /pmrest"
+const usage = "Usage: pmrest get [schema [nodes|marks [name]] | tools [name]] [connection flags]\n       pmrest run NAME --snapshot ID [--args JSON] [connection flags]\n       pmrest run-batch --file PATH|- [connection flags]\nConnection flags: --host localhost --port 3000 --base-path /pmrest"
 
 func run(args []string, stdout, stderr io.Writer) error {
+	return runWithInput(args, os.Stdin, stdout, stderr)
+}
+
+func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		fmt.Fprintln(stdout, usage)
 		return nil
 	}
 	command := args[0]
-	if command != "get" && command != "run" {
-		return fmt.Errorf("unknown command %q; expected get or run", command)
+	if command != "get" && command != "run" && command != "run-batch" {
+		return fmt.Errorf("unknown command %q; expected get, run, or run-batch", command)
 	}
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -45,6 +49,10 @@ func run(args []string, stdout, stderr io.Writer) error {
 	basePath := flags.String("base-path", "/pmrest", "Server route prefix")
 	var toolArgs *string
 	var snapshot *string
+	var batchFile *string
+	if command == "run-batch" {
+		batchFile = flags.String("file", "", "Batch JSON file, or - to read from stdin (includes snapshot and calls)")
+	}
 	if command == "run" {
 		toolArgs = flags.String("args", "{}", "Tool arguments as JSON")
 		snapshot = flags.String("snapshot", "", "Snapshot identifier from the document used to select targets")
@@ -93,6 +101,32 @@ func run(args []string, stdout, stderr io.Writer) error {
 		requestBody = bytes.NewReader(body)
 		method = http.MethodPost
 		segments = []string{"tools", resources[0]}
+	} else if command == "run-batch" {
+		if len(resources) != 0 || *batchFile == "" {
+			return errors.New("run-batch requires --file PATH or --file -")
+		}
+		input := stdin
+		if *batchFile != "-" {
+			file, err := os.Open(*batchFile)
+			if err != nil {
+				return fmt.Errorf("read batch: %w", err)
+			}
+			defer file.Close()
+			input = file
+		}
+		body, err := io.ReadAll(io.LimitReader(input, 1024*1024+1))
+		if err != nil {
+			return fmt.Errorf("read batch: %w", err)
+		}
+		if len(body) > 1024*1024 {
+			return errors.New("batch exceeds 1 MiB")
+		}
+		if !json.Valid(body) {
+			return errors.New("batch must be valid JSON")
+		}
+		requestBody = bytes.NewReader(body)
+		method = http.MethodPost
+		segments = []string{"execute"}
 	} else if len(resources) > 0 {
 		validSchema := resources[0] == "schema" && len(resources) <= 3 &&
 			(len(resources) == 1 || resources[1] == "nodes" || resources[1] == "marks") &&
@@ -141,10 +175,24 @@ func run(args []string, stdout, stderr io.Writer) error {
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
 		var failure struct {
-			Error string `json:"error"`
+			Error     string `json:"error"`
+			CallIndex *int   `json:"callIndex"`
+			ToolName  string `json:"toolName"`
+			Ref       string `json:"ref"`
+			Reason    string `json:"reason"`
 		}
 		if json.NewDecoder(io.LimitReader(response.Body, 64*1024)).Decode(&failure) == nil && failure.Error != "" {
-			return fmt.Errorf("%s %s: HTTP %s (%s)", command, resource, response.Status, failure.Error)
+			detail := failure.Error
+			if failure.CallIndex != nil {
+				detail += fmt.Sprintf("; callIndex=%d toolName=%s", *failure.CallIndex, failure.ToolName)
+			}
+			if failure.Ref != "" {
+				detail += fmt.Sprintf("; ref=%s", failure.Ref)
+			}
+			if failure.Reason != "" {
+				detail += fmt.Sprintf("; reason=%s", failure.Reason)
+			}
+			return fmt.Errorf("%s %s: HTTP %s (%s)", command, resource, response.Status, detail)
 		}
 		return fmt.Errorf("%s %s: HTTP %s", command, resource, response.Status)
 	}

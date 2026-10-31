@@ -1,3 +1,9 @@
+import { mkdtemp, writeFile, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { onTestFinished } from "vitest"
+import { defineTool } from "@pmrest/core"
+import { NodeSelectorSchema } from "@pmrest/core/protocol"
 import { expectDocument } from "../helpers/labeled-document.js"
 import { expect } from "vitest"
 import { test } from "../helpers/integration.js"
@@ -209,3 +215,74 @@ test("separate scenarios own different servers and initial documents", async ({ 
   const result = await harness.cli(["get"])
   expectDocument(JSON.parse(result.stdout), doc(p("Hello Ada")).toJSON())
 })
+
+async function batchFile(body: unknown) {
+  const directory = await mkdtemp(join(tmpdir(), "pmrest-batch-"))
+  onTestFinished(() => rm(directory, { recursive: true, force: true }))
+  const path = join(directory, "batch.json")
+  await writeFile(path, JSON.stringify(body))
+  return path
+}
+
+const removeNode = defineTool({
+  name: "test.remove",
+  input: NodeSelectorSchema,
+  execute({ state, refs }, target) {
+    const node = refs.node(target)
+    return state.tr.delete(node.from, node.to)
+  },
+})
+for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
+  const batches = test.extend({
+    basePath,
+    tools: [insertText, removeNode],
+    document: markedDocument(),
+  })
+  batches(
+    `CLI batches preserve refs and roll back failures at ${basePath}`,
+    async ({ harness, document }) => {
+      const initial = JSON.parse((await harness.cli(["get"])).stdout)
+      const append = { name: "text.insert", args: { at: { ref: "@n2", edge: "end" }, text: "!" } }
+      const invalidated = await batchFile({
+        snapshot: initial.snapshot,
+        calls: [
+          { name: "test.remove", args: { ref: "@n4" } },
+          { name: "text.insert", args: { at: { ref: "@n4", edge: "before" }, text: "bad" } },
+        ],
+      })
+      const failure = await harness.cli(["run-batch", "--file", invalidated])
+      expect(failure.exitCode).toBe(1)
+      expect(failure.stdout).toBe("")
+      for (const text of [
+        "reference_invalidated",
+        "callIndex=1",
+        "toolName=text.insert",
+        "ref=@n4",
+        "reason=target_deleted",
+      ])
+        expect(failure.stderr).toContain(text)
+      expect(JSON.parse((await harness.cli(["get"])).stdout)).toEqual(initial)
+      const path = await batchFile({
+        snapshot: initial.snapshot,
+        calls: [
+          { name: "text.insert", args: { at: { ref: "@n4", edge: "before" }, text: "New " } },
+          append,
+          append,
+        ],
+      })
+      const result = await harness.cli(["run-batch", "--file", path])
+      expect(result.exitCode).toBe(0)
+      expect(result.stderr).toBe("")
+      const view = JSON.parse(result.stdout)
+      expect(view.snapshot).not.toBe(initial.snapshot)
+      expect(view.document.content[0].content[0].text).toBe("Hello New ")
+      expect(view.document.content[0].content[1].type).toBe("mention")
+      expect(view.document.content[0].content.at(-1).text).toBe("!!")
+      expect(JSON.parse((await harness.cli(["get"])).stdout)).toEqual(view)
+      const stale = await harness.cli(["run-batch", "--file", path])
+      expect(stale.exitCode).toBe(1)
+      expect(stale.stderr).toContain("stale_snapshot")
+      expect(document.textContent).toBe("Hello ")
+    },
+  )
+}

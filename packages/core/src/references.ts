@@ -2,7 +2,7 @@ import * as z from "zod"
 import type { Mark, Node } from "prosemirror-model"
 import type { NodeSelector, MarkSelector, PointSelector } from "./protocol.js"
 import type { LabelTarget } from "./labeling.js"
-import { ToolError, ToolReferenceError } from "./tools.js"
+import { ToolReferenceError } from "./tools.js"
 
 export const ReferenceEffectSchema = z.discriminatedUnion("kind", [
   z.strictObject({
@@ -54,9 +54,9 @@ export function createReferenceResolver(
     const reason = invalidated.get(ref)
     if (reason) throw new ToolReferenceError(ref, reason)
     const target = references.get(ref)
-    if (!target) throw new ToolError("unknown_reference", `Unknown reference: ${ref}`)
+    if (!target) throw new ToolReferenceError(ref, "unknown_reference", "unknown_reference")
     if (target.kind !== kind)
-      throw new ToolError("reference_kind_mismatch", `Expected a ${kind} reference: ${ref}`)
+      throw new ToolReferenceError(ref, `expected_${kind}`, "reference_kind_mismatch")
     return target
   }
   function resolvePath(path: readonly number[]): ResolvedNode {
@@ -98,7 +98,7 @@ export function createReferenceResolver(
                 ? target.contentTo
                 : null
       if (position === null)
-        throw new ToolError("invalid_reference_edge", `Edge ${edge} is unavailable for ${ref}`)
+        throw new ToolReferenceError(ref, `invalid_edge_${edge}`, "invalid_reference_edge")
       return position
     },
   }

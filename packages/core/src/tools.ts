@@ -45,8 +45,9 @@ export class ToolReferenceError extends ToolError {
   constructor(
     readonly ref: string,
     readonly reason: string,
+    code = "reference_invalidated",
   ) {
-    super("reference_invalidated", `Reference ${ref} is unavailable: ${reason}`)
+    super(code, `Reference ${ref} is unavailable: ${reason}`)
     this.name = "ToolReferenceError"
   }
 }

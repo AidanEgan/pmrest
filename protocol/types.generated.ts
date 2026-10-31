@@ -41,6 +41,10 @@ type Auxiliary_35 = string | number | boolean | null | Auxiliary_35[] | {
     [key: string]: Auxiliary_35;
 };
 
+type Auxiliary_38 = string | number | boolean | null | Auxiliary_38[] | {
+    [key: string]: Auxiliary_38;
+};
+
 export interface CommandEnvelope {
     name: string;
     target?: string | undefined;
@@ -180,4 +184,20 @@ export interface ReadToolResponse {
 export interface ExecuteToolRequest {
     snapshot: string;
     args: Auxiliary_35;
+}
+
+export interface ExecuteToolsRequest {
+    snapshot: string;
+    calls: {
+        name: string;
+        args: Auxiliary_38;
+    }[];
+}
+
+export interface ExecutionError {
+    error: string;
+    callIndex?: number | undefined;
+    toolName?: string | undefined;
+    ref?: string | undefined;
+    reason?: string | undefined;
 }

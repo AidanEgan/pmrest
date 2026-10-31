@@ -1,7 +1,7 @@
 # Implementation milestones
 
 The scaffold, document read, schema discovery, and local tool execution are
-implemented, along with single-tool HTTP/CLI dispatch. Draft lifecycle milestones below remain future
+implemented, along with single-tool and batch HTTP/CLI dispatch. Draft lifecycle milestones below remain future
 work, not implemented functionality or a stable public API.
 
 ## Document read — implemented
@@ -14,8 +14,8 @@ work, not implemented functionality or a stable public API.
 - Vitest harness with ProseMirror test-builder fixtures, per-test servers,
   captured CLI results, temporary Go builds, and Go-aware watch reruns.
 
-Single-call label-based targeting is implemented. Remote batch submission, draft
-state, and browser bridges remain unimplemented.
+Single-call and batch label-based targeting are implemented. Durable draft state
+and browser bridges remain unimplemented.
 
 ## Document labeling, stage 1 — implemented
 
@@ -32,7 +32,7 @@ contract, label allocation, snapshot scope, visualization, and acceptance checks
 
 `text.insert` now uses labels and semantic edges under stage 2 increment 1.
 
-## Current milestone: reference-based editing, stage 2 — in progress
+## Current milestone: reference-based editing, stage 2 — implemented
 
 See the [reference-based editing plan](reference-targeting.md) for selectors,
 snapshot checks, continuity rules, staged execution, and acceptance checks.
@@ -49,8 +49,9 @@ Increment 1 is implemented: core retains the snapshot index, validates execution
 context, and provides node/mark/point resolvers. `text.insert` accepts a selector;
 the existing single-call HTTP/CLI path forwards explicit snapshot context.
 Increment 2 tracks surviving occurrences and invalidations through each step,
-with explicit continuity effects for intentional replacements. Remote batch
-submission remains increment 3.
+with explicit continuity effects for intentional replacements. Increment 3 exposes
+POST `/execute` and `run-batch --file PATH|-`, with explicit snapshots, indexed
+errors, and actual CLI/server integration coverage.
 
 Durable identities across requests and aliases for newly created batch content
 remain deferred.
@@ -88,8 +89,7 @@ Drafts and durable atomic publication remain future work.
 - The example and harness configure a host callback that applies transactions.
 - CLI tests insert text and read the changed document, including custom prefixes
   and rejected calls. Shared protocol checks cover the execution request.
-- `text.insert` uses reference selectors and rejects stale snapshots. Remote
-  batches, durable revisions, retry
+- `text.insert` uses reference selectors and rejects stale snapshots. Durable revisions, retry
   deduplication, durable persistence, and authorization remain future work.
 
 ## Schema discovery — implemented

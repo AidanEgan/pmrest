@@ -90,3 +90,9 @@ request serialization is covered by the shared tool-discovery fixture.
 schemas. Node/mark selectors carry a `ref`; point selectors also carry a semantic
 `edge`. Zod enforces label syntax and the server resolves existence/applicability
 against the supplied snapshot. Generated Go types do not replace these checks.
+
+`ExecuteToolsRequest` describes POST `/execute`: a nonempty `calls` array of
+`{ name, args }` and a required `snapshot`. `ExecutionError` carries the `error`
+code and optional `callIndex`, `toolName`, `ref`, and `reason`. The shared tool
+fixture covers both types, including preservation of zero as a failing call index.
+Generated Go types remain structural; runtime Zod and tool schemas enforce validity.

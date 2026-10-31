@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -177,5 +180,76 @@ func TestRunTool(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), `"type": "doc"`) || stderr.Len() != 0 {
 		t.Fatalf("unexpected output %s %s", &stdout, &stderr)
+	}
+}
+
+func TestRunBatch(t *testing.T) {
+	body := `{"snapshot":"s1","calls":[{"name":"custom/name","args":{"number":9007199254740993,"__proto__":{"safe":true}}}]}`
+	for _, source := range []string{"file", "stdin"} {
+		for _, reject := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/reject=%v", source, reject), func(t *testing.T) {
+				requests := 0
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					requests++
+					if r.Method != http.MethodPost || r.URL.Path != "/api/pmrest/execute" {
+						t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+					}
+					data, err := io.ReadAll(r.Body)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if string(data) != body {
+						t.Errorf("batch data changed: %s", data)
+					}
+					if reject {
+						w.WriteHeader(422)
+						_, _ = w.Write([]byte(`{"error":"reference_invalidated","callIndex":0,"toolName":"custom/name","ref":"@n3","reason":"target_deleted"}`))
+					} else {
+						_, _ = w.Write([]byte(`{"snapshot":"s2","document":{"$ref":"@n1","type":"doc"}}`))
+					}
+				}))
+				defer server.Close()
+				host, port, _ := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
+				path := "-"
+				if source == "file" {
+					path = filepath.Join(t.TempDir(), "batch.json")
+					if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				var stdout, stderr bytes.Buffer
+				err := runWithInput([]string{"run-batch", "--file", path, "--host", host, "--port", port, "--base-path", "/api/pmrest/"}, strings.NewReader(body), &stdout, &stderr)
+				if reject {
+					if err == nil || stdout.Len() != 0 {
+						t.Fatalf("expected rejection, got %v %s", err, &stdout)
+					}
+					for _, text := range []string{"reference_invalidated", "callIndex=0", "toolName=custom/name", "ref=@n3", "reason=target_deleted"} {
+						if !strings.Contains(err.Error(), text) {
+							t.Errorf("missing %s in %v", text, err)
+						}
+					}
+				} else if err != nil || !strings.Contains(stdout.String(), `"snapshot": "s2"`) {
+					t.Fatalf("unexpected result %v %s", err, &stdout)
+				}
+				if requests != 1 {
+					t.Errorf("expected one request without retries, got %d", requests)
+				}
+			})
+		}
+	}
+}
+
+func TestInvalidBatchInput(t *testing.T) {
+	for _, args := range [][]string{{"run-batch"}, {"run-batch", "extra", "--file", "-"}, {"run-batch", "--file", "/missing/pmrest-batch.json"}} {
+		var output bytes.Buffer
+		if err := runWithInput(args, strings.NewReader("{}"), &output, &output); err == nil {
+			t.Fatalf("accepted %v", args)
+		}
+	}
+	for _, body := range []string{"{broken", strings.Repeat("x", 1024*1024+1)} {
+		var output bytes.Buffer
+		if err := runWithInput([]string{"run-batch", "--file", "-"}, strings.NewReader(body), &output, &output); err == nil {
+			t.Fatal("accepted invalid batch input")
+		}
 	}
 }

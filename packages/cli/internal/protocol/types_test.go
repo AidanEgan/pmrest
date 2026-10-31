@@ -92,6 +92,7 @@ func TestToolDiscoveryJSONRoundTrip(t *testing.T) {
 	for name, target := range map[string]any{
 		"list": &ListToolsResponse{}, "detail": &ReadToolResponse{}, "opaque": &ReadToolResponse{},
 		"request":      &ExecuteToolRequest{},
+		"batchRequest": &ExecuteToolsRequest{}, "batchError": &ExecutionError{},
 		"nodeSelector": &NodeSelector{}, "markSelector": &MarkSelector{}, "pointSelector": &PointSelector{},
 	} {
 		t.Run(name, func(t *testing.T) {
