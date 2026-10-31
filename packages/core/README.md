@@ -167,6 +167,81 @@ transaction errors, and tool-specific failures. Tool handlers remain trusted hos
 code. The vanilla adapter exposes single-tool and batch dispatch over HTTP. The CLI
 uses `run NAME --snapshot ID --args JSON` and `run-batch --file PATH|-`. Core itself remains network-free.
 
+## Node and mark definitions
+
+T1 of the [node and mark tools plan](../../docs/tool-extensions.md#implementation-milestones)
+is implemented: define and register type-specific operations now. Receiver-based
+execution, operation discovery, `@d1`, and CLI syntax arrive in later milestones.
+Registered type operations are not added to `listTools()` and cannot be executed
+through the existing named-tool APIs.
+
+`defineNodeOperation` and `defineMarkOperation` infer parsed argument types from
+Zod schemas. Their handlers receive the usual `state` and `refs`, plus a typed
+`receiver` (`ResolvedNode` or `ResolvedMark`), and return a transaction or
+`ToolResult`. For a host schema whose paragraphs declare a `note` attribute:
+
+```ts
+import * as z from "zod"
+import { createCore, defineNodeOperation, defineNodeTool, ToolError } from "@pmrest/core"
+
+const setNote = defineNodeOperation({
+  input: z.strictObject({ note: z.string() }),
+  execute({ state, receiver }, { note }) {
+    if (receiver.position === null) {
+      throw new ToolError("not_applicable", "A paragraph position is required")
+    }
+    return state.tr.setNodeMarkup(receiver.position, undefined, {
+      ...receiver.node.attrs,
+      note,
+    })
+  },
+})
+const base = defineNodeTool({ operations: { setNote } })
+const paragraph = defineNodeTool({ type: "paragraph", extends: base })
+const core = createCore({ getState: () => editorState, nodeTools: [paragraph] })
+```
+
+Use `defineMarkTool` and `markTools` for marks. A definition binds the actual
+schema name, not an inferred alias. Bases may omit `type`, but only definitions
+with an existing schema type can be registered. Nothing is installed by default.
+
+An omitted operation inherits; a replacement supplies the whole handler/input
+schema/description; `false` removes it. For example,
+`defineNodeTool({ type: "paragraph", extends: base, operations: { setNote: false } })`
+disables the inherited operation. Descendants do not fall back to the removed
+handler. Node bases cannot extend mark bases or vice versa. Inheritance is
+resolved and snapshotted by the helpers and revalidated at registration; no
+JavaScript class inheritance is required.
+
+`defineNodeCreation` defines a node-producing handler for `create`. It receives
+`state`, `refs`, the requested `NodeType`, resolved insertion `parent`, and
+internal `position`. `defineMarkApplication` defines a transaction-producing
+handler for `apply`; it receives `state`, `refs`, the requested `MarkType`, and
+resolved `from`/`to` bounds. Each has a Zod input schema and optional description.
+These fields inherit, override, or disable with `false`, just like operations.
+Their execution/placement semantics land in T3/T4; T1 validates their definitions
+without invoking them. Generic implementations will live in `tools-basic`.
+
+Definition records, effective operation tables, and handler records are copied
+and frozen. Helpers read prototype getters as well as own fields, and method
+handlers retain their original receiver, including private class fields.
+Handler instance state, application closures, and Zod schema objects remain
+trusted references; changes to that application-owned state are not snapshotted.
+Registration rejects malformed definitions, cycles, incompatible bases, and
+duplicate kind/type bindings. Errors use `ToolError` codes `invalid_type_tool`,
+`invalid_operation`, `unknown_schema_type`, and `duplicate_type_tool`.
+
+With nonempty `nodeTools` or `markTools`, core reads the runtime schema during
+construction and binds the registry to it. Replacing that schema object causes
+editing methods, including named tools on the same core, to throw
+`tool_schema_mismatch`; recreate core to install definitions against the new
+schema. Reads and schema discovery remain available. Cores without registered
+node/mark tools retain the existing schema behavior.
+
+This is capability configuration, not document-wide access control: trusted
+named/custom handlers and ancestor edits can still affect other types. Hosts
+remain responsible for application invariants.
+
 ## Reference helpers
 
 The `./protocol` export provides strict `NodeSelectorSchema`, `MarkSelectorSchema`,

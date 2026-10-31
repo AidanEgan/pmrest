@@ -4,6 +4,42 @@ The scaffold, document read, schema discovery, and local tool execution are
 implemented, along with single-tool and batch HTTP/CLI dispatch. Draft lifecycle milestones below remain future
 work, not implemented functionality or a stable public API.
 
+## Current work: node and mark tools — T1 complete
+
+See the [node and mark tools plan](tool-extensions.md) for the next structural
+change and basic tool expansion. Existing named-tool APIs below describe the
+current implementation; the new receiver-based APIs are not implemented yet.
+
+- Register node/mark definitions with inherited, overridden, added, or removed
+  operations and dispatch through the referenced receiver's schema type.
+- Introduce `@d1`, relative creation/removal, type-owned creation/application
+  behavior, and exact text matching with first/Nth occurrence selection.
+- Extend discovery, staged execution, HTTP/Go contracts, CLI input, and harness
+  checks while retaining snapshot and reference continuity guarantees.
+- Expand opt-in basic definitions for common text, block, atom, and mark types;
+  follow with structural wrapping/conversion and dedicated list/table work.
+
+The [implementation milestones](tool-extensions.md#implementation-milestones)
+have explicit scope, affected components, dependencies, and completion checks.
+**T1 is complete; T2-T8 are not started.** T1 adds typed definition helpers,
+inheritance, immutable effective registries, schema bindings, and explicit
+`nodeTools`/`markTools` core registration; receiver execution remains T2.
+
+| Milestone | Outcome                                                            |
+| --------- | ------------------------------------------------------------------ |
+| T1        | Register inherited node/mark definitions, overrides, and removals  |
+| T2        | Execute receiver operations locally with `@d1` and atomic batches  |
+| T3        | Provide generic node operations and type-owned relative creation   |
+| T4        | Match text and apply/update/remove marks through their definitions |
+| T5        | Discover effective operations and creation/application arguments   |
+| T6        | Run the new model through HTTP/CLI and migrate the example         |
+| T7        | Ship common node/mark factories with custom-schema coverage        |
+| T8        | Add blockquote wrapping/lifting and explicit block conversion      |
+
+Implement T1-T8 in order. T6 is the first end-to-end receiver-command milestone;
+earlier milestones keep existing named-tool CLI flows working. Dedicated list
+and table milestones follow T8 after their schema-specific scope is defined.
+
 ## Document read — implemented
 
 - Network-free core `read()` using a fresh EditorState getter.

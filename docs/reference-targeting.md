@@ -324,6 +324,15 @@ each tool's argument schema; no generated HTTP client or OpenAPI layer is added.
   representations cover the new contract.
 - Run generation checks, type checking, unit/integration suites, and the build.
 
+## Follow-up plan
+
+The [node and mark tools plan](tool-extensions.md) schedules receiver-directed
+operation dispatch, root label `@d1`, and exact text matching with first/Nth
+occurrence selection. Those features are not implemented by the three completed
+increments here. It preserves this plan's snapshot, tracking, invalidation, and
+staging guarantees; its root labeling and call contracts supersede the current
+ones when that migration lands.
+
 ## Deferred work
 
 Durable identity across requests, automatic split/merge identity recovery,

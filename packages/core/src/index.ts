@@ -38,6 +38,30 @@ import type { ToolCall, ToolDefinition, ToolExecutionOptions } from "./tools.js"
 import { labelDocument } from "./labeling.js"
 import type { LabelTarget } from "./labeling.js"
 import { createReferenceTracker } from "./reference-tracker.js"
+import { createTypeToolRegistry } from "./type-tools.js"
+import type { NodeToolDefinition, MarkToolDefinition } from "./type-tools.js"
+
+export {
+  defineNodeOperation,
+  defineMarkOperation,
+  defineNodeCreation,
+  defineMarkApplication,
+  defineNodeTool,
+  defineMarkTool,
+} from "./type-tools.js"
+export type {
+  OperationDefinition,
+  NodeOperation,
+  MarkOperation,
+  NodeCreation,
+  MarkApplication,
+  NodeOperationContext,
+  MarkOperationContext,
+  NodeCreationContext,
+  MarkApplicationContext,
+  NodeToolDefinition,
+  MarkToolDefinition,
+} from "./type-tools.js"
 
 export { UnknownSchemaTypeError } from "./schema.js"
 export {
@@ -79,11 +103,22 @@ export function createCore({
   getState,
   dispatchTransaction,
   tools = [],
+  nodeTools = [],
+  markTools = [],
 }: {
   getState: () => EditorState
   dispatchTransaction?: (transaction: Transaction) => void
   tools?: readonly ToolDefinition[]
+  nodeTools?: readonly NodeToolDefinition[]
+  markTools?: readonly MarkToolDefinition[]
 }): Core {
+  if (!Array.isArray(nodeTools) || !Array.isArray(markTools)) {
+    throw new ToolError("invalid_type_tool", "nodeTools and markTools must be arrays")
+  }
+  const typeRegistry =
+    nodeTools.length || markTools.length
+      ? createTypeToolRegistry(getState().schema, nodeTools, markTools)
+      : undefined
   let observed:
     | { document: Node; snapshot: string; references: ReadonlyMap<string, LabelTarget> }
     | undefined
@@ -103,6 +138,7 @@ export function createCore({
     if (!observed)
       throw new ToolError("snapshot_unavailable", "Read the document before executing tools")
     const state = getState()
+    typeRegistry?.assertSchema(state.schema)
     if (options.snapshot !== observed.snapshot || !state.doc.eq(observed.document)) {
       throw new ToolError(
         "stale_snapshot",

@@ -131,6 +131,12 @@ stage 1 labels.
 rejects duplicate names. No tools are installed by default. `@pmrest/tools-basic`
 provides the opt-in `insertText` tool under the name `text.insert`.
 
+The [node and mark tools plan](tool-extensions.md) evolves this model. Its T1
+definition/registration helpers are implemented: schema-bound node/mark tools can
+inherit, override, add, or remove operations. Receiver dispatch remains T2;
+`@d1`, relative creation, text matching, discovery, and migration from the shipped
+named basic tool follow. Existing named-tool execution remains available.
+
 `core.createTransaction(name, args, { snapshot })` parses arguments through the tool's Zod schema, reads
 fresh state, invokes the handler, and validates the transaction's base document
 and resulting document. It returns the transaction for immediate application by

@@ -194,6 +194,14 @@ and unused by GET.
 There is no OpenAPI or generated HTTP client. See [protocol generation](protocol/README.md),
 [architecture](docs/architecture.md), and [roadmap](docs/roadmap.md).
 
+The next editing milestone is documented in the
+[node and mark tools plan](docs/tool-extensions.md): inherited operations per
+schema type, reference-directed commands, `@d1`, text matching, and expanded
+basic definitions. T1's definition helpers and `nodeTools`/`markTools` registration
+are implemented; receiver commands remain planned. See the
+[core registration API](packages/core/README.md#node-and-mark-definitions).
+The examples above continue using the existing named-tool execution API.
+
 ## Linting and formatting
 
 Biome is pinned as a development dependency. `npm run lint` checks handwritten
