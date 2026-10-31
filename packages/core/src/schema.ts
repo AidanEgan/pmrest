@@ -1,6 +1,7 @@
 import * as z from "zod"
 import type { MarkType, NodeType, Schema } from "prosemirror-model"
 import type { AttributeDefault, AttributeDescriptor } from "./protocol.js"
+import { ToolError } from "./tools.js"
 
 export class UnknownSchemaTypeError extends Error {
   constructor(
@@ -89,6 +90,18 @@ function hasRuntimeAttributes(
       attrs: z.record(z.string(), z.object({ hasDefault: z.boolean(), default: z.unknown() })),
     })
     .safeParse(value).success
+}
+
+export function assertKnownNodeAttributes(
+  type: NodeType,
+  values: Readonly<Record<string, unknown>>,
+): void {
+  if (!hasRuntimeAttributes(type)) throw new TypeError("Invalid ProseMirror runtime attributes")
+  for (const name of Object.keys(values)) {
+    if (!Object.hasOwn(type.attrs, name)) {
+      throw new ToolError("invalid_attributes", `Unknown attribute ${name} for node ${type.name}`)
+    }
+  }
 }
 
 export function describeAttributes(type: NodeType | MarkType): Record<string, AttributeDescriptor> {

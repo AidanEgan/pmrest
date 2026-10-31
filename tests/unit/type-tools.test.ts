@@ -17,6 +17,7 @@ import type {
   MarkApplicationContext,
   MarkOperationContext,
   MarkToolDefinition,
+  NodeCreator,
   NodeCreationContext,
   NodeOperation,
   NodeOperationContext,
@@ -46,9 +47,11 @@ const application = defineMarkApplication({
 })
 const handlerState = EditorState.create({ doc: doc(p(strong("Hello"))) })
 const refs = createReferenceResolver(handlerState.doc, labelDocument(handlerState.doc).references)
+const createNode = vi.fn<NodeCreator>()
 const nodeContext = {
   state: handlerState,
   refs,
+  createNode,
   target: "@n1",
   receiver: refs.node({ ref: "@n1" }),
 }
@@ -62,7 +65,8 @@ const creationContext = {
   state: handlerState,
   refs,
   type: schema.nodes.paragraph!,
-  parent: refs.node({ ref: "@d1" }),
+  parent: refs.node({ ref: "@d1" }).node,
+  createNode,
   position: 0,
 }
 const applicationContext = { state: handlerState, refs, type: schema.marks.strong!, from: 1, to: 6 }

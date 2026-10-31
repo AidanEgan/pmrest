@@ -1,5 +1,5 @@
 import { EditorState } from "prosemirror-state"
-import { expect, test } from "vitest"
+import { expect, test, vi } from "vitest"
 import * as z from "zod"
 import {
   createCore,
@@ -10,7 +10,7 @@ import {
   defineNodeOperation,
   defineNodeTool,
 } from "@pmrest/core"
-import type { NodeCreationContext, ToolContext } from "@pmrest/core"
+import type { NodeCreator, NodeCreationContext, ToolContext } from "@pmrest/core"
 import { labelDocument } from "../../packages/core/src/labeling.js"
 import { createReferenceResolver } from "../../packages/core/src/references.js"
 import { createTypeToolRegistry } from "../../packages/core/src/type-tools.js"
@@ -18,13 +18,15 @@ import { doc, p, strong } from "../fixtures/documents.js"
 
 const state = EditorState.create({ doc: doc(p(strong("Hello"))) })
 const refs = createReferenceResolver(state.doc, labelDocument(state.doc).references)
-const nodeContext = { state, refs, target: "@n1", receiver: refs.node({ ref: "@n1" }) }
+const createNode = vi.fn<NodeCreator>()
+const nodeContext = { state, refs, createNode, target: "@n1", receiver: refs.node({ ref: "@n1" }) }
 const markContext = { state, refs, target: "@m1", receiver: refs.mark({ ref: "@m1" }) }
 const creationContext = {
   state,
   refs,
   type: state.schema.nodes.paragraph!,
-  parent: refs.node({ ref: "@d1" }),
+  parent: refs.node({ ref: "@d1" }).node,
+  createNode,
   position: 0,
 }
 const applicationContext = { state, refs, type: state.schema.marks.strong!, from: 1, to: 6 }

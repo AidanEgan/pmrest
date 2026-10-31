@@ -171,10 +171,11 @@ uses `run NAME --snapshot ID --args JSON` and `run-batch --file PATH|-`. Core it
 
 ## Node and mark definitions
 
-T1/T2 of the [node and mark tools plan](../../docs/tool-extensions.md#implementation-milestones)
-are implemented: define, register, and execute type-specific operations locally.
-Operation discovery, generic node/mark behavior, and receiver CLI syntax arrive
-in later milestones.
+T1-T3 of the [node and mark tools plan](../../docs/tool-extensions.md#implementation-milestones)
+are implemented: define, register, and execute type-specific operations locally,
+including controlled creation and generic node behavior from `tools-basic`.
+Text matching, mark operations, operation discovery, and receiver CLI syntax
+arrive in later milestones.
 Registered type operations are not added to `listTools()` and cannot be executed
 through the existing named-tool APIs.
 
@@ -227,13 +228,30 @@ resolved and snapshotted by the helpers and revalidated at registration; no
 JavaScript class inheritance is required.
 
 `defineNodeCreation` defines a node-producing handler for `create`. It receives
-`state`, `refs`, the requested `NodeType`, resolved insertion `parent`, and
-internal `position`. `defineMarkApplication` defines a transaction-producing
+`state`, `refs`, the requested `NodeType`, immediate parent `Node`, internal
+`position` (nullable for detached children), and recursive `createNode` helper.
+`defineMarkApplication` defines a transaction-producing
 handler for `apply`; it receives `state`, `refs`, the requested `MarkType`, and
 resolved `from`/`to` bounds. Each has a Zod input schema and optional description.
 These fields inherit, override, or disable with `false`, just like operations.
-Their execution/placement semantics land in T3/T4; T1 validates their definitions
-without invoking them. Generic implementations will live in `tools-basic`.
+T3 executes node creation through the registered creator; mark application
+remains T4. Generic node implementations live in
+`tools-basic`.
+
+Node-operation and creation contexts provide
+`createNode(type, args, { parent, position })`, which selects the requested type's
+registered creation handler, validates its arguments, and checks its returned
+node. No missing/disabled creation handler falls back to generic construction.
+The creation parent is now an immediate ProseMirror `Node`, rather than T1's
+resolved occurrence. `position` is the document insertion point or null for
+detached descendants, whose parent may be an incomplete construction shell.
+The `NodeCreator` and `NodeCreationLocation` types describe this contract.
+
+`assertKnownNodeAttributes(type, patch)` rejects undeclared names against the
+compiled runtime schema, including inherited declarations and reserved names.
+It checks names only; constructors and `node.check()` validate actual values and
+the complete result. Generic node tools use it before construction can discard
+unknown attributes. Custom creators/operations own their semantic validation.
 
 `createOperationTransaction(call, { snapshot })` resolves the receiver against
 fresh state, selects its type's registered operation, parses the arguments, and

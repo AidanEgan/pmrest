@@ -2,6 +2,8 @@ import { defineTool, ToolError } from "@pmrest/core"
 import { PointSelectorSchema } from "@pmrest/core/protocol"
 import * as z from "zod"
 
+export { genericNode, createDocumentTool, createParagraphTool, createTextTool } from "./nodes.js"
+
 export const insertText = defineTool({
   name: "text.insert",
   description: "Insert text at a referenced node edge, inheriting marks at that point.",

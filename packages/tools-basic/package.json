@@ -17,6 +17,11 @@
     "@pmrest/core": "0.0.0",
     "zod": "4.6.7"
   },
+  "peerDependencies": {
+    "prosemirror-model": "^1.25.0",
+    "prosemirror-state": "^1.4.0",
+    "prosemirror-transform": "^1.12.4"
+  },
   "scripts": {
     "build": "tsc -b",
     "typecheck": "tsc -b"

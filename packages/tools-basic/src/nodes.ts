@@ -1,0 +1,218 @@
+import {
+  assertKnownNodeAttributes,
+  defineNodeCreation,
+  defineNodeOperation,
+  defineNodeTool,
+  ToolError,
+} from "@pmrest/core"
+import type { NodeOperationContext } from "@pmrest/core"
+import { Fragment, Slice } from "prosemirror-model"
+import type { Node } from "prosemirror-model"
+import { ReplaceStep } from "prosemirror-transform"
+import * as z from "zod"
+
+const empty = z.strictObject({})
+const recordShape = z.record(z.string(), z.unknown())
+type AttributeValues = Record<string, z.infer<ReturnType<typeof z.json>>>
+
+function isJSONValue(value: unknown, ancestors = new Set<object>()): boolean {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return true
+  if (typeof value === "number") return Number.isFinite(value)
+  if (typeof value !== "object" || ancestors.has(value)) return false
+  if (!Array.isArray(value) && !recordShape.safeParse(value).success) return false
+  ancestors.add(value)
+  try {
+    const children = Array.isArray(value) ? Array.from(value) : Object.values(value)
+    return children.every((child) => isJSONValue(child, ancestors))
+  } finally {
+    ancestors.delete(value)
+  }
+}
+
+// Zod skips reserved record entries; validate their values without cloning away keys.
+const attributes = z.custom<AttributeValues>(
+  (value) => recordShape.safeParse(value).success && isJSONValue(value),
+)
+const descriptorShape = z.object({ type: z.string().min(1) }).loose()
+type Descriptor = { type: string; [key: string]: unknown }
+const descriptor = z.custom<Descriptor>((value) => descriptorShape.safeParse(value).success)
+
+function replaceExactly(context: NodeOperationContext, from: number, to: number, node?: Node) {
+  const slice = new Slice(Fragment.from(node), 0, 0)
+  const tr = context.state.tr
+  const result = tr.maybeStep(new ReplaceStep(from, to, slice))
+  if (result.failed) throw new ToolError("invalid_placement", result.failed)
+  return tr
+}
+
+function insertRelative(edge: "before" | "after" | "start" | "end") {
+  return defineNodeOperation({
+    description: `Create a registered node at the receiver's ${edge} edge, without fitting or filler.`,
+    input: descriptor,
+    execute(context, { type, ...args }) {
+      const { receiver, state, refs, target } = context
+      if ((edge === "start" || edge === "end") && (receiver.node.isLeaf || receiver.node.isAtom)) {
+        throw new ToolError(
+          "not_applicable",
+          "Generic child insertion requires a non-atomic container",
+        )
+      }
+      const position = refs.point({ ref: target, edge })
+      const parent = state.doc.resolve(position).parent
+      const node = context.createNode(type, args, { parent, position })
+      return replaceExactly(context, position, position, node)
+    },
+  })
+}
+
+const setAttrs = defineNodeOperation({
+  description: "Patch declared node attributes, preserving unspecified values and content.",
+  input: attributes,
+  execute({ state, receiver }, patch) {
+    const node = receiver.node
+    if (node.isText)
+      throw new ToolError("not_applicable", "Text nodes do not support generic attribute patches")
+    assertKnownNodeAttributes(node.type, patch)
+    const attrs = { ...node.attrs, ...patch }
+    try {
+      node.type.create(attrs, node.content, node.marks).check()
+    } catch (cause) {
+      throw new ToolError("invalid_attributes", `Invalid attributes for ${node.type.name}`, {
+        cause,
+      })
+    }
+    const tr = state.tr
+    for (const [name, value] of Object.entries(patch)) {
+      if (receiver.position === null) tr.setDocAttribute(name, value)
+      else tr.setNodeAttribute(receiver.position, name, value)
+    }
+    return tr
+  },
+})
+
+const remove = defineNodeOperation({
+  description: "Remove the receiver without filling required content or changing its parent.",
+  input: empty,
+  execute(context) {
+    if (context.receiver.position === null)
+      throw new ToolError("not_applicable", "The document root cannot be removed")
+    return replaceExactly(context, context.receiver.from, context.receiver.to)
+  },
+})
+
+const insertTextAtEdge = defineNodeOperation({
+  description: "Insert text at a receiver edge, inheriting the marks at that point.",
+  input: z.strictObject({ edge: z.enum(["before", "after", "start", "end"]), text: z.string() }),
+  execute(context, { edge, text }) {
+    const { state, receiver, refs, target } = context
+    if (!receiver.node.isText && receiver.node.isAtom && (edge === "start" || edge === "end"))
+      throw new ToolError("not_applicable", "Generic text editing cannot enter an atom")
+    const position = refs.point({ ref: target, edge })
+    const point = state.doc.resolve(position)
+    if (!point.parent.inlineContent)
+      throw new ToolError("not_applicable", "Text requires an inline-content position")
+    if (!text) return state.tr
+    const node = context.createNode("text", { text }, { parent: point.parent, position })
+    return replaceExactly(
+      context,
+      position,
+      position,
+      node.mark(node.marks.length ? node.marks : (state.storedMarks ?? point.marks())),
+    )
+  },
+})
+
+const create = defineNodeCreation({
+  description:
+    "Create a schema-valid node from declared attributes, text, or registered child descriptors.",
+  input: z
+    .strictObject({
+      attrs: attributes.optional(),
+      text: z.string().optional(),
+      content: z.array(descriptor).optional(),
+    })
+    .refine(
+      (args) => args.text === undefined || args.content === undefined,
+      "Provide text or content, not both",
+    ),
+  execute({ type, createNode }, { attrs = {}, text, content }) {
+    assertKnownNodeAttributes(type, attrs)
+    const ownAttrs = Object.fromEntries(Object.entries(attrs))
+    Object.setPrototypeOf(ownAttrs, null)
+    if (type.isText)
+      throw new ToolError("not_applicable", "Use the text tool's specialized creator")
+    if (text !== undefined && (!type.inlineContent || type.isAtom))
+      throw new ToolError(
+        "not_applicable",
+        "Text shorthand requires a non-atomic inline-content node",
+      )
+    let shell: Node
+    try {
+      shell = type.create(ownAttrs)
+    } catch (cause) {
+      throw new ToolError("invalid_node_creation", `Cannot create ${type.name}`, { cause })
+    }
+    const location = { parent: shell, position: null }
+    const children =
+      text !== undefined
+        ? text
+          ? [createNode("text", { text }, location)]
+          : []
+        : (content ?? []).map(({ type: childType, ...args }) =>
+            createNode(childType, args, location),
+          )
+    try {
+      const node = type.create(ownAttrs, children)
+      node.check()
+      return node
+    } catch (cause) {
+      throw new ToolError(
+        "invalid_node_creation",
+        `Invalid content or attributes for ${type.name}`,
+        { cause },
+      )
+    }
+  },
+})
+
+export const genericNode = defineNodeTool({
+  operations: {
+    setAttrs,
+    remove,
+    insertBefore: insertRelative("before"),
+    insertAfter: insertRelative("after"),
+    prependChild: insertRelative("start"),
+    appendChild: insertRelative("end"),
+    insertText: insertTextAtEdge,
+  },
+  create,
+})
+
+export function createDocumentTool(type = "doc") {
+  return defineNodeTool({
+    type,
+    extends: genericNode,
+    create: false,
+    operations: { remove: false, insertBefore: false, insertAfter: false },
+  })
+}
+
+export function createParagraphTool(type = "paragraph") {
+  return defineNodeTool({ type, extends: genericNode })
+}
+
+export function createTextTool(type = "text") {
+  return defineNodeTool({
+    type,
+    extends: genericNode,
+    operations: { setAttrs: false, prependChild: false, appendChild: false },
+    create: defineNodeCreation({
+      input: z.strictObject({ text: z.string().min(1) }),
+      execute({ state, type }, { text }) {
+        if (!type.isText)
+          throw new ToolError("not_applicable", "The text creator must bind the schema's text type")
+        return state.schema.text(text)
+      },
+    }),
+  })
+}

@@ -8,6 +8,7 @@ import type { ToolContext, ToolResult } from "./tools.js"
 export interface NodeOperationContext extends ToolContext {
   readonly target: string
   readonly receiver: ResolvedNode
+  readonly createNode: NodeCreator
 }
 
 export interface MarkOperationContext extends ToolContext {
@@ -17,9 +18,18 @@ export interface MarkOperationContext extends ToolContext {
 
 export interface NodeCreationContext extends ToolContext {
   readonly type: NodeType
-  readonly parent: ResolvedNode
-  readonly position: number
+  readonly parent: Node
+  /** Document insertion point, or null when constructing detached descendants. */
+  readonly position: number | null
+  readonly createNode: NodeCreator
 }
+
+export interface NodeCreationLocation {
+  readonly parent: Node
+  readonly position: number | null
+}
+
+export type NodeCreator = (type: string, args: unknown, location: NodeCreationLocation) => Node
 
 export interface MarkApplicationContext extends ToolContext {
   readonly type: MarkType
@@ -268,7 +278,7 @@ function validateToolInput(definition: object, kind: "node" | "mark") {
   }
 }
 
-// Internal registry; receiver execution and public discovery are later milestones.
+// Internal registry shared by receiver dispatch and controlled creation.
 export function createTypeToolRegistry(
   schema: Schema,
   nodeTools: readonly NodeToolDefinition[],

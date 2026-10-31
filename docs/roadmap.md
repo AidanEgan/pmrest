@@ -4,7 +4,7 @@ The scaffold, document read, schema discovery, and local tool execution are
 implemented, along with single-tool and batch HTTP/CLI dispatch. Draft lifecycle milestones below remain future
 work, not implemented functionality or a stable public API.
 
-## Current work: node and mark tools — T1/T2 complete
+## Current work: node and mark tools — T1-T3 complete
 
 See the [node and mark tools plan](tool-extensions.md) for the next structural
 change and basic tool expansion. Existing named-tool APIs below describe the
@@ -22,11 +22,15 @@ Receiver HTTP/CLI commands remain T6.
 
 The [implementation milestones](tool-extensions.md#implementation-milestones)
 have explicit scope, affected components, dependencies, and completion checks.
-**T1/T2 are complete; T3-T8 are not started.** T1 adds typed definition helpers,
+**T1-T3 are complete; T4-T8 are not started.** T1 adds typed definition helpers,
 inheritance, immutable effective registries, schema bindings, and explicit
 `nodeTools`/`markTools` core registration. T2 adds local receiver transactions,
 single/batch dispatch, indexed errors, and `@d1`, with regenerated TS/Go contracts
 and existing server/CLI flows migrated to the new label namespace.
+T3 adds `genericNode`, document/text/paragraph factories, exact relative insertion
+and removal, validated attribute patches, edge text insertion, and registered
+creation for nested descriptors/text shorthand. Custom creators receive the
+immediate parent node and nullable insertion position for detached children.
 
 | Milestone | Outcome                                                            |
 | --------- | ------------------------------------------------------------------ |

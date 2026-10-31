@@ -49,7 +49,7 @@ import { labelDocument } from "./labeling.js"
 import type { LabelTarget } from "./labeling.js"
 import { createReferenceTracker } from "./reference-tracker.js"
 import { createTypeToolRegistry } from "./type-tools.js"
-import type { NodeToolDefinition, MarkToolDefinition } from "./type-tools.js"
+import type { NodeToolDefinition, MarkToolDefinition, NodeCreator } from "./type-tools.js"
 
 export {
   defineNodeOperation,
@@ -69,11 +69,14 @@ export type {
   MarkOperationContext,
   NodeCreationContext,
   MarkApplicationContext,
+  NodeCreator,
+  NodeCreationLocation,
   NodeToolDefinition,
   MarkToolDefinition,
 } from "./type-tools.js"
 
 export { UnknownSchemaTypeError } from "./schema.js"
+export { assertKnownNodeAttributes } from "./schema.js"
 export {
   defineTool,
   ToolBatchError,
@@ -191,6 +194,38 @@ export function createCore({
       throw error
     }
     const refs = tracker.resolver(state.doc)
+    const createNode: NodeCreator = (name, args, { parent, position }) => {
+      const tool = typeRegistry?.node(name)
+      if (!tool) throw new ToolError("unregistered_type", `No node tool registered for ${name}`)
+      if (!tool.create)
+        throw new ToolError("creation_not_available", `Creation is unavailable for ${name}`)
+      const type = state.schema.nodes[name]!
+      if (
+        parent.type.schema !== state.schema ||
+        (position !== null &&
+          (!Number.isInteger(position) ||
+            position < 0 ||
+            position > state.doc.content.size ||
+            state.doc.resolve(position).parent !== parent))
+      ) {
+        throw new ToolError(
+          "invalid_creation_location",
+          "Creation requires a parent from this schema and an exact insertion point",
+        )
+      }
+      const node = tool.create.execute(
+        { state, refs, type, parent, position, createNode },
+        parseToolInput(tool.create, args),
+      )
+      if (!node || node.type !== type || typeof node.check !== "function") {
+        throw new ToolError(
+          "invalid_node_creation",
+          "Creators must return a node of the requested schema type",
+        )
+      }
+      node.check()
+      return node
+    }
     let result: Transaction | ToolResult
     if (parsed.target.startsWith("@m")) {
       const receiver = refs.mark({ ref: parsed.target })
@@ -234,7 +269,7 @@ export function createCore({
           `Operation ${parsed.operation} is unavailable for ${parsed.target}`,
         )
       result = operation.execute(
-        { state, refs, receiver, target: parsed.target },
+        { state, refs, receiver, target: parsed.target, createNode },
         parseToolInput(operation, parsed.args),
       )
     }

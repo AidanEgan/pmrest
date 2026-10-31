@@ -1,7 +1,7 @@
 # Node and mark tools
 
-Status: T1 (definitions/registration) and T2 (local receiver execution and `@d1`)
-are implemented. T3-T8 remain planned.
+Status: T1-T3 (definitions, local receiver execution, `@d1`, generic nodes, and
+controlled creation) are implemented. T4-T8 remain planned.
 This plan follows the completed [reference-targeting work](reference-targeting.md).
 It changes tool registration, dispatch, discovery, and the basic tool collection;
 it does not install a new ProseMirror schema or introduce durable drafts.
@@ -41,6 +41,10 @@ typed receivers and `target` labels in handler context, using the existing
 transaction validation and batch tracker. Root labels now use `@d1`, with
 ordinary node numbering starting at the first child. Receiver commands are local
 only until T6 connects the HTTP/CLI adapters.
+T3 adds `genericNode`, `createDocumentTool`, `createTextTool`, and
+`createParagraphTool` in `tools-basic`, with a `createNode` context helper that
+delegates through registered creators. Nested child descriptors and paragraph
+text shorthand use the same creation gates.
 See the [core registration API](../packages/core/README.md#node-and-mark-definitions).
 
 Keep that execution machinery. Add type-directed operation lookup ahead of it,
@@ -69,9 +73,9 @@ not extra schema types to register. Creation and mark-application behavior can
 also be inherited, replaced, or explicitly disabled; no hidden generic fallback
 runs when a derived definition disables them.
 
-The T1 helper/registration names below are implemented. The referenced generic
-bases and concrete basic factories arrive in T3/T4; this example shows their
-intended composition:
+The T1 helper/registration names and T3 generic node base below are implemented.
+Document/text/paragraph factories are available; the example's mark factories
+remain later work:
 
 ```ts
 const paragraph = defineNodeTool({
@@ -197,6 +201,14 @@ creation accepts declared attributes and supported content inputs; specialized
 creation can supply defaults, validate combinations, or generate a subtree.
 Basic textblocks can accept `text` for brevity. Defaulted schema attributes need
 not be restated. Required attributes must be supplied or produced explicitly.
+
+The implemented generic creator accepts optional `attrs` and either `text` or a
+`content` array of `{ type, ...creationArgs }` descriptors. Text shorthand also
+requires an enabled registered text creator. `createNode(type, args, location)`
+is available in node-operation/creation contexts. Creators receive the immediate
+parent `Node` and document position; for detached descendants, the parent is an
+incomplete construction shell and the position is null. This supersedes T1's
+resolved-parent creation context so nested creators need no invented references.
 
 Do not expose arbitrary raw ProseMirror JSON import as a shortcut around these
 gates. If child descriptors are accepted, resolve each through its registered
@@ -384,7 +396,7 @@ operations over toggles with mixed-selection semantics.
 
 ## Implementation milestones
 
-T1/T2 are **complete**; T3-T8 are **not started**. Complete them in order; each should
+T1-T3 are **complete**; T4-T8 are **not started**. Complete them in order; each should
 leave a working, checked repository. The detailed contracts above remain authoritative.
 Use these stable IDs when choosing the next implementation task, and update a
 milestone's status only after its completion checks pass.
@@ -443,9 +455,9 @@ validation, TS/Go artifacts, fixtures, and existing named CLI examples are
 migrated. Fourteen operation tests plus protocol and migrated regression coverage
 verify receiver lookup, removed methods/no fallback, exact atom marks, snapshots,
 rollback, continuity, root constraints, plugins/metadata, and actual host readback.
-All 142 Vitest tests, both Go suites, lint/formatting, generated-contract checks,
-typechecking, Go vet, and the build pass. Generic operations remain T3/T4;
-receiver HTTP/CLI submission and operation discovery remain T5/T6.
+At T2 completion, all 142 Vitest tests, both Go suites, lint/formatting,
+generated-contract checks, typechecking, Go vet, and the build passed. Receiver
+HTTP/CLI submission and operation discovery remain T5/T6.
 
 Deliver the structured `{ target, operation, args }` call and local transaction/
 dispatch APIs, typed receiver context, and common execution pipeline. Introduce
@@ -469,6 +481,26 @@ Done when:
   metadata restrictions and actual host readback guarantees are preserved.
 
 ### T3: Generic node behavior and controlled creation
+
+Status: **complete**. Added the generic node base and document/text/paragraph
+factories, attribute patches, relative insertion/removal, and edge text insertion.
+Core provides registered creation and an attribute-name check against the
+compiled schema. Every descriptor and text shorthand goes through the requested
+creator, with no missing/disabled fallback. Creators receive their immediate
+parent and nullable detached position, and may supply custom defaults and
+transformations. Exact replacement steps reject placement that would need
+fitting or filler. Generic atom interiors stay opaque; applications can override
+operations explicitly. The legacy named `insertText` remains separately opt-in
+until T6 and does not consult these node policies.
+
+Twenty-one new tests cover default/custom schema names, required/unknown attributes,
+reserved keys, non-JSON values and inherited declarations, defaults/transforms,
+both creation gates, nested descriptors, text construction/marks, atom interior
+and exterior rules/overrides, reference continuity, rollback, invalid
+creators/locations, and CommonJS hosts.
+All 163 Vitest tests, both Go suites, lint/formatting, generated-contract checks,
+typechecking, Go vet, and the build pass. Text matching and marks remain T4;
+receiver discovery and HTTP/CLI work remain T5/T6.
 
 Deliver the generic node base and initial document/text/paragraph factories in
 `tools-basic`. Add attribute patches, relative sibling/child insertion, removal,
