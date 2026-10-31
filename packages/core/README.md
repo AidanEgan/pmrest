@@ -123,12 +123,23 @@ core.dispatchTools(
 )
 ```
 
-Reference tracking through document edits is the next increment. Currently,
-resolving any reference after a prior staged transaction has document steps throws
-`reference_tracking_not_supported`; the entire staged batch is discarded. A
-single-call batch, or resolution after selection/stored-mark-only calls, works.
-Custom tools that do not resolve references can continue using intermediate state
-in multi-call batches. No intermediate label regeneration occurs.
+Batch references keep their original meaning while positions and occurrence paths
+are tracked through each step. Deleted and ambiguous references fail on later use
+with `ToolReferenceError` (`reference_invalidated`, `ref`, `reason`) inside a
+`ToolBatchError`. Surviving marks follow their owner and mark value even when mark
+indexes change. No intermediate traversal labels are generated. Failed staging
+leaves host state and the retained snapshot index unchanged.
+
+Tools may return a transaction or a `ToolResult` containing `transaction` and
+optional `referenceEffects`. Node effects use `{ kind: "node", ref, position }`;
+mark effects add `kind: "mark"` and `markIndex`. Positions refer to the final
+transaction document; null denotes root. Effects require matching types, unique
+targets, and live mark owners, and cannot revive references lost in an earlier
+call. Use effects for intentional replacement or mark-attribute updates. Invalid
+effects fail with `invalid_reference_effect`. See the
+[tracking plan](../../docs/reference-targeting.md#implemented-increment-batch-tracking)
+for supported step IDs and continuity rules. Unsupported custom steps fail with
+`unsupported_reference_tracking`; custom tools using supported steps work.
 
 Each call sees the preceding result, including selection and stored marks.
 The dispatched selection matches the final staged selection, including cursor

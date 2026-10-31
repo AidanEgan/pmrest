@@ -203,50 +203,16 @@ test("returned projection mutation cannot change the retained reference index", 
   expect(state.doc.textContent).toBe("Hello")
 })
 
-test("single-call batches resolve references; changed candidates reject later resolution without dispatch", () => {
+test("batches resolve repeated edges against the current candidate", () => {
   let state = EditorState.create({ doc: doc(p("Hello")) })
   const dispatchTransaction = vi.fn((transaction) => {
     state = state.apply(transaction)
   })
-  const recreate = defineTool({
-    name: "recreate",
-    input: z.strictObject({}),
-    execute: ({ state }) => state.tr.delete(1, 2).insertText("H", 1),
-  })
-  const select = defineTool({
-    name: "select",
-    input: z.strictObject({}),
-    execute: ({ state }) => state.tr.setSelection(TextSelection.create(state.doc, 2)),
-  })
-  const core = createCore({
-    getState: () => state,
-    tools: [insertText, recreate, select],
-    dispatchTransaction,
-  })
+  const core = createCore({ getState: () => state, tools: [insertText], dispatchTransaction })
   const call = { name: "text.insert", args: { at: { ref: "@n2", edge: "end" }, text: "!" } }
-  const initial = core.read()
-  expect(() => core.dispatchTools([call, call], initial)).toThrow(
-    expect.objectContaining({
-      index: 1,
-      cause: expect.objectContaining({ code: "reference_tracking_not_supported" }),
-    }),
-  )
-  expect(dispatchTransaction).not.toHaveBeenCalled()
-  expect(core.read()).toEqual(initial)
-  expect(() => core.dispatchTools([{ name: "recreate", args: {} }, call], initial)).toThrow(
-    expect.objectContaining({
-      index: 1,
-      cause: expect.objectContaining({ code: "reference_tracking_not_supported" }),
-    }),
-  )
-  expect(dispatchTransaction).not.toHaveBeenCalled()
-  expect(core.read()).toEqual(initial)
-  core.dispatchTools([{ name: "select", args: {} }, call], initial)
-  expect(state.doc.textContent).toBe("Hello!")
-  expect(dispatchTransaction).toHaveBeenCalledTimes(1)
-  core.dispatchTools([call], core.read())
+  core.dispatchTools([call, call], core.read())
   expect(state.doc.textContent).toBe("Hello!!")
-  expect(dispatchTransaction).toHaveBeenCalledTimes(2)
+  expect(dispatchTransaction).toHaveBeenCalledTimes(1)
 })
 
 test("a custom inline root supports insertion at its content edges and empty text preserves scope", () => {

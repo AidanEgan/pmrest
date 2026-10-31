@@ -37,12 +37,29 @@ import {
 import type { ToolCall, ToolDefinition, ToolExecutionOptions } from "./tools.js"
 import { labelDocument } from "./labeling.js"
 import type { LabelTarget } from "./labeling.js"
-import { createReferenceResolver } from "./references.js"
+import { createReferenceTracker } from "./reference-tracker.js"
 
 export { UnknownSchemaTypeError } from "./schema.js"
-export { defineTool, ToolBatchError, ToolError, ToolInputError } from "./tools.js"
-export type { ToolCall, ToolContext, ToolDefinition, ToolExecutionOptions } from "./tools.js"
-export type { ReferenceResolver, ResolvedNode, ResolvedMark } from "./references.js"
+export {
+  defineTool,
+  ToolBatchError,
+  ToolError,
+  ToolInputError,
+  ToolReferenceError,
+} from "./tools.js"
+export type {
+  ToolCall,
+  ToolContext,
+  ToolDefinition,
+  ToolExecutionOptions,
+  ToolResult,
+} from "./tools.js"
+export type {
+  ReferenceResolver,
+  ResolvedNode,
+  ResolvedMark,
+  ReferenceEffect,
+} from "./references.js"
 
 export interface Core {
   read(): ReadDocumentResponse
@@ -98,14 +115,16 @@ export function createCore({
     name: string,
     args: unknown,
     state: EditorState,
-    references: ReadonlyMap<string, LabelTarget>,
-    referencesAvailable = true,
+    tracker: ReturnType<typeof createReferenceTracker>,
   ): Transaction {
     const tool = registry.get(name)
     if (!tool) throw new ToolError("unknown_tool", `Unknown tool: ${name}`)
     const input = parseToolInput(tool, args)
-    const refs = createReferenceResolver(state.doc, references, referencesAvailable)
-    const transaction = tool.execute({ state, refs }, input)
+    const refs = tracker.resolver(state.doc)
+    const result = tool.execute({ state, refs }, input)
+    const isEnvelope = result !== null && typeof result === "object" && "transaction" in result
+    const transaction = isEnvelope ? result.transaction : result
+    const effects = isEnvelope ? result.referenceEffects : undefined
     // ProseMirror's ESM and CommonJS exports have distinct constructors.
     if (
       !transaction ||
@@ -123,6 +142,7 @@ export function createCore({
       )
     }
     transaction.doc.check()
+    tracker.advance(transaction, effects)
     return transaction
   }
   return {
@@ -138,7 +158,7 @@ export function createCore({
     },
     createTransaction(name, args, options) {
       const { state, references } = beginExecution(options)
-      return executeTool(name, args, state, references)
+      return executeTool(name, args, state, createReferenceTracker(state.doc, references))
     },
     dispatchTool(name, args, options) {
       if (!dispatchTransaction) {
@@ -148,7 +168,9 @@ export function createCore({
         )
       }
       const { state, references } = beginExecution(options)
-      dispatchTransaction(executeTool(name, args, state, references))
+      dispatchTransaction(
+        executeTool(name, args, state, createReferenceTracker(state.doc, references)),
+      )
     },
     dispatchTools(calls, options) {
       if (!dispatchTransaction) {
@@ -162,17 +184,10 @@ export function createCore({
       const combined = initial.tr
       // Plugin hooks run once in the host, never against intermediate candidates.
       let candidate = initial.reconfigure({ plugins: [] })
-      // shortcut: batch reference mapping arrives in stage 2's next increment.
-      let referencesAvailable = true
+      const tracker = createReferenceTracker(initial.doc, references)
       for (const [index, call] of calls.entries()) {
         try {
-          const transaction = executeTool(
-            call.name,
-            call.args,
-            candidate,
-            references,
-            referencesAvailable,
-          )
+          const transaction = executeTool(call.name, call.args, candidate, tracker)
           if (!transaction.isGeneric) {
             throw new ToolError(
               "unsupported_batch_metadata",
@@ -181,7 +196,6 @@ export function createCore({
           }
           for (const step of transaction.steps) combined.step(step)
           candidate = candidate.apply(transaction)
-          referencesAvailable &&= !transaction.docChanged
           const selection = candidate.selection.getBookmark().resolve(combined.doc)
           if (transaction.selectionSet || !combined.selection.eq(selection)) {
             combined.setSelection(selection)

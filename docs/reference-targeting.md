@@ -1,7 +1,7 @@
 # Reference-based editing: stage 2 plan
 
-Status: increment 1 (reference resolution) is implemented. Batch tracking and
-multi-call server/CLI submission below remain planned. This extends
+Status: increments 1 (reference resolution) and 2 (batch tracking) are implemented.
+Multi-call server/CLI submission remains planned. This extends
 [stage 1 document labeling](document-labeling.md) with reference-based tool
 arguments and reference tracking within a submission.
 Built-in CLI tools should accept labels and semantic selectors so users do not
@@ -19,12 +19,31 @@ built-in tool remains usable: POST `/tools/:name` accepts `{ snapshot, args }`,
 and `pmrest run` requires `--snapshot ID`. Unavailable/stale snapshots return 409.
 This plumbing does not add remote batches or automatic CLI context storage.
 
-Until increment 2 implements tracking, any reference resolution after a previous
-staged transaction with document steps fails with
-`reference_tracking_not_supported`, discarding the batch. Single-call batches and
-resolution following selection-only calls work. Custom tools without reference
-resolution retain existing staged batch behavior. The lifecycle and continuity
-rules below describe the intended completed milestone.
+## Implemented increment: batch tracking
+
+`dispatchTools` keeps a private occurrence tracker and updates it after every
+ProseMirror step. Original labels remain fixed throughout a batch. Deleted,
+removed, split, or merged targets become invalid rather than binding to new
+content. Surviving marks are matched by value on their tracked owner, not their
+original array index. A later invalid reference raises `ToolReferenceError` with
+`code: "reference_invalidated"`, `ref`, and `reason`, wrapped in `ToolBatchError`.
+Staging failures discard all candidate edits and tracker changes.
+
+Tools can return a transaction directly or `{ transaction, referenceEffects }`.
+Each optional effect is `{ kind: "node", ref, position }` or
+`{ kind: "mark", ref, position, markIndex }`, using final transaction positions;
+`position: null` denotes the root. Effects preserve the same node/mark type and,
+for marks, their live owning node. Duplicate declarations, invalid positions,
+kind/type mismatches, collisions, and revival of references invalidated by an
+earlier call fail with `invalid_reference_effect`. Preserving a replaced parent
+does not automatically preserve its deleted descendants or marks.
+
+Supported step IDs are `replace`, `replaceAround`, `attr`, `docAttr`, `addMark`,
+`removeMark`, `addNodeMark`, and `removeNodeMark`. Other steps fail with
+`unsupported_reference_tracking`; an adapter API is not yet implemented. Custom
+tools composing supported steps work normally. Existing plugin/metadata batch
+restrictions remain. Single-call execution uses the same validation/tracking
+pipeline. HTTP/CLI still exposes one call per request; remote batches are next.
 
 ## Execution contract
 
@@ -249,7 +268,7 @@ policy.
 
 1. **Reference resolution — implemented:** retain the current snapshot index, validate snapshot
    context, add shared selectors/context helpers, and convert `text.insert`.
-2. **Batch tracking:** preserve surviving references, record invalidations, support
+2. **Batch tracking — implemented:** preserve surviving references, record invalidations, support
    explicit continuity where necessary, and discard candidate tracking on failure.
 3. **Server and CLI:** carry snapshot context for single and multiple calls,
    expose structured errors and updated discovery, and exercise actual CLI edits.

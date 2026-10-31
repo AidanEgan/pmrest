@@ -144,5 +144,5 @@ integration tests. The harness applies tool transactions to its state. A test
 can read the document, then call `harness.cli(["run", "text.insert", "--snapshot",
 snapshot, "--args", JSON.stringify({ at: { ref: "@n2", edge: "start" }, text: "New " })])`
 then `harness.cli(["get"])` to assert the changed document. Rejected calls leave
-the harness document unchanged. Batch reference tracking and remote multi-call
-submission remain future work.
+the harness document unchanged. Core batch reference tracking is covered by `unit/reference-tracking.test.ts`.
+Remote multi-call submission remains future work.

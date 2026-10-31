@@ -1,7 +1,23 @@
+import * as z from "zod"
 import type { Mark, Node } from "prosemirror-model"
 import type { NodeSelector, MarkSelector, PointSelector } from "./protocol.js"
 import type { LabelTarget } from "./labeling.js"
-import { ToolError } from "./tools.js"
+import { ToolError, ToolReferenceError } from "./tools.js"
+
+export const ReferenceEffectSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("node"),
+    ref: z.string().regex(/^@n[1-9]\d*$/),
+    position: z.number().int().min(0).nullable(),
+  }),
+  z.strictObject({
+    kind: z.literal("mark"),
+    ref: z.string().regex(/^@m[1-9]\d*$/),
+    position: z.number().int().min(0).nullable(),
+    markIndex: z.number().int().min(0),
+  }),
+])
+export type ReferenceEffect = z.infer<typeof ReferenceEffectSchema>
 
 export interface ResolvedNode {
   readonly node: Node
@@ -30,17 +46,13 @@ export interface ReferenceResolver {
 export function createReferenceResolver(
   document: Node,
   references: ReadonlyMap<string, LabelTarget>,
-  available = true,
+  invalidated: ReadonlyMap<string, string> = new Map(),
 ): ReferenceResolver {
   function lookup(ref: string, kind: "node"): Extract<LabelTarget, { kind: "node" }>
   function lookup(ref: string, kind: "mark"): Extract<LabelTarget, { kind: "mark" }>
   function lookup(ref: string, kind: LabelTarget["kind"]): LabelTarget {
-    if (!available) {
-      throw new ToolError(
-        "reference_tracking_not_supported",
-        "Reference resolution after a staged document edit requires batch tracking",
-      )
-    }
+    const reason = invalidated.get(ref)
+    if (reason) throw new ToolReferenceError(ref, reason)
     const target = references.get(ref)
     if (!target) throw new ToolError("unknown_reference", `Unknown reference: ${ref}`)
     if (target.kind !== kind)

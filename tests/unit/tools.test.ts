@@ -203,7 +203,16 @@ test("core rejects malformed definitions and transactions from other documents",
   expect(() => core.createTransaction("stale", {}, { snapshot: core.read().snapshot })).toThrow(
     /current document/,
   )
-  for (const result of [null, { before: state.doc, doc: state.doc, steps: [] }]) {
+  for (const result of [
+    null,
+    undefined,
+    42,
+    true,
+    "invalid",
+    1n,
+    Symbol("invalid"),
+    { before: state.doc, doc: state.doc, steps: [] },
+  ]) {
     const malformed = { ...stale }
     Reflect.set(malformed, "execute", () => result)
     const invalid = createCore({ getState: () => state, tools: [malformed] })

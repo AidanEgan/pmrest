@@ -2,7 +2,7 @@
 
 Status: labeled document reads, schema/tool discovery, and local/remote tool
 execution are implemented, including stage 2 increment 1 reference resolution.
-Batch reference tracking and draft/session APIs below remain future work.
+Batch reference tracking is implemented; draft/session APIs remain future work.
 `@pmrest/core` reads current document snapshots and describes schema types;
 `@pmrest/server-vanilla` exposes them through Node HTTP; the Go CLI
 fetches and formats them. The design below describes future editing behavior,
@@ -103,7 +103,7 @@ host's raw `doc.toJSON()`; no alternate raw CLI mode is planned.
 Stage 1 labels are deterministic occurrence identifiers scoped to a snapshot.
 They identify tool targets through the implemented snapshot checks and selectors
 in [stage 2 increment 1](reference-targeting.md). Within-batch tracking and
-invalidation rules in that plan remain future work. It retains host-owned state and
+invalidation rules in increment 2 are implemented. It retains host-owned state and
 final plugin dispatch without introducing durable drafts. The draft-lifecycle
 bullets below describe future reference behavior, not guarantees of persistent
 stage 1 labels.
@@ -141,8 +141,7 @@ forward the transaction to the host callback. `dispatchTools(calls, { snapshot }
 document/selection/marks without plugins and forwards one combined transaction
 after every call succeeds. Metadata-bearing tool transactions and tools depending
 on plugin state are outside this batch API. Final plugin handling and atomic
-publication remain the host's responsibility. References cannot yet resolve after
-a prior staged transaction changes the document. See [core tools](../packages/core/README.md#tools).
+publication remain the host's responsibility. References track surviving targets through staged document changes. See [core tools](../packages/core/README.md#tools).
 
 ## Future remote commands and extension point
 

@@ -2,7 +2,7 @@ import type { EditorState, Transaction } from "prosemirror-state"
 import * as z from "zod"
 import { ReadToolResponseSchema } from "./protocol.js"
 import type { ReadToolResponse } from "./protocol.js"
-import type { ReferenceResolver } from "./references.js"
+import type { ReferenceResolver, ReferenceEffect } from "./references.js"
 
 export interface ToolContext {
   readonly state: EditorState
@@ -18,11 +18,16 @@ export interface ToolCall {
   readonly args: unknown
 }
 
+export interface ToolResult {
+  readonly transaction: Transaction
+  readonly referenceEffects?: readonly ReferenceEffect[]
+}
+
 export interface ToolDefinition<Input extends z.ZodType = z.ZodType> {
   readonly name: string
   readonly description?: string
   readonly input: Input
-  execute(context: ToolContext, args: z.output<Input>): Transaction
+  execute(context: ToolContext, args: z.output<Input>): Transaction | ToolResult
 }
 
 export class ToolError extends Error {
@@ -33,6 +38,16 @@ export class ToolError extends Error {
   ) {
     super(message, options)
     this.name = "ToolError"
+  }
+}
+
+export class ToolReferenceError extends ToolError {
+  constructor(
+    readonly ref: string,
+    readonly reason: string,
+  ) {
+    super("reference_invalidated", `Reference ${ref} is unavailable: ${reason}`)
+    this.name = "ToolReferenceError"
   }
 }
 

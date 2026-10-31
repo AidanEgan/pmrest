@@ -14,7 +14,7 @@ work, not implemented functionality or a stable public API.
 - Vitest harness with ProseMirror test-builder fixtures, per-test servers,
   captured CLI results, temporary Go builds, and Go-aware watch reruns.
 
-Single-call label-based targeting is implemented. Batch reference tracking, draft
+Single-call label-based targeting is implemented. Remote batch submission, draft
 state, and browser bridges remain unimplemented.
 
 ## Document labeling, stage 1 — implemented
@@ -48,8 +48,9 @@ snapshot checks, continuity rules, staged execution, and acceptance checks.
 Increment 1 is implemented: core retains the snapshot index, validates execution
 context, and provides node/mark/point resolvers. `text.insert` accepts a selector;
 the existing single-call HTTP/CLI path forwards explicit snapshot context.
-Resolution after an earlier staged document edit currently fails safely until
-increment 2 adds tracking. Remote batch submission remains increment 3.
+Increment 2 tracks surviving occurrences and invalidations through each step,
+with explicit continuity effects for intentional replacements. Remote batch
+submission remains increment 3.
 
 Durable identities across requests and aliases for newly created batch content
 remain deferred.

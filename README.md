@@ -51,8 +51,7 @@ This excerpt illustrates the envelope; actual output retains all text,
 attributes, children, and marks. Labels are always included. Snapshot scope stays
 stable for an unchanged observed document and changes after an observed edit.
 Labels are output metadata, not attributes stored in the editor. `text.insert`
-accepts a node label and semantic edge, with the snapshot from the read. Reference
-tracking across multiple staged edits is the next increment.
+accepts a node label and semantic edge, with the snapshot from the read. Batch references track surviving targets through staged edits.
 
 For a custom route prefix:
 
@@ -186,7 +185,7 @@ custom runtime checks remain authoritative. See [tool discovery](packages/core/R
 The HTTP server and CLI implement reads, discovery, and single-tool execution.
 `pmrest run NAME --snapshot ID --args JSON` posts to `/tools/:name` and prints the current
 snapshot after host dispatch. Snapshot checks reject obsolete document context;
-`text.insert` resolves label-based selectors on the host. Batch reference mapping,
+`text.insert` resolves label-based selectors on the host. Remote batches,
 drafts, durable revision checks, authentication, HTTPS hosting, and browser
 bridging are not implemented. The earlier command envelope remains provisional
 and unused by GET.
