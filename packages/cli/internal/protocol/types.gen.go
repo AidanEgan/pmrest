@@ -84,6 +84,9 @@
 //    executeToolsRequest, err := UnmarshalExecuteToolsRequest(bytes)
 //    bytes, err = executeToolsRequest.Marshal()
 //
+//    executeOperationsRequest, err := UnmarshalExecuteOperationsRequest(bytes)
+//    bytes, err = executeOperationsRequest.Marshal()
+//
 //    executionError, err := UnmarshalExecutionError(bytes)
 //    bytes, err = executionError.Marshal()
 
@@ -364,6 +367,16 @@ func (r *ExecuteToolsRequest) Marshal() ([]byte, error) {
 	return json.Marshal(r)
 }
 
+func UnmarshalExecuteOperationsRequest(data []byte) (ExecuteOperationsRequest, error) {
+	var r ExecuteOperationsRequest
+	err := json.Unmarshal(data, &r)
+	return r, err
+}
+
+func (r *ExecuteOperationsRequest) Marshal() ([]byte, error) {
+	return json.Marshal(r)
+}
+
 func UnmarshalExecutionError(data []byte) (ExecutionError, error) {
 	var r ExecutionError
 	err := json.Unmarshal(data, &r)
@@ -607,13 +620,24 @@ type ExecuteToolRequest struct {
 }
 
 type ExecuteToolsRequest struct {
-	Calls    []Call `json:"calls"`
-	Snapshot string `json:"snapshot"`
+	Calls    []ExecuteToolsRequestCall `json:"calls"`
+	Snapshot string                    `json:"snapshot"`
 }
 
-type Call struct {
+type ExecuteToolsRequestCall struct {
 	Args *Auxiliary53 `json:"args"`
 	Name string       `json:"name"`
+}
+
+type ExecuteOperationsRequest struct {
+	Calls    []ExecuteOperationsRequestCall `json:"calls"`
+	Snapshot string                         `json:"snapshot"`
+}
+
+type ExecuteOperationsRequestCall struct {
+	Args      *Auxiliary7 `json:"args"`
+	Operation string      `json:"operation"`
+	Target    string      `json:"target"`
 }
 
 type ExecutionError struct {

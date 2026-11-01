@@ -1,8 +1,7 @@
 # Node and mark tools
 
-Status: T1-T5 (definitions, local receiver execution, `@d1`, generic nodes,
-controlled creation, text matching, marks, and operation discovery) are implemented.
-T6-T8 remain planned.
+Status: T1-T6 (definitions, references, generic nodes/marks, discovery, and
+HTTP/CLI receiver commands) are implemented. T7-T8 remain planned.
 This plan follows the completed [reference-targeting work](reference-targeting.md).
 It changes tool registration, dispatch, discovery, and the basic tool collection;
 it does not install a new ProseMirror schema or introduce durable drafts.
@@ -30,10 +29,11 @@ workflows. Core installs no tools by default.
 
 ## Current implementation and changes
 
-Today `defineTool` defines one globally named operation. `createCore({ tools })`
-registers those operations, and callers use `dispatchTool`, `dispatchTools`, or
-`createTransaction`. The only shipped basic tool is `text.insert`. References,
-snapshot checks, transaction validation, and batch tracking already exist.
+Before the type-directed migration, `defineTool` described globally named
+operations registered through `createCore({ tools })`. Those explicit application
+APIs remain supported, but the shipped legacy `text.insert` tool was removed in
+T6. Basic editing now uses registered node/mark definitions and receiver calls.
+References, snapshot checks, transaction validation, and batch tracking are shared.
 
 T1 also adds `defineNodeTool`, `defineMarkTool`, typed operation/lifecycle helpers,
 and `createCore({ nodeTools, markTools })` registration. T2 adds
@@ -48,7 +48,8 @@ delegates through registered creators. Nested child descriptors and paragraph
 text shorthand use the same creation gates.
 T4 adds shared text selectors/resolvers, `replaceText`, node `applyMark`, and
 `genericMark` application/occurrence operations. T5 adds type-drilldown `tool`
-descriptors and snapshot-scoped `readOperations` receiver discovery.
+descriptors and snapshot-scoped `readOperations` receiver discovery. T6 connects
+receiver discovery and staged execution to HTTP/CLI and migrates the example.
 See the [core registration API](../packages/core/README.md#node-and-mark-definitions).
 
 Keep that execution machinery. Add type-directed operation lookup ahead of it,
@@ -340,14 +341,14 @@ Lifecycle inputs remain in type drilldowns. Returned data is detached and
 predicates/handlers are not executed. JSON Schema is informational; runtime
 validation and applicability remain authoritative.
 
-The finalized T6 receiver route is GET
+The receiver route is GET
 `<basePath>/operations/:target?snapshot=SNAPSHOT`, with URL-encoded target and
 snapshot, and CLI `pmrest get operations '@n12' --snapshot SNAPSHOT`. Existing
-schema drilldowns already forward type descriptors. The new receiver adapter is
-T6 work. Named-tool discovery remains a separate resource; type operations are
+schema drilldowns forward type descriptors. Named-tool discovery remains a
+separate resource; type operations are
 never flattened into unguarded global names.
 
-CLI syntax for the T6 adapters:
+CLI syntax:
 
 ```sh
 pmrest get
@@ -635,6 +636,30 @@ Done when:
   data, and describes unrepresentable argument schemas without claiming success.
 
 ### T6: HTTP, CLI, and example migration
+
+Status: **complete**. Added GET `/operations/:target?snapshot=ID`, CLI
+`get operations REF --snapshot ID`, and `run REF OPERATION --snapshot ID --args JSON`.
+Receiver execution posts a one-element or multi-call `ExecuteOperationsRequest`
+to `/execute` through `dispatchOperations`; singles share staged batch semantics.
+Each envelope uses receiver calls or explicitly named calls, never a mixture of
+shapes; mixed node/mark receiver batches are supported. No malformed receiver
+call can fall through to a named handler. Execution errors retain `callIndex`,
+`target`, `operation`, and reference details without private messages.
+
+The example now installs node/mark definitions. Removed the shipped legacy
+`insertText` export; a test-only named text tool keeps explicit named compatibility
+coverage. The harness accepts type definitions and host plugins and can feed
+stdin batches. Added real-CLI flows at default/custom/root prefixes for discovery,
+text insertion, first/Nth text marking, leaf/non-leaf atom marking, relative
+creation, custom approval and forbidden attribute edits, stale context, batches,
+rollback, reserved keys, and actual host filter/append readback. Named single
+calls still see host plugins and allow metadata; receiver singles do not.
+Shared Zod/TS/Go contracts and serialization fixtures cover execution requests.
+
+All 225 Vitest tests, both Go suites, lint/formatting, generated-contract checks,
+typechecking, Go vet, and builds pass. The migrated example also passes a real
+CLI read/discovery/insertion smoke test. Stdin harness coverage includes early
+child rejection without unhandled broken-pipe errors.
 
 Deliver reference-operation submissions through `/execute`, operation discovery
 routes, CLI receiver commands, and indexed error reporting. A CLI single call

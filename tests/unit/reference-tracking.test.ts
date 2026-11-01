@@ -4,7 +4,7 @@ import { expect, test, vi } from "vitest"
 import * as z from "zod"
 import { createCore, defineTool } from "@pmrest/core"
 import type { ToolDefinition } from "@pmrest/core"
-import { insertText } from "@pmrest/tools-basic"
+import { insertText } from "../fixtures/named-tools.js"
 import { doc, p, strong, markedDocument } from "../fixtures/documents.js"
 import type { Node } from "prosemirror-model"
 

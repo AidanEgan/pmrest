@@ -17,15 +17,24 @@ export async function runProcess(
   binary: string,
   args: string[],
   timeoutMs = 15_000,
+  input?: string,
 ): Promise<CLIResult> {
   try {
-    const { stdout, stderr } = await exec(binary, args, {
+    const running = exec(binary, args, {
       // Test deadlines must hold even when the child handles SIGTERM.
       encoding: "utf8",
       timeout: timeoutMs,
       killSignal: "SIGKILL",
       maxBuffer: 4 * 1024 * 1024,
     })
+    let inputFailure: Error | undefined
+    running.child.stdin?.on("error", (error: NodeJS.ErrnoException) => {
+      // An early CLI rejection may close stdin before the batch is fully written.
+      if (error.code !== "EPIPE") inputFailure = error
+    })
+    running.child.stdin?.end(input)
+    const { stdout, stderr } = await running
+    if (inputFailure) throw inputFailure
     return { exitCode: 0, stdout, stderr }
   } catch (error) {
     if (

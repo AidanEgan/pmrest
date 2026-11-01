@@ -9,7 +9,7 @@ import { expect } from "vitest"
 import { test } from "../helpers/integration.js"
 import { doc, p, markedDocument } from "../fixtures/documents.js"
 import { discoveryDocument } from "../fixtures/discovery.js"
-import { insertText } from "@pmrest/tools-basic"
+import { insertText } from "../fixtures/named-tools.js"
 
 for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
   const scenario = test.extend({ basePath })

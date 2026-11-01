@@ -6,7 +6,7 @@ import type { ToolContext } from "@pmrest/core"
 import { expect, test, vi } from "vitest"
 import * as z from "zod"
 import { createCore, defineTool, ToolBatchError, ToolError, ToolInputError } from "@pmrest/core"
-import { insertText } from "@pmrest/tools-basic"
+import { insertText } from "../fixtures/named-tools.js"
 import { doc, p, strong } from "../fixtures/documents.js"
 
 // Exercise the existing batch mechanics independently of deferred reference tracking.

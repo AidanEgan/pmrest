@@ -88,10 +88,11 @@ expect(result.stdout).toBe("")
 expect(result.stderr).toContain("404")
 ```
 
-Integration fixtures can install tools using `test.extend({ tools: [insertText] })`.
-Run `harness.cli(["get", "tools"])` or
-`harness.cli(["get", "tools", "text.insert"])` to inspect registration and
-argument schemas without executing the tools. The default registry is empty.
+Integration fixtures accept `nodeTools`, `markTools`, and optional host `plugins`,
+alongside explicitly registered named `tools`. The default registries are empty.
+Use `get operations REF --snapshot ID` for receiver discovery and `get tools` for
+application-wide named discovery. `fixtures/named-tools.ts` contains a test-only
+named text tool for compatibility coverage; it is not exported by the library.
 
 Normal nonzero CLI exits are returned for assertions. Missing executables,
 signals, output-buffer overflow, and timeouts are harness errors. Commands use
@@ -141,10 +142,16 @@ Prefer explicit expected documents for edit scenarios. Snapshots are available
 through Vitest, but aren't automatically generated or updated by the harness.
 Keep HTTP-specific assertions in unit tests and user-visible CLI behavior in
 integration tests. The harness applies tool transactions to its state. A test
-can read the document, then call `harness.cli(["run", "text.insert", "--snapshot",
-snapshot, "--args", JSON.stringify({ at: { ref: "@n1", edge: "start" }, text: "New " })])`
+can read the document, then call `harness.cli(["run", "@n1", "insertText", "--snapshot",
+snapshot, "--args", JSON.stringify({ edge: "start", text: "New " })])`
 then `harness.cli(["get"])` to assert the changed document. Rejected calls leave
 the harness document unchanged. Core batch reference tracking is covered by `unit/reference-tracking.test.ts`.
 Integration tests submit batch files through `run-batch --file`, check reference
 tracking and rollback at all route prefixes, and assert indexed CLI errors. Go
 tests cover file/stdin input, unchanged JSON numbers, and failure diagnostics.
+
+`integration/receiver-cli.test.ts` exercises discovery, first/Nth text marks,
+marked atoms, relative creation, custom approval, mixed node/mark batches,
+rollback, host plugins, and named single-call compatibility at real CLI boundaries.
+Use `harness.cli(["run-batch", "--file", "-"], JSON.stringify({ snapshot, calls }))`
+for stdin batches. All receiver single calls use the same staged HTTP contract.

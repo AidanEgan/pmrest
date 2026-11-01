@@ -11,7 +11,7 @@ go build -o ../../bin/pmrest ./cmd/pmrest
 ../../bin/pmrest get schema marks
 ../../bin/pmrest get schema marks link
 ../../bin/pmrest get tools
-../../bin/pmrest get tools text.insert
+../../bin/pmrest get operations '@n1' --snapshot ID_FROM_GET
 ```
 
 The URL is `http://localhost:3000/pmrest/document`. All flags have the defaults
@@ -41,24 +41,39 @@ with argument names, types, required fields, and available descriptions. Custom
 Zod validation remains on the host; unrepresentable input schemas are null.
 These commands use GET `/tools` and `/tools/:name` under the configured prefix.
 
-Run a registered tool using JSON arguments (default `{}`):
+Discover and run a receiver operation using labels from a document read:
 
 ```sh
-../../bin/pmrest get
-# Copy the snapshot ID from this read, and select a node label from its document.
-../../bin/pmrest run text.insert --snapshot ID_FROM_GET --args '{"at":{"ref":"@n1","edge":"start"},"text":"Hello "}'
-../../bin/pmrest get
+pmrest get
+pmrest get operations '@n1' --snapshot ID_FROM_GET
+pmrest run '@n1' insertText --snapshot ID_FROM_GET --args '{"edge":"end","text":"Hello "}'
+# Use the returned snapshot and labels for the next command.
+pmrest run '@n1' applyMark --snapshot UPDATED_ID --args '{"type":"strong","match":{"text":"Hello","occurrence":1}}'
 ```
 
-`run` requires `--snapshot` and posts `{ "snapshot": "...", "args": ... }` to
-`/tools/:name`, then prints the document read back
-from the host after dispatch. It uses the same connection flags as `get`, makes
-no assumptions about custom tool argument shapes, and preserves JSON numbers in
-the outgoing request. HTTP failures include the server's error code on stderr.
-There are no automatic retries or automatic snapshot refreshes. An obsolete
-snapshot returns HTTP 409; read again and choose labels from the new document.
-`text.insert` takes a node edge (`before`, `after`, `start`, or `end`) instead of
-an absolute position. Automatic context storage remains future work.
+`get operations REF --snapshot ID` sends GET
+`/operations/:target?snapshot=ID` and prints the receiver's actual kind/type and
+effective operations. Creation/application inputs remain in schema drilldowns.
+Discovery requires an explicit snapshot and does not refresh labels automatically.
+
+`run REF OPERATION --snapshot ID --args JSON` sends a one-element receiver batch
+to `/execute`. Arguments default to `{}`. Single receiver commands share batch
+semantics: handlers see pluginless staged state, metadata is rejected, and the
+host receives one combined transaction. Success prints the actual host document,
+including plugin filtering or appended changes. Quote `@` references in shell
+commands. A token beginning with `@` is reserved for receiver syntax; malformed
+references or missing operations never fall through to named tools.
+
+Explicit application-wide named tools remain separate:
+`pmrest run NAME --snapshot ID --args JSON` posts to `/tools/:name`. That existing
+single-call path sees host plugin state and can supply transaction metadata.
+The example registers only receiver definitions; `get tools` is empty there.
+The former basic `insertText`/`text.insert` export has been removed.
+
+All calls use the same connection flags, preserve JSON argument values without
+local ProseMirror validation, and print HTTP error codes on stderr. There are no
+automatic retries or snapshot refreshes. Stale context fails with HTTP 409; read
+again and choose labels from the new document.
 
 Use Go 1.24+. There are no external Go dependencies. The module path is local
 until a repository publication path is chosen. Generated protocol code comes from
@@ -82,8 +97,8 @@ Read a document, then create `batch.json` using that snapshot and its labels:
 {
   "snapshot": "ID_FROM_GET",
   "calls": [
-    { "name": "text.insert", "args": { "at": { "ref": "@n1", "edge": "end" }, "text": "Hello" } },
-    { "name": "text.insert", "args": { "at": { "ref": "@n1", "edge": "end" }, "text": "!" } }
+    { "target": "@n1", "operation": "insertText", "args": { "edge": "end", "text": "Hello" } },
+    { "target": "@n1", "operation": "insertText", "args": { "edge": "end", "text": "!" } }
   ]
 }
 ```
@@ -100,6 +115,9 @@ snapshot. Input is limited to 1 MiB. Server validation remains authoritative.
 
 All calls use the original labels, tracked through preceding edits. A staging
 failure leaves the host document unchanged. Errors include zero-based `callIndex`,
-`toolName`, and reference details when available, on stderr with exit status 1.
+`target`, `operation`, and reference details when available, on stderr with exit status 1.
+Named batches use `{ name, args }` calls and report `toolName` instead. Each batch
+uses one call shape; mixed node/mark receiver calls are supported, while mixing
+named and receiver shapes is rejected.
 Successful output is the current `{ snapshot, document }` envelope. Host dispatch
 and readback failures can occur after publication; read again before retrying.

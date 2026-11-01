@@ -195,6 +195,12 @@ export const OperationCallSchema = z.strictObject({
 })
 export type OperationCall = z.infer<typeof OperationCallSchema>
 
+export const ExecuteOperationsRequestSchema = z.strictObject({
+  snapshot: z.string().min(1),
+  calls: z.array(OperationCallSchema).min(1),
+})
+export type ExecuteOperationsRequest = z.infer<typeof ExecuteOperationsRequestSchema>
+
 export const ExecutionErrorSchema = z.strictObject({
   error: z.string(),
   callIndex: z.number().int().min(0).optional(),
@@ -224,5 +230,6 @@ export const protocolSchemas = {
   ReadToolResponse: ReadToolResponseSchema,
   ExecuteToolRequest: ExecuteToolRequestSchema,
   ExecuteToolsRequest: ExecuteToolsRequestSchema,
+  ExecuteOperationsRequest: ExecuteOperationsRequestSchema,
   ExecutionError: ExecutionErrorSchema,
 }

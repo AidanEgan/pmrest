@@ -1,12 +1,28 @@
-import { createCore } from "@pmrest/core"
+import { createCore, defineNodeTool, defineMarkTool } from "@pmrest/core"
 import { startServer } from "@pmrest/server-vanilla"
-import { insertText } from "@pmrest/tools-basic"
+import {
+  createDocumentTool,
+  createParagraphTool,
+  createTextTool,
+  genericNode,
+  genericMark,
+} from "@pmrest/tools-basic"
 import { createExampleState } from "./document.mjs"
 
 let state = createExampleState()
 const core = createCore({
   getState: () => state,
-  tools: [insertText],
+  nodeTools: [
+    createDocumentTool(),
+    createParagraphTool(),
+    createTextTool(),
+    defineNodeTool({
+      type: "mention",
+      extends: genericNode,
+      operations: { prependChild: false, appendChild: false, replaceText: false },
+    }),
+  ],
+  markTools: ["strong", "link"].map((type) => defineMarkTool({ type, extends: genericMark })),
   dispatchTransaction: (transaction) => {
     state = state.apply(transaction)
   },

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -23,7 +24,15 @@ func main() {
 	}
 }
 
-const usage = "Usage: pmrest get [schema [nodes|marks [name]] | tools [name]] [connection flags]\n       pmrest run NAME --snapshot ID [--args JSON] [connection flags]\n       pmrest run-batch --file PATH|- [connection flags]\nConnection flags: --host localhost --port 3000 --base-path /pmrest"
+const usage = "Usage: pmrest get [schema [nodes|marks [name]] | tools [name] | operations REF --snapshot ID] [connection flags]\n       pmrest run REF OPERATION --snapshot ID [--args JSON] [connection flags]\n       pmrest run NAME --snapshot ID [--args JSON] [connection flags]\n       pmrest run-batch --file PATH|- [connection flags]\nConnection flags: --host localhost --port 3000 --base-path /pmrest"
+
+type operationCall struct {
+	Target    string          `json:"target"`
+	Operation string          `json:"operation"`
+	Args      json.RawMessage `json:"args"`
+}
+
+var referencePattern = regexp.MustCompile(`^(?:@d1|@[nm][1-9][0-9]*)$`)
 
 func run(args []string, stdout, stderr io.Writer) error {
 	return runWithInput(args, os.Stdin, stdout, stderr)
@@ -53,9 +62,11 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 	if command == "run-batch" {
 		batchFile = flags.String("file", "", "Batch JSON file, or - to read from stdin (includes snapshot and calls)")
 	}
+	if command == "get" || command == "run" {
+		snapshot = flags.String("snapshot", "", "Snapshot identifier from the document used to select targets")
+	}
 	if command == "run" {
 		toolArgs = flags.String("args", "{}", "Tool arguments as JSON")
-		snapshot = flags.String("snapshot", "", "Snapshot identifier from the document used to select targets")
 	}
 	// Parse flags between resource names too, keeping the last supplied value.
 	var resources []string
@@ -81,9 +92,15 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 	segments := []string{"document"}
 	var requestBody io.Reader
 	method := http.MethodGet
+	query := url.Values{}
 	if command == "run" {
-		if len(resources) != 1 || resources[0] == "" {
-			return fmt.Errorf("run requires one tool name; %s", usage)
+		receiver := len(resources) > 0 && strings.HasPrefix(resources[0], "@")
+		if receiver {
+			if len(resources) != 2 || !referencePattern.MatchString(resources[0]) || strings.TrimSpace(resources[1]) == "" {
+				return errors.New("run requires a valid receiver reference and operation")
+			}
+		} else if len(resources) != 1 || resources[0] == "" {
+			return fmt.Errorf("run requires one tool name or a receiver reference and operation; %s", usage)
 		}
 		if *snapshot == "" {
 			return errors.New("run requires --snapshot from the document read")
@@ -91,16 +108,26 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 		if !json.Valid([]byte(*toolArgs)) {
 			return errors.New("args must be valid JSON")
 		}
-		body, err := json.Marshal(struct {
-			Snapshot string          `json:"snapshot"`
-			Args     json.RawMessage `json:"args"`
-		}{*snapshot, json.RawMessage(*toolArgs)})
+		var payload any
+		if receiver {
+			payload = struct {
+				Snapshot string          `json:"snapshot"`
+				Calls    []operationCall `json:"calls"`
+			}{*snapshot, []operationCall{{resources[0], resources[1], json.RawMessage(*toolArgs)}}}
+			segments = []string{"execute"}
+		} else {
+			payload = struct {
+				Snapshot string          `json:"snapshot"`
+				Args     json.RawMessage `json:"args"`
+			}{*snapshot, json.RawMessage(*toolArgs)}
+			segments = []string{"tools", resources[0]}
+		}
+		body, err := json.Marshal(payload)
 		if err != nil {
 			return err
 		}
 		requestBody = bytes.NewReader(body)
 		method = http.MethodPost
-		segments = []string{"tools", resources[0]}
 	} else if command == "run-batch" {
 		if len(resources) != 0 || *batchFile == "" {
 			return errors.New("run-batch requires --file PATH or --file -")
@@ -133,7 +160,14 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 			(len(resources) < 3 || resources[2] != "")
 		validTools := resources[0] == "tools" && len(resources) <= 2 &&
 			(len(resources) == 1 || resources[1] != "")
-		if !validSchema && !validTools {
+		validOperations := resources[0] == "operations" && len(resources) == 2 && referencePattern.MatchString(resources[1])
+		if validOperations {
+			if *snapshot == "" {
+				return errors.New("get operations requires --snapshot from the document read")
+			}
+			query.Set("snapshot", *snapshot)
+		}
+		if !validSchema && !validTools && !validOperations {
 			return fmt.Errorf("unexpected resource: %s; %s", strings.Join(resources, " "), usage)
 		}
 		segments = resources
@@ -150,9 +184,10 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 		}
 	}
 	endpoint := url.URL{
-		Scheme: "http",
-		Host:   net.JoinHostPort(*host, strconv.Itoa(*port)),
-		Path:   strings.TrimRight(*basePath, "/") + "/" + strings.Join(segments, "/"),
+		Scheme:   "http",
+		Host:     net.JoinHostPort(*host, strconv.Itoa(*port)),
+		Path:     strings.TrimRight(*basePath, "/") + "/" + strings.Join(segments, "/"),
+		RawQuery: query.Encode(),
 	}
 	escaped := make([]string, len(segments))
 	for i, segment := range segments {
@@ -178,13 +213,20 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 			Error     string `json:"error"`
 			CallIndex *int   `json:"callIndex"`
 			ToolName  string `json:"toolName"`
+			Target    string `json:"target"`
+			Operation string `json:"operation"`
 			Ref       string `json:"ref"`
 			Reason    string `json:"reason"`
 		}
 		if json.NewDecoder(io.LimitReader(response.Body, 64*1024)).Decode(&failure) == nil && failure.Error != "" {
 			detail := failure.Error
 			if failure.CallIndex != nil {
-				detail += fmt.Sprintf("; callIndex=%d toolName=%s", *failure.CallIndex, failure.ToolName)
+				detail += fmt.Sprintf("; callIndex=%d", *failure.CallIndex)
+				if failure.Target != "" {
+					detail += fmt.Sprintf(" target=%s operation=%s", failure.Target, failure.Operation)
+				} else if failure.ToolName != "" {
+					detail += fmt.Sprintf(" toolName=%s", failure.ToolName)
+				}
 			}
 			if failure.Ref != "" {
 				detail += fmt.Sprintf("; ref=%s", failure.Ref)

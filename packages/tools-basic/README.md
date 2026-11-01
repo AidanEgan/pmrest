@@ -30,8 +30,8 @@ core.dispatchOperations(
 
 Factory arguments bind schema names, for example `createDocumentTool("article")`
 and `createParagraphTool("body")`. Text construction uses the schema's special
-text constructor. Receiver execution is local; HTTP/CLI receiver commands remain
-T6. Text matching, mark operations, and receiver discovery are available locally.
+text constructor. Receiver discovery and execution are available locally and
+through the server/CLI.
 Type-level discovery is included in existing schema drilldowns; see
 [operation discovery](../core/README.md#operation-discovery).
 
@@ -173,47 +173,16 @@ failure discards staged edits. The host still owns final publication and plugins
 read the actual document after dispatch. New content gets labels on that read,
 not aliases within the creating batch.
 
-## Legacy named text tool
+## Remote receiver commands
 
-The existing `insertText` export remains available until T6 migrates the example
-and remote execution. It is separately opt-in and does not implement the new
-receiver operations or consult node creation policies. Avoid registering this
-legacy path in hosts that rely on those policies.
-
-Import and register the named tool explicitly:
-
-```ts
-import { createCore } from "@pmrest/core"
-import { insertText } from "@pmrest/tools-basic"
-
-const core = createCore({
-  getState: () => editorState,
-  dispatchTransaction: (transaction) => {
-    editorState = editorState.apply(transaction)
-  },
-  tools: [insertText],
-})
-const { snapshot } = core.read()
-core.dispatchTool(
-  "text.insert",
-  {
-    at: { ref: "@n1", edge: "start" },
-    text: "Hello ",
-  },
-  { snapshot },
-)
+```sh
+pmrest get
+pmrest get operations '@n1' --snapshot ID_FROM_GET
+pmrest run '@n1' insertText --snapshot ID_FROM_GET --args '{"edge":"end","text":"Hello"}'
 ```
 
-`insertText` registers as `text.insert`. Its input is a strict object with a
-point selector `at: { ref, edge }` and a string `text`. The reference comes from
-the supplied snapshot; edges are `before`, `after`, `start`, and `end`. The
-resolved point must be inside a node with inline content. Inserted text inherits
-the marks at that point using ProseMirror's `insertText` behavior.
-Empty text is a successful no-op. Invalid shapes throw `ToolInputError` with a
-Zod error cause; points outside inline content throw `ToolError` with code
-`not_applicable`. Missing labels and unsupported edges produce reference errors.
-
-`dispatchTool` forwards a validated transaction to the host callback. For manual
-application, use `core.createTransaction("text.insert", args, { snapshot })` instead. The host
-owns application and publication in either case.
-See [core tools](../core/README.md#tools) for custom definitions and execution rules.
+Remote single calls are one-element staged batches. Use the returned snapshot
+and labels for subsequent requests. The example registers document, paragraph,
+text, mention, strong, and link definitions. The former named `insertText` export
+and shipped `text.insert` tool have been removed. Application-wide named tools
+remain available through explicit `defineTool` registrations in core.

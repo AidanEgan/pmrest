@@ -34,13 +34,14 @@ with optional descriptions, and `GET /pmrest/tools/:name` returns one tool's
 description and informational `inputSchema`. Encode names as URL path segments.
 Missing tools return 404 `unknown_tool`; malformed names return 400
 `invalid_tool_name`; unexpected failures return 500 `tool_read_failed`. Both
-GET requests only describe tools. Individual tool routes also accept POST:
+GET requests only describe tools. For an explicitly registered application tool,
+individual tool routes also accept POST:
 
 ```http
-POST /pmrest/tools/text.insert
+POST /pmrest/tools/app.greet
 Content-Type: application/json
 
-{"snapshot":"ID_FROM_DOCUMENT_GET","args":{"at":{"ref":"@n1","edge":"start"},"text":"Hello "}}
+{"snapshot":"ID_FROM_DOCUMENT_GET","args":{"name":"Ada"}}
 ```
 
 The server validates the JSON envelope, forwards its snapshot and arguments to
@@ -69,17 +70,40 @@ change was applied, read the current document before deciding whether to retry.
 The adapter does not create an editor or connect to a separate browser. The state
 provider runs in the same Node process. See the [root README](../../README.md).
 
-## Batch execution
+## Receiver discovery and execution
 
-POST `<basePath>/execute` accepts `{ snapshot, calls: [{ name, args }, ...] }`.
-The calls array must be nonempty. It forwards validated original JSON to
-`core.dispatchTools`, then reads and returns the actual labeled host snapshot.
-GET is unsupported (`405`, `Allow: POST`); tool names remain under `/tools/:name`.
-The same UTF-8, JSON content type, 1 MiB limit, and snapshot checks apply.
+GET `<basePath>/operations/:target?snapshot=ID` resolves an existing node/mark
+receiver against the supplied snapshot, returning its kind, type, and effective
+operations. URL-encode the target and snapshot. Missing/empty snapshots return
+400 `snapshot_required`, duplicate snapshot parameters return 400 `invalid_request`,
+and stale/unavailable snapshots return 409. Malformed encoded references return
+400 `invalid_reference`; malformed label syntax returns 400 `invalid_arguments`;
+unknown labels return 422 with reference details. GET never acquires a fresh
+snapshot for old labels. Unsupported methods return 405 (`Allow: GET`), and
+unexpected failures return 500 `operation_read_failed`.
 
-Staging failures include zero-based `callIndex` and `toolName`. Reference errors
-include `ref` and `reason`. HTTP status follows the underlying failure: argument
-errors 400, unknown tools 404, stale snapshots 409, reference/applicability errors
-422, and unexpected failures 500. Exception messages are never serialized.
-Staging failures dispatch nothing; host callbacks still own final acceptance,
-plugin processing, publication, and any effects that cannot be rolled back.
+POST `<basePath>/execute` accepts
+`{ snapshot, calls: [{ target, operation, args }, ...] }` with a nonempty array,
+and calls `core.dispatchOperations`. A single receiver command is a one-element
+batch; it never uses local single-operation semantics. Handlers see pluginless
+staged state and cannot attach metadata. Validated original JSON preserves
+reserved keys. Success dispatches one combined transaction and returns the actual
+labeled host readback, including host filtering/appended changes.
+
+The endpoint also retains named batches
+`{ snapshot, calls: [{ name, args }, ...] }` through `core.dispatchTools`.
+Each request must use exactly one call shape; mixed node/mark receiver batches
+work, but mixing named and receiver forms or adding fields from both forms is
+invalid. There is no fallback from a malformed receiver call to a named tool.
+Explicit named single calls remain POST `/tools/:name`, using host plugin state
+and allowing metadata as before.
+
+All execution paths share UTF-8, JSON content type, 1 MiB body limits, and explicit
+snapshot requirements. GET `/execute` returns 405 (`Allow: POST`). Staging failures
+include zero-based `callIndex`, receiver `target`/`operation` or named `toolName`,
+and `ref`/`reason` where relevant. Status follows the cause: invalid arguments 400,
+unknown named tools 404, stale snapshots 409, reference/applicability failures 422,
+and unexpected failures 500 `tool_execution_failed`. Private exception messages
+are never serialized. Staging errors publish nothing. Host dispatch and readback
+remain outside rollback; a successful response reflects actual state rather than
+promising durable persistence or acceptance by host plugins.

@@ -129,7 +129,7 @@ stage 1 labels.
 `defineTool({ name, description?, input, execute })` defines a synchronous tool.
 `createCore({ getState, tools })` snapshots explicitly installed definitions and
 rejects duplicate names. No tools are installed by default. `@pmrest/tools-basic`
-provides the opt-in `insertText` tool under the name `text.insert`.
+provides opt-in node/mark behavior and controlled creation. No named text tool is shipped.
 
 The [node and mark tools plan](tool-extensions.md) evolves this model. Its T1
 definition/registration helpers and T2 local receiver dispatch are implemented:
@@ -141,7 +141,8 @@ patches, edge text insertion, and document/text/paragraph factories. T4 adds exa
 text matching/replacement and gated generic mark application/occurrence operations,
 including opaque atom marking. T5 adds type-level effective tool descriptors and
 snapshot-scoped receiver operation discovery through the same registry. Receiver
-HTTP/CLI commands follow in T6. Existing named-tool
+HTTP/CLI commands are implemented in T6 through `/operations/:target` and staged
+`/execute` receiver batches, including one-call submissions. Existing named-tool
 execution remains available as a separate opt-in path.
 
 `core.createTransaction(name, args, { snapshot })` parses arguments through the tool's Zod schema, reads

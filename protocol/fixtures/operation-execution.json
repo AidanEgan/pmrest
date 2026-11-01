@@ -1,0 +1,21 @@
+{
+  "request": {
+    "snapshot": "fixture-snapshot",
+    "calls": [
+      {
+        "target": "@n1",
+        "operation": "setAttrs",
+        "args": { "note": { "__proto__": { "preserved": [true, null, 42] } } }
+      },
+      { "target": "@m1", "operation": "remove", "args": {} }
+    ]
+  },
+  "failure": {
+    "error": "reference_invalidated",
+    "callIndex": 0,
+    "target": "@m1",
+    "operation": "remove",
+    "ref": "@m1",
+    "reason": "mark_removed"
+  }
+}

@@ -253,3 +253,95 @@ func TestInvalidBatchInput(t *testing.T) {
 		}
 	}
 }
+
+func TestRunReceiver(t *testing.T) {
+	for _, target := range []string{"@d1", "@n12", "@m3"} {
+		for _, reject := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/reject=%v", target, reject), func(t *testing.T) {
+				requests := 0
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					requests++
+					if r.Method != http.MethodPost || r.URL.Path != "/api/pmrest/execute" {
+						t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+					}
+					data, err := io.ReadAll(r.Body)
+					if err != nil {
+						t.Fatal(err)
+					}
+					expected := fmt.Sprintf(`{"snapshot":"s1","calls":[{"target":%q,"operation":"custom","args":{"number":9007199254740993,"__proto__":{"safe":true}}}]}`, target)
+					if string(data) != expected {
+						t.Errorf("request changed: %s", data)
+					}
+					if reject {
+						w.WriteHeader(422)
+						fmt.Fprintf(w, `{"error":"reference_invalidated","callIndex":0,"target":%q,"operation":"custom","ref":%q,"reason":"target_deleted"}`, target, target)
+					} else {
+						fmt.Fprint(w, `{"snapshot":"s2","document":{"type":"doc"}}`)
+					}
+				}))
+				defer server.Close()
+				host, port, _ := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
+				var stdout, stderr bytes.Buffer
+				err := run([]string{"run", target, "custom", "--snapshot", "s1", "--args", `{"number":9007199254740993,"__proto__":{"safe":true}}`, "--host", host, "--port", port, "--base-path", "/api/pmrest/"}, &stdout, &stderr)
+				if reject {
+					if err == nil || stdout.Len() != 0 {
+						t.Fatalf("expected failure: %v %s", err, &stdout)
+					}
+					for _, text := range []string{"callIndex=0", "target=" + target, "operation=custom", "ref=" + target, "reason=target_deleted"} {
+						if !strings.Contains(err.Error(), text) {
+							t.Errorf("missing %s in %v", text, err)
+						}
+					}
+				} else if err != nil || !strings.Contains(stdout.String(), `"snapshot": "s2"`) {
+					t.Fatalf("unexpected response: %v %s", err, &stdout)
+				}
+				if requests != 1 {
+					t.Errorf("expected one request, got %d", requests)
+				}
+			})
+		}
+	}
+}
+
+func TestReceiverDiscovery(t *testing.T) {
+	const snapshot = "scope &? /+"
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		if r.Method != http.MethodGet || r.URL.Path != "/operations/@m3" || r.URL.Query().Get("snapshot") != snapshot {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL)
+		}
+		fmt.Fprint(w, `{"kind":"mark","type":"link","tool":{"operations":[]}}`)
+	}))
+	defer server.Close()
+	host, port, _ := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"get", "operations", "@m3", "--snapshot", snapshot, "--host", host, "--port", port, "--base-path", "/"}, &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	if requests != 1 || !strings.Contains(stdout.String(), `"type": "link"`) {
+		t.Fatalf("unexpected result: %d %s", requests, &stdout)
+	}
+}
+
+func TestMalformedReceiversNeverFallBackToNamedCalls(t *testing.T) {
+	for _, args := range [][]string{
+		{"run", "@n0", "remove", "--snapshot", "s1"},
+		{"run", "@d2", "remove", "--snapshot", "s1"},
+		{"run", "@n1", "--snapshot", "s1"},
+		{"run", "@n1", "", "--snapshot", "s1"},
+		{"run", "@app", "--snapshot", "s1"},
+		{"run", "@n1", "remove"},
+		{"get", "operations", "@n1"},
+		{"get", "operations", "@n0", "--snapshot", "s1"},
+		{"get", "operations", "--snapshot", "s1"},
+	} {
+		var stdout, stderr bytes.Buffer
+		if err := run(args, &stdout, &stderr); err == nil {
+			t.Fatalf("accepted %v", args)
+		}
+		if stdout.Len() != 0 {
+			t.Fatalf("failure wrote stdout: %s", &stdout)
+		}
+	}
+}

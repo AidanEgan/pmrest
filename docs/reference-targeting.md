@@ -1,5 +1,11 @@
 # Reference-based editing: stage 2 plan
 
+This document records the earlier named-tool reference-targeting increments.
+T6 of the [node/mark tools plan](tool-extensions.md) replaces the shipped
+`text.insert` alias with receiver operations (`run REF OPERATION`) while retaining
+these tracking/snapshot rules and explicitly registered application-wide tools.
+
+
 Status: all three increments are implemented: reference resolution, batch tracking,
 and server/CLI submission. This extends
 [stage 1 document labeling](document-labeling.md) with reference-based tool

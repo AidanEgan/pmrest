@@ -23,9 +23,9 @@ In another terminal:
 ./bin/pmrest get schema marks
 ./bin/pmrest get schema marks link
 ./bin/pmrest get tools
-./bin/pmrest get tools text.insert
+./bin/pmrest get operations '@n1' --snapshot ID_FROM_GET
 # Use the snapshot ID from the preceding get.
-./bin/pmrest run text.insert --snapshot ID_FROM_GET --args '{"at":{"ref":"@n1","edge":"start"},"text":"Hello "}'
+./bin/pmrest run '@n1' insertText --snapshot ID_FROM_GET --args '{"edge":"start","text":"Hello "}'
 ./bin/pmrest get
 ```
 
@@ -50,8 +50,9 @@ Labels appear directly beside the nodes and mark occurrences they identify:
 This excerpt illustrates the envelope; actual output retains all text,
 attributes, children, and marks. Labels are always included. Snapshot scope stays
 stable for an unchanged observed document and changes after an observed edit.
-Labels are output metadata, not attributes stored in the editor. `text.insert`
-accepts a node label and semantic edge, with the snapshot from the read. Batch references track surviving targets through staged edits.
+Labels are output metadata, not attributes stored in the editor. Receiver
+operations use labels, semantic edges, and text matches with the snapshot from
+the read. Batch references track surviving targets through staged edits.
 
 For a custom route prefix:
 
@@ -119,15 +120,16 @@ Responses use `Cache-Control: no-store`. The CLI uses a ten-second request timeo
 
 Discovery uses these routes under the same configurable prefix:
 
-| Route                            | Response                                             |
-| -------------------------------- | ---------------------------------------------------- |
-| `GET /pmrest/schema`             | Top node type and discovery resources                |
-| `GET /pmrest/schema/nodes`       | Ordered node type names                              |
-| `GET /pmrest/schema/nodes/:name` | Node type descriptor                                 |
-| `GET /pmrest/schema/marks`       | Ordered mark type names                              |
-| `GET /pmrest/schema/marks/:name` | Mark type descriptor                                 |
-| `GET /pmrest/tools`              | Registered tools with optional descriptions          |
-| `GET /pmrest/tools/:name`        | Tool description and informational input JSON Schema |
+| Route                                        | Response                                               |
+| -------------------------------------------- | ------------------------------------------------------ |
+| `GET /pmrest/schema`                         | Top node type and discovery resources                  |
+| `GET /pmrest/schema/nodes`                   | Ordered node type names                                |
+| `GET /pmrest/schema/nodes/:name`             | Node type descriptor                                   |
+| `GET /pmrest/schema/marks`                   | Ordered mark type names                                |
+| `GET /pmrest/schema/marks/:name`             | Mark type descriptor                                   |
+| `GET /pmrest/operations/:target?snapshot=ID` | Effective operations for that snapshot-scoped receiver |
+| `GET /pmrest/tools`                          | Registered tools with optional descriptions            |
+| `GET /pmrest/tools/:name`                    | Tool description and informational input JSON Schema   |
 
 Unknown type names return 404; malformed encoded names return 400. The CLI accepts
 connection flags before, between, or after resource names. For example:
@@ -144,7 +146,7 @@ that is outside this first version.
 
 ```text
 packages/core/              TypeScript document/schema read API and Zod wire schemas
-packages/tools-basic/       Optional editing tools, starting with insertText
+packages/tools-basic/       Opt-in node/mark behavior and controlled creation
 packages/server-vanilla/    Node HTTP adapter
 packages/cli/               Go module and executable
 examples/read-document/    Headless document with marked text and an atomic mention
@@ -175,22 +177,26 @@ automatically owns server lifecycle and connection flags. See the
 Type checking includes test code separately from package project builds.
 The TypeScript compiler remains pinned to 5.9.3 for generator compatibility.
 
-Core also supports opt-in local tools through `defineTool`, `createCore({ tools })`,
-and `createTransaction(name, args, { snapshot })`. Configure `dispatchTransaction` to also use
-`dispatchTool(name, args, { snapshot })` or `dispatchTools(calls, { snapshot })` for host application. The optional `@pmrest/tools-basic` package supplies
-`insertText`. See [core tools](packages/core/README.md#tools) for registration and
-host application of returned transactions.
+Core supports registered node/mark definitions with inherited, overridden, or
+removed operations. `@pmrest/tools-basic` provides generic behavior and
+initial document/text/paragraph factories. Register these explicitly with
+`createCore({ nodeTools, markTools })`; core installs no default editing tools.
+See [node and mark definitions](packages/core/README.md#node-and-mark-definitions).
 
-The example registers `insertText` so its arguments can be inspected with
-`pmrest get tools text.insert`. Tool discovery returns argument JSON Schema;
-custom runtime checks remain authoritative. See [tool discovery](packages/core/README.md#tool-discovery).
+The example exposes `pmrest get operations '@n1' --snapshot ID` and
+`pmrest run '@n1' insertText --snapshot ID --args '{"edge":"end","text":"Hello"}'`.
+Remote receiver commands use POST `/execute`, with single calls represented as
+one-element staged batches. Readback reflects actual host plugin results.
+Type drilldowns describe creation/application inputs; unsupported schemas are
+explicitly null and runtime validation remains authoritative.
 
-The HTTP server and CLI implement reads, discovery, and single-tool execution.
-`pmrest run NAME --snapshot ID --args JSON` posts to `/tools/:name` and prints the current
-snapshot after host dispatch. Snapshot checks reject obsolete document context;
-`text.insert` resolves label-based selectors on the host. Ordered batches use
-`pmrest run-batch --file batch.json` (or `--file -` for stdin) and POST `/execute`.
-See [batch input and errors](packages/cli/README.md#batch-execution).
+Ordered batches use `pmrest run-batch --file batch.json` (or `--file -` for stdin).
+Receiver calls are `{ target, operation, args }`; named batches use `{ name, args }`
+and cannot be mixed with receiver shapes. Explicit application-wide named tools
+remain supported by `defineTool` and `pmrest run NAME --snapshot ID --args JSON`
+through `/tools/:name`, retaining single-call plugin/metadata semantics. No
+unrestricted named text alias is shipped. Snapshot checks reject stale labels
+without automatic retries or relabeling. See [batch input and errors](packages/cli/README.md#batch-execution).
 Drafts, durable revision checks, authentication, HTTPS hosting, and browser
 bridging are not implemented. The earlier command envelope remains provisional
 and unused by GET.
@@ -201,10 +207,11 @@ The next editing milestone is documented in the
 [node and mark tools plan](docs/tool-extensions.md): inherited operations per
 schema type, reference-directed commands, `@d1`, text matching, and expanded
 basic definitions. Definition helpers, registration, local receiver execution,
-controlled node creation/basic node operations, text matching/marks, and T5's
-operation discovery are implemented; receiver HTTP/CLI commands remain T6. See the
+controlled node creation/basic node operations, text matching/marks, operation
+discovery, and T6's receiver HTTP/CLI commands are implemented. See the
 [core registration API](packages/core/README.md#node-and-mark-definitions).
-The examples above continue using the existing named-tool execution API.
+The example uses registered receiver definitions; common definition factories
+continue in T7.
 
 ## Linting and formatting
 

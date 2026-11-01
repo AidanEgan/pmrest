@@ -186,4 +186,4 @@ input schemas, plus node creation or mark application inputs. Unregistered schem
 types remain inspectable. See the [operation discovery contract](../packages/core/README.md#operation-discovery)
 for status, null schemas, disabled lifecycles, schema replacement, and receiver
 lookup. Existing server/CLI type drilldowns forward this data. Snapshot-scoped
-receiver adapters remain T6.
+receiver adapters are implemented in T6.

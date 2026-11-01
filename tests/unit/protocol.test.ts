@@ -9,6 +9,7 @@ import {
   ReadToolResponseSchema,
   ExecuteToolRequestSchema,
   ExecuteToolsRequestSchema,
+  ExecuteOperationsRequestSchema,
   ExecutionErrorSchema,
   NodeSelectorSchema,
   MarkSelectorSchema,
@@ -181,4 +182,25 @@ test("only the root can carry @d1 in a labeled document", () => {
   )
   assert.equal(NodeSelectorSchema.safeParse({ ref: "@d1" }).success, true)
   assert.equal(NodeSelectorSchema.safeParse({ ref: "@d2" }).success, false)
+})
+
+test("receiver execution contracts preserve their namespace and require explicit nonempty batches", async () => {
+  const fixture = JSON.parse(
+    await readFile(
+      new URL("../../protocol/fixtures/operation-execution.json", import.meta.url),
+      "utf8",
+    ),
+  )
+  assert.equal(ExecuteOperationsRequestSchema.safeParse(fixture.request).success, true)
+  assert.deepEqual(ExecutionErrorSchema.parse(fixture.failure), fixture.failure)
+  const call = fixture.request.calls[0]
+  for (const calls of [
+    [],
+    [{ ...call, name: "custom" }],
+    [{ target: "@n0", operation: "remove", args: {} }],
+    [call, { name: "custom", args: {} }],
+  ]) {
+    assert.equal(ExecuteOperationsRequestSchema.safeParse({ snapshot: "s1", calls }).success, false)
+  }
+  assert.equal(ExecuteToolsRequestSchema.safeParse(fixture.request).success, false)
 })

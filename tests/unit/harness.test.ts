@@ -45,6 +45,30 @@ test("process failures preserve exit code and captured streams", async () => {
   expect(result).toEqual({ exitCode: 3, stdout: "out", stderr: "err" })
 })
 
+test("stdin batches close their stream and preserve exact JSON input", async () => {
+  const input = '{"__proto__":{"safe":true},"number":9007199254740993}'
+  const result = await runProcess(
+    process.execPath,
+    [
+      "-e",
+      'let input="";process.stdin.setEncoding("utf8");process.stdin.on("data", chunk => input += chunk);process.stdin.on("end", () => process.stdout.write(input))',
+    ],
+    15_000,
+    input,
+  )
+  expect(result).toEqual({ exitCode: 0, stdout: input, stderr: "" })
+})
+
+test("early process rejection while writing stdin remains an assertable failure", async () => {
+  const result = await runProcess(
+    process.execPath,
+    ["-e", 'process.stderr.write("rejected");process.exit(3)'],
+    15_000,
+    "x".repeat(2 * 1024 * 1024),
+  )
+  expect(result).toEqual({ exitCode: 3, stdout: "", stderr: "rejected" })
+})
+
 test("harness instances isolate documents and release resources independently", async () => {
   const first = await startHarness({ document: doc(p("First")), binary: "unused" })
   try {

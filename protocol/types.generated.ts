@@ -286,6 +286,15 @@ export interface ExecuteToolsRequest {
     }[];
 }
 
+export interface ExecuteOperationsRequest {
+    snapshot: string;
+    calls: {
+        target: string;
+        operation: string;
+        args: Auxiliary_7;
+    }[];
+}
+
 export interface ExecutionError {
     error: string;
     callIndex?: number | undefined;

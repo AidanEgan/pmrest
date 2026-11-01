@@ -4,14 +4,17 @@ The scaffold, document read, schema discovery, and local tool execution are
 implemented, along with single-tool and batch HTTP/CLI dispatch. Draft lifecycle milestones below remain future
 work, not implemented functionality or a stable public API.
 
-## Current work: node and mark tools — T1-T5 complete
+## Current work: node and mark tools — T1-T6 complete
 
 See the [node and mark tools plan](tool-extensions.md) for the next structural
 change and basic tool expansion. Existing named-tool APIs below describe the
 current named-tool implementation; receiver-based APIs are now available locally.
 Type drilldowns now include effective operations and creation/application inputs;
 `readOperations(target, { snapshot })` discovers existing receivers locally.
-Receiver HTTP/CLI commands remain T6.
+Receiver HTTP/CLI discovery and execution are implemented in T6. The example
+uses receiver definitions, and the shipped named `text.insert` alias is removed;
+old named-tool sections below record earlier milestones and remain supported for
+explicit application registrations. Common definition factories continue in T7.
 
 - Register node/mark definitions with inherited, overridden, added, or removed
   operations and dispatch through the referenced receiver's schema type.

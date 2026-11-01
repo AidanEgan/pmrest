@@ -62,31 +62,29 @@ envelope is reserved for future editing work.
 Tools are opt-in definitions with a name, optional description, Zod input schema, and
 synchronous `execute({ state, refs }, args)` handler returning a ProseMirror transaction.
 Use `defineTool` to infer handler argument types from the input schema. Optional
-common tools live in `@pmrest/tools-basic`.
+common node/mark definitions live in `@pmrest/tools-basic`.
 
 Definitions may also supply prototype methods, such as a class instance's
 `execute` method. The helper preserves that handler and its original receiver.
 
 ```ts
-import { createCore } from "@pmrest/core"
-import { insertText } from "@pmrest/tools-basic"
+import { createCore, defineTool } from "@pmrest/core"
+import * as z from "zod"
 
+const greet = defineTool({
+  name: "app.greet",
+  input: z.strictObject({ name: z.string() }),
+  execute: ({ state }, { name }) => state.tr.insertText(`Hello, ${name}!`),
+})
 const core = createCore({
   getState: () => editorState,
   dispatchTransaction: (transaction) => {
     editorState = editorState.apply(transaction)
   },
-  tools: [insertText],
+  tools: [greet],
 })
 const { snapshot } = core.read()
-core.dispatchTool(
-  "text.insert",
-  {
-    at: { ref: "@n1", edge: "start" },
-    text: "Hello ",
-  },
-  { snapshot },
-)
+core.dispatchTool("app.greet", { name: "Ada" }, { snapshot })
 ```
 
 Registration defaults to no tools, rejects duplicate names, and snapshots the
@@ -118,10 +116,9 @@ Dispatch is synchronous and returns void. `createTransaction` never dispatches.
 transaction only after all calls succeed:
 
 ```ts
-core.dispatchTools(
-  [{ name: "text.insert", args: { at: { ref: "@n1", edge: "end" }, text: "Hello" } }],
-  { snapshot: core.read().snapshot },
-)
+core.dispatchTools([{ name: "app.greet", args: { name: "Ada" } }], {
+  snapshot: core.read().snapshot,
+})
 ```
 
 Batch references keep their original meaning while positions and occurrence paths
@@ -171,11 +168,10 @@ uses `run NAME --snapshot ID --args JSON` and `run-batch --file PATH|-`. Core it
 
 ## Node and mark definitions
 
-T1-T5 of the [node and mark tools plan](../../docs/tool-extensions.md#implementation-milestones)
+T1-T6 of the [node and mark tools plan](../../docs/tool-extensions.md#implementation-milestones)
 are implemented: define, register, and execute type-specific operations locally,
 including controlled creation, text matching, and generic node/mark behavior from
-`tools-basic`, plus type/receiver operation discovery. Receiver HTTP/CLI commands
-arrive in T6.
+`tools-basic`, plus type/receiver discovery and HTTP/CLI receiver commands.
 Registered type operations are not added to `listTools()` and cannot be executed
 through the existing named-tool APIs.
 
@@ -311,8 +307,9 @@ Root operations use the actual top-node type, with `remove`, `insertBefore`, and
 
 Local calls accept `args: unknown` so custom Zod schemas can parse runtime values.
 The protocol's `OperationCallSchema` is JSON-only; it is generated for future
-transport integration. New calls are not accepted by HTTP/CLI until T6. Existing
-named-tool endpoints remain available and now return/accept the new root labels.
+transport integration. The HTTP `/execute` endpoint accepts a nonempty batch of
+receiver calls, and CLI `run REF OPERATION` sends a one-element batch. Existing
+explicitly registered named-tool endpoints remain separate.
 
 Use `target` when declaring `ToolResult.referenceEffects` for the receiver;
 clients cannot submit continuity effects. Read `core.read()` after dispatch to
@@ -436,8 +433,11 @@ The `./protocol` export provides `HandlerDescriptor`, `OperationDescriptor`,
 `ReadOperationsResponse` schemas/inferred types. Named `listTools`/`readTool`
 discovery remains a separate namespace.
 
-For T6, receiver discovery maps to GET
+Receiver discovery maps to GET
 `<basePath>/operations/:target?snapshot=SNAPSHOT` (URL-encoded target/query) and
-`pmrest get operations '@n1' --snapshot SNAPSHOT`. These receiver adapters are not
-yet implemented. Existing schema GET/CLI drilldowns already forward the added
-`tool` data.
+`pmrest get operations '@n1' --snapshot SNAPSHOT`. Existing schema GET/CLI
+drilldowns forward the added `tool` data. Remote receiver execution uses staged
+batch semantics even for one call: no intermediate plugins or metadata, one host
+dispatch, and actual host readback. Local `dispatchOperation` continues to use the
+actual host state, while `dispatchOperations` stages batches. See the
+[CLI guide](../cli/README.md) for command and batch syntax.

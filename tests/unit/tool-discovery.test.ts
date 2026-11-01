@@ -2,7 +2,7 @@ import { EditorState } from "prosemirror-state"
 import { expect, test, vi } from "vitest"
 import * as z from "zod"
 import { createCore, defineTool } from "@pmrest/core"
-import { insertText } from "@pmrest/tools-basic"
+import { insertText } from "../fixtures/named-tools.js"
 import { doc, p } from "../fixtures/documents.js"
 
 test("tool discovery lists installed tools in order and describes input without executing them", () => {

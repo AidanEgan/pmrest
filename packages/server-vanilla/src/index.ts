@@ -1,12 +1,22 @@
 import { createServer } from "node:http"
 import type { Server } from "node:http"
-import { ExecuteToolRequestSchema, ExecuteToolsRequestSchema } from "@pmrest/core/protocol"
-import type { ExecuteToolRequest, ExecuteToolsRequest, ExecutionError } from "@pmrest/core/protocol"
+import {
+  ExecuteToolRequestSchema,
+  ExecuteToolsRequestSchema,
+  ExecuteOperationsRequestSchema,
+} from "@pmrest/core/protocol"
+import type {
+  ExecuteToolRequest,
+  ExecuteToolsRequest,
+  ExecuteOperationsRequest,
+  ExecutionError,
+} from "@pmrest/core/protocol"
 import type { Core } from "@pmrest/core"
 import {
   ToolError,
   ToolInputError,
   ToolBatchError,
+  OperationBatchError,
   ToolReferenceError,
   UnknownSchemaTypeError,
 } from "@pmrest/core"
@@ -28,8 +38,17 @@ function isBatchRequest(value: unknown): value is ExecuteToolsRequest {
   }
 }
 
+function isOperationBatchRequest(value: unknown): value is ExecuteOperationsRequest {
+  try {
+    return ExecuteOperationsRequestSchema.safeParse(value).success
+  } catch {
+    return false
+  }
+}
+
 function executionFailure(error: unknown): { status: number; body: ExecutionError } {
-  const batch = error instanceof ToolBatchError ? error : undefined
+  const batch =
+    error instanceof ToolBatchError || error instanceof OperationBatchError ? error : undefined
   const cause = batch ? batch.cause : error
   let status = 500
   let code = "tool_execution_failed"
@@ -38,7 +57,8 @@ function executionFailure(error: unknown): { status: number; body: ExecutionErro
     code = "invalid_arguments"
   } else if (cause instanceof ToolError) {
     code = cause.code
-    if (code === "unknown_tool") status = 404
+    if (code === "snapshot_required" || code === "invalid_request") status = 400
+    else if (code === "unknown_tool") status = 404
     else if (code === "dispatch_not_configured") status = 503
     else if (code === "stale_snapshot" || code === "snapshot_unavailable") status = 409
     else if (code !== "invalid_transaction") status = 422
@@ -48,7 +68,11 @@ function executionFailure(error: unknown): { status: number; body: ExecutionErro
     status,
     body: {
       error: code,
-      ...(batch ? { callIndex: batch.index, toolName: batch.toolName } : {}),
+      ...(batch ? { callIndex: batch.index } : {}),
+      ...(batch instanceof ToolBatchError ? { toolName: batch.toolName } : {}),
+      ...(batch instanceof OperationBatchError
+        ? { target: batch.target, operation: batch.operation }
+        : {}),
       ...(cause instanceof ToolReferenceError ? { ref: cause.ref, reason: cause.reason } : {}),
     },
   }
@@ -90,6 +114,7 @@ export async function startServer({
     const path = request.url?.split("?", 1)[0]
     let read = path && Object.hasOwn(routes, path) ? routes[path] : undefined
     let invalidTypeName = false
+    let operationRead = false
     let executionName: string | undefined
     const toolPath = path === `${prefix}/tools` || path?.startsWith(`${prefix}/tools/`)
     const toolName = path?.startsWith(`${prefix}/tools/`)
@@ -117,6 +142,23 @@ export async function startServer({
       }
       read = () => (detail[0] === "nodes" ? core.readNodeType(name) : core.readMarkType(name))
     }
+    const targetPath = path?.startsWith(`${prefix}/operations/`)
+      ? path.slice(`${prefix}/operations/`.length)
+      : ""
+    if (targetPath && !targetPath.includes("/")) {
+      operationRead = true
+      let target = ""
+      try {
+        target = decodeURIComponent(targetPath)
+      } catch {
+        invalidTypeName = true
+      }
+      read = () => {
+        const snapshots = new URL(request.url!, "http://localhost").searchParams.getAll("snapshot")
+        if (snapshots.length > 1) throw new ToolError("invalid_request", "Supply one snapshot")
+        return core.readOperations(target, { snapshot: snapshots[0] ?? "" })
+      }
+    }
     const batchPath = path === `${prefix}/execute`
     if (!read && !batchPath) {
       response.writeHead(404).end(JSON.stringify({ error: "not_found" }))
@@ -133,9 +175,15 @@ export async function startServer({
     }
     if (invalidTypeName) {
       request.resume()
-      response
-        .writeHead(400)
-        .end(JSON.stringify({ error: toolPath ? "invalid_tool_name" : "invalid_type_name" }))
+      response.writeHead(400).end(
+        JSON.stringify({
+          error: operationRead
+            ? "invalid_reference"
+            : toolPath
+              ? "invalid_tool_name"
+              : "invalid_type_name",
+        }),
+      )
       return
     }
     if (executing) {
@@ -169,13 +217,17 @@ export async function startServer({
       }
       let execute: () => void
       if (batchPath) {
-        if (!isBatchRequest(input)) {
+        // Each envelope uses exactly one call shape; malformed receiver calls never fall back.
+        if (isOperationBatchRequest(input)) {
+          const batch = input
+          execute = () => core.dispatchOperations(batch.calls, { snapshot: batch.snapshot })
+        } else if (isBatchRequest(input)) {
+          const batch = input
+          execute = () => core.dispatchTools(batch.calls, { snapshot: batch.snapshot })
+        } else {
           response.writeHead(400).end(JSON.stringify({ error: "invalid_request" }))
           return
         }
-        // Retain validated original JSON, including reserved attribute keys.
-        const batch = input
-        execute = () => core.dispatchTools(batch.calls, { snapshot: batch.snapshot })
       } else {
         if (!isExecutionRequest(input)) {
           response.writeHead(400).end(JSON.stringify({ error: "invalid_request" }))
@@ -204,7 +256,16 @@ export async function startServer({
       const body = JSON.stringify(read!())
       response.writeHead(200).end(body)
     } catch (error) {
-      if (toolPath && error instanceof ToolError && error.code === "unknown_tool") {
+      if (operationRead) {
+        const failure = executionFailure(error)
+        response
+          .writeHead(failure.status)
+          .end(
+            JSON.stringify(
+              failure.status === 500 ? { error: "operation_read_failed" } : failure.body,
+            ),
+          )
+      } else if (toolPath && error instanceof ToolError && error.code === "unknown_tool") {
         response.writeHead(404).end(JSON.stringify({ error: "unknown_tool" }))
       } else if (path !== `${prefix}/document` && error instanceof UnknownSchemaTypeError) {
         response.writeHead(404).end(JSON.stringify({ error: `unknown_${error.kind}_type` }))
