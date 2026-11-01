@@ -171,10 +171,11 @@ uses `run NAME --snapshot ID --args JSON` and `run-batch --file PATH|-`. Core it
 
 ## Node and mark definitions
 
-T1-T4 of the [node and mark tools plan](../../docs/tool-extensions.md#implementation-milestones)
+T1-T5 of the [node and mark tools plan](../../docs/tool-extensions.md#implementation-milestones)
 are implemented: define, register, and execute type-specific operations locally,
 including controlled creation, text matching, and generic node/mark behavior from
-`tools-basic`. Operation discovery and receiver CLI syntax arrive in later milestones.
+`tools-basic`, plus type/receiver operation discovery. Receiver HTTP/CLI commands
+arrive in T6.
 Registered type operations are not added to `listTools()` and cannot be executed
 through the existing named-tool APIs.
 
@@ -376,7 +377,67 @@ execute tool handlers or dispatch transactions.
 JSON Schema cannot encode every Zod rule. Custom refinements and transformation
 logic remain server-side; a returned schema does not guarantee that arguments or
 an edit will be accepted. If Zod cannot export the input schema, `inputSchema` is
-null and the tool remains listed and executable locally. No executable code or
-validator source is sent to clients.
+null and the tool remains listed and executable locally. Inputs containing Zod
+defaults, prefaults, fallbacks (`catch`), or lazy schemas are also reported as null
+to avoid evaluating their callbacks. This includes literal defaults, which Zod
+exposes through the same getter, and lazy-based helpers such as `z.json()`.
+No executable code or validator source is sent to clients.
 
 See the [root README](../../README.md) and [generation pipeline](../../protocol/README.md).
+
+## Operation discovery
+
+`readNodeType(name)` and `readMarkType(name)` include a `tool` descriptor from the
+same resolved registry used by execution. Schema types remain inspectable whether
+or not a tool is registered. The descriptor contains:
+
+- `status`: `registered`, `unregistered`, or `schema_mismatch`.
+- Optional definition `description` and an ordered `operations` array. Each
+  operation has `name`, optional `description`, and required nullable `inputSchema`.
+- Node `create` or mark `apply`: a handler descriptor (`description?`, `inputSchema`)
+  when enabled, or null when absent/disabled.
+
+A registered definition with no operations has `status: "registered"` and an empty
+array. Unregistered types have no operations/lifecycle behavior. If the host
+replaces the schema object, schema reads remain available with `schema_mismatch`,
+empty operations, and null lifecycle descriptions. Recreate core to bind tools
+to that schema; old definitions are not described as current capabilities.
+
+```ts
+const { snapshot } = core.read()
+const result = core.readOperations("@n1", { snapshot })
+// { snapshot, target: "@n1", kind: "node", type: "paragraph", tool: { ... } }
+```
+
+`readOperations` requires a current observed snapshot and resolves the receiver's
+actual node/mark type, including an atom or the root's custom top-node type.
+Its `tool` has status, optional description, and effective operations; creation
+and application inputs belong to schema-type drilldowns, since they describe
+constructing new instances. Root receiver discovery suppresses the removal/sibling
+operations that core always rejects. Other applicability checks remain at
+execution; discovery does not filter by content, selection, or custom predicates.
+It does not dispatch, relabel, or refresh snapshot scope. Unknown/malformed labels,
+stale snapshots, and registry/schema mismatches use the existing execution errors.
+
+Inheritance, removals, complete overrides, and disabled lifecycle behavior are
+reflected exactly. Descriptors are detached JSON data, including reserved keys.
+JSON Schema describes inputs before transforms and cannot reproduce arbitrary
+runtime predicates. Unsupported inputs return `inputSchema: null`, retaining the
+operation or enabled lifecycle descriptor. Null input schema differs from a null
+lifecycle, which means unavailable. Discovery runs no tool handlers, argument
+parsers, transforms, preprocessors, validation predicates, or default/fallback
+providers. Schemas containing defaults, prefaults, `catch`, or `lazy` anywhere in
+their definitions are conservatively reported as null, including literal defaults
+and lazy-based `z.json()` inputs. The original schemas still parse arguments at
+execution; their runtime behavior is unchanged.
+
+The `./protocol` export provides `HandlerDescriptor`, `OperationDescriptor`,
+`ToolOperationsDescriptor`, `NodeToolDescriptor`, `MarkToolDescriptor`, and
+`ReadOperationsResponse` schemas/inferred types. Named `listTools`/`readTool`
+discovery remains a separate namespace.
+
+For T6, receiver discovery maps to GET
+`<basePath>/operations/:target?snapshot=SNAPSHOT` (URL-encoded target/query) and
+`pmrest get operations '@n1' --snapshot SNAPSHOT`. These receiver adapters are not
+yet implemented. Existing schema GET/CLI drilldowns already forward the added
+`tool` data.

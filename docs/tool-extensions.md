@@ -1,7 +1,8 @@
 # Node and mark tools
 
-Status: T1-T4 (definitions, local receiver execution, `@d1`, generic nodes,
-controlled creation, text matching, and marks) are implemented. T5-T8 remain planned.
+Status: T1-T5 (definitions, local receiver execution, `@d1`, generic nodes,
+controlled creation, text matching, marks, and operation discovery) are implemented.
+T6-T8 remain planned.
 This plan follows the completed [reference-targeting work](reference-targeting.md).
 It changes tool registration, dispatch, discovery, and the basic tool collection;
 it does not install a new ProseMirror schema or introduce durable drafts.
@@ -46,7 +47,8 @@ T3 adds `genericNode`, `createDocumentTool`, `createTextTool`, and
 delegates through registered creators. Nested child descriptors and paragraph
 text shorthand use the same creation gates.
 T4 adds shared text selectors/resolvers, `replaceText`, node `applyMark`, and
-`genericMark` application/occurrence operations.
+`genericMark` application/occurrence operations. T5 adds type-drilldown `tool`
+descriptors and snapshot-scoped `readOperations` receiver discovery.
 See the [core registration API](../packages/core/README.md#node-and-mark-definitions).
 
 Keep that execution machinery. Add type-directed operation lookup ahead of it,
@@ -322,13 +324,30 @@ It describes capabilities, not guaranteed success: current-content and semantic
 checks remain authoritative at execution. Discovery never executes edit handlers
 or promises to evaluate arbitrary custom preconditions.
 
-Extend existing type drilldowns for type-level operation discovery and add
-snapshot-scoped receiver discovery through a small adapter. Finalize its route
-and core method names in the discovery increment. Retain explicitly registered
-named-tool discovery as a separate resource; do not flatten type operations into
-unguarded global names.
+Type drilldowns now include `tool: { status, description?, operations, create }`
+for nodes or `tool: { status, description?, operations, apply }` for marks. Status
+is `registered`, `unregistered`, or `schema_mismatch`; non-registered states expose
+empty operations and null lifecycle descriptions, preserving schema reads after
+schema replacement. Handler descriptors contain `description?` and a required
+nullable `inputSchema`. An enabled handler with an unrepresentable input has a
+nonnull descriptor and null schema; a disabled/absent lifecycle is null.
 
-Illustrative CLI syntax:
+Local receiver discovery is `core.readOperations(target, { snapshot })`, returning
+`{ snapshot, target, kind, type, tool: { status, description?, operations } }`.
+It resolves the actual type and shares execution's snapshot/registry checks;
+root receiver discovery omits core's always-forbidden removal/sibling operations.
+Lifecycle inputs remain in type drilldowns. Returned data is detached and
+predicates/handlers are not executed. JSON Schema is informational; runtime
+validation and applicability remain authoritative.
+
+The finalized T6 receiver route is GET
+`<basePath>/operations/:target?snapshot=SNAPSHOT`, with URL-encoded target and
+snapshot, and CLI `pmrest get operations '@n12' --snapshot SNAPSHOT`. Existing
+schema drilldowns already forward type descriptors. The new receiver adapter is
+T6 work. Named-tool discovery remains a separate resource; type operations are
+never flattened into unguarded global names.
+
+CLI syntax for the T6 adapters:
 
 ```sh
 pmrest get
@@ -571,6 +590,30 @@ Done when:
   tracking rules, and later calls match against the current staged document.
 
 ### T5: Operation discovery
+
+Status: **complete**. Core type drilldowns now include effective tool descriptors,
+creation/application inputs, and explicit registration state. Added
+snapshot-scoped `readOperations` for existing receivers. Discovery and dispatch
+share the resolved registry, so inheritance, removals, overrides, and disabled
+behavior agree. Root receiver operations reflect core's hard restrictions.
+Schema reads survive a replacement schema with `schema_mismatch`; receiver
+operation discovery rejects the mismatch. Input JSON Schema is detached,
+input-oriented, and null when unrepresentable; discovery invokes no handlers or
+validation predicates. Added shared response contracts, generated TS/Go artifacts,
+and serialization fixtures. The receiver route/CLI syntax is finalized above;
+its adapters remain T6.
+
+Thirteen focused tests cover effective definitions, lifecycle schemas, unregistered
+and empty registries, root/text/marked-atom receivers, snapshot/schema errors,
+no handler/predicate execution, unsupported inputs, and detached reserved-key
+responses. Regression tests also ensure discovery never evaluates default,
+prefault, fallback, or lazy callbacks, including nested schemas and named tools;
+these inputs retain enabled behavior but report null schemas. Literal defaults
+are conservatively opaque as Zod exposes them through the same getter. Shared
+Zod/Go fixtures cover response variants and lifecycle inputs.
+
+All 209 Vitest tests, both Go suites, lint/formatting, generated-contract checks,
+typechecking, Go vet, and the build pass.
 
 Deliver core discovery for registered schema types and snapshot-scoped
 receivers. Describe effective operations, overridden input schemas, and

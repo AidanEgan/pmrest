@@ -19,11 +19,36 @@ import {
   ReadNodeTypeResponseSchema,
   ReadSchemaOverviewResponseSchema,
   OperationCallSchema,
+  ReadOperationsResponseSchema,
 } from "@pmrest/core/protocol"
 
 const fixture = JSON.parse(
   await readFile(new URL("../../protocol/fixtures/command.json", import.meta.url), "utf8"),
 )
+
+test("operation discovery fixtures preserve status, descriptions, null schemas, and reserved JSON keys", async () => {
+  const fixture = JSON.parse(
+    await readFile(
+      new URL("../../protocol/fixtures/operation-discovery.json", import.meta.url),
+      "utf8",
+    ),
+  )
+  for (const value of Object.values(fixture))
+    assert.equal(ReadOperationsResponseSchema.safeParse(value).success, true)
+  for (const change of [
+    { target: "@d2" },
+    { kind: "unknown" },
+    { snapshot: "" },
+    { extra: true },
+    { tool: { status: "unknown", operations: [] } },
+    { tool: { status: "registered", operations: [{ name: "bad" }] } },
+  ]) {
+    assert.equal(
+      ReadOperationsResponseSchema.safeParse({ ...fixture.node, ...change }).success,
+      false,
+    )
+  }
+})
 
 test("the shared wire fixture preserves nested JSON and null values", () => {
   assert.deepEqual(CommandEnvelopeSchema.parse(fixture), fixture)

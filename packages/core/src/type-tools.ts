@@ -3,8 +3,13 @@ import type { Transaction } from "prosemirror-state"
 import type * as z from "zod"
 import type { ResolvedMark, ResolvedNode } from "./references.js"
 import type { MarkTarget, TextRange } from "./matching.js"
-import { ToolError } from "./tools.js"
+import { ToolError, describeHandler } from "./tools.js"
 import type { ToolContext, ToolResult } from "./tools.js"
+import type {
+  NodeToolDescriptor,
+  MarkToolDescriptor,
+  ToolOperationsDescriptor,
+} from "./protocol.js"
 
 export interface NodeOperationContext extends ToolContext {
   readonly target: string
@@ -192,6 +197,22 @@ interface EffectiveMarkTool {
   readonly apply?: MarkApplication
 }
 
+function describeOperations(
+  tool: EffectiveNodeTool | EffectiveMarkTool | undefined,
+  schemaMatches: boolean,
+): ToolOperationsDescriptor {
+  if (!schemaMatches) return { status: "schema_mismatch", operations: [] }
+  if (!tool) return { status: "unregistered", operations: [] }
+  return {
+    status: "registered",
+    ...(tool.description === undefined ? {} : { description: tool.description }),
+    operations: Object.entries(tool.operations).map(([name, handler]) => ({
+      name,
+      ...describeHandler(handler),
+    })),
+  }
+}
+
 function resolveNodeTool(
   definition: NodeToolDefinition,
   visiting = new Set<NodeToolDefinition>(),
@@ -322,6 +343,30 @@ export function createTypeToolRegistry(
   return Object.freeze({
     node: (name: string) => nodes.get(name),
     mark: (name: string) => marks.get(name),
+    describeOperations(kind: "node" | "mark", name: string, current: Schema) {
+      return describeOperations(
+        kind === "node" ? nodes.get(name) : marks.get(name),
+        current === schema,
+      )
+    },
+    describeNode(name: string, current: Schema): NodeToolDescriptor {
+      const tool = nodes.get(name)
+      const descriptor = describeOperations(tool, current === schema)
+      return {
+        ...descriptor,
+        create:
+          descriptor.status === "registered" && tool?.create ? describeHandler(tool.create) : null,
+      }
+    },
+    describeMark(name: string, current: Schema): MarkToolDescriptor {
+      const tool = marks.get(name)
+      const descriptor = describeOperations(tool, current === schema)
+      return {
+        ...descriptor,
+        apply:
+          descriptor.status === "registered" && tool?.apply ? describeHandler(tool.apply) : null,
+      }
+    },
     assertSchema(current: Schema) {
       if (current !== schema)
         throw new ToolError(

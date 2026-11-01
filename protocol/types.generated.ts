@@ -33,20 +33,24 @@ type Auxiliary_13 = {
     content?: Auxiliary_13[] | undefined;
 };
 
-type Auxiliary_22 = string | number | boolean | null | Auxiliary_22[] | {
-    [key: string]: Auxiliary_22;
+type Auxiliary_21 = string | number | boolean | null | Auxiliary_21[] | {
+    [key: string]: Auxiliary_21;
 };
 
-type Auxiliary_38 = string | number | boolean | null | Auxiliary_38[] | {
-    [key: string]: Auxiliary_38;
+type Auxiliary_26 = string | number | boolean | null | Auxiliary_26[] | {
+    [key: string]: Auxiliary_26;
 };
 
-type Auxiliary_40 = string | number | boolean | null | Auxiliary_40[] | {
-    [key: string]: Auxiliary_40;
+type Auxiliary_48 = string | number | boolean | null | Auxiliary_48[] | {
+    [key: string]: Auxiliary_48;
 };
 
-type Auxiliary_43 = string | number | boolean | null | Auxiliary_43[] | {
-    [key: string]: Auxiliary_43;
+type Auxiliary_50 = string | number | boolean | null | Auxiliary_50[] | {
+    [key: string]: Auxiliary_50;
+};
+
+type Auxiliary_53 = string | number | boolean | null | Auxiliary_53[] | {
+    [key: string]: Auxiliary_53;
 };
 
 export interface CommandEnvelope {
@@ -126,6 +130,23 @@ export interface ListMarkTypesResponse {
 
 export interface ReadNodeTypeResponse {
     name: string;
+    tool: {
+        status: "unregistered" | "registered" | "schema_mismatch";
+        description?: string | undefined;
+        operations: {
+            description?: string | undefined;
+            inputSchema: {
+                [key: string]: Auxiliary_21;
+            } | null;
+            name: string;
+        }[];
+        create: {
+            description?: string | undefined;
+            inputSchema: {
+                [key: string]: Auxiliary_21;
+            } | null;
+        } | null;
+    };
     groups: string[];
     contentExpression: string;
     marksExpression?: string | undefined;
@@ -138,7 +159,7 @@ export interface ReadNodeTypeResponse {
                 value: null;
             } | {
                 kind: "json";
-                value: Auxiliary_22;
+                value: Auxiliary_26;
             } | {
                 kind: "unrepresentable";
                 value: null;
@@ -171,6 +192,23 @@ export interface ReadNodeTypeResponse {
 
 export interface ReadMarkTypeResponse {
     name: string;
+    tool: {
+        status: "unregistered" | "registered" | "schema_mismatch";
+        description?: string | undefined;
+        operations: {
+            description?: string | undefined;
+            inputSchema: {
+                [key: string]: Auxiliary_21;
+            } | null;
+            name: string;
+        }[];
+        apply: {
+            description?: string | undefined;
+            inputSchema: {
+                [key: string]: Auxiliary_21;
+            } | null;
+        } | null;
+    };
     groups: string[];
     attributes: {
         [key: string]: {
@@ -180,7 +218,7 @@ export interface ReadMarkTypeResponse {
                 value: null;
             } | {
                 kind: "json";
-                value: Auxiliary_22;
+                value: Auxiliary_26;
             } | {
                 kind: "unrepresentable";
                 value: null;
@@ -202,6 +240,24 @@ export interface ReadMarkTypeResponse {
     code: boolean;
 }
 
+export interface ReadOperationsResponse {
+    snapshot: string;
+    target: string;
+    kind: "node" | "mark";
+    type: string;
+    tool: {
+        status: "unregistered" | "registered" | "schema_mismatch";
+        description?: string | undefined;
+        operations: {
+            description?: string | undefined;
+            inputSchema: {
+                [key: string]: Auxiliary_21;
+            } | null;
+            name: string;
+        }[];
+    };
+}
+
 export interface ListToolsResponse {
     tools: {
         name: string;
@@ -213,20 +269,20 @@ export interface ReadToolResponse {
     name: string;
     description?: string | undefined;
     inputSchema: {
-        [key: string]: Auxiliary_38;
+        [key: string]: Auxiliary_48;
     } | null;
 }
 
 export interface ExecuteToolRequest {
     snapshot: string;
-    args: Auxiliary_40;
+    args: Auxiliary_50;
 }
 
 export interface ExecuteToolsRequest {
     snapshot: string;
     calls: {
         name: string;
-        args: Auxiliary_43;
+        args: Auxiliary_53;
     }[];
 }
 

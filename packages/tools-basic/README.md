@@ -31,7 +31,9 @@ core.dispatchOperations(
 Factory arguments bind schema names, for example `createDocumentTool("article")`
 and `createParagraphTool("body")`. Text construction uses the schema's special
 text constructor. Receiver execution is local; HTTP/CLI receiver commands remain
-T6. Text matching and mark operations are available locally.
+T6. Text matching, mark operations, and receiver discovery are available locally.
+Type-level discovery is included in existing schema drilldowns; see
+[operation discovery](../core/README.md#operation-discovery).
 
 ## Generic node behavior
 

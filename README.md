@@ -82,7 +82,10 @@ is needed for reading.
 Schema discovery reads `getState().schema` on every call. `readSchemaOverview()`
 returns the top node type and discovery resource names. Node/mark lists contain
 names in declaration order; drilldowns describe one type's groups, attributes,
-constraints, and behavior. Unknown types throw `UnknownSchemaTypeError`.
+constraints, and behavior. Type drilldowns also include `tool` descriptors with
+registration status, effective operations, and creation/application input schemas.
+`core.readOperations(target, { snapshot })` discovers an existing receiver's
+operations locally. Unknown types throw `UnknownSchemaTypeError`.
 
 Node details preserve exact content expressions and resolve permitted mark names.
 `allowedMarks` concerns marks on a node's children, including inline atoms.
@@ -198,8 +201,8 @@ The next editing milestone is documented in the
 [node and mark tools plan](docs/tool-extensions.md): inherited operations per
 schema type, reference-directed commands, `@d1`, text matching, and expanded
 basic definitions. Definition helpers, registration, local receiver execution,
-controlled node creation/basic node operations, and T4's text matching and mark
-behavior are implemented; receiver HTTP/CLI commands remain planned. See the
+controlled node creation/basic node operations, text matching/marks, and T5's
+operation discovery are implemented; receiver HTTP/CLI commands remain T6. See the
 [core registration API](packages/core/README.md#node-and-mark-definitions).
 The examples above continue using the existing named-tool execution API.
 

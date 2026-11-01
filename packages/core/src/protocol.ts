@@ -88,8 +88,39 @@ export const ReadSchemaOverviewResponseSchema = z.strictObject({
 export const ListNodeTypesResponseSchema = z.strictObject({ nodes: z.array(z.string()) })
 export const ListMarkTypesResponseSchema = z.strictObject({ marks: z.array(z.string()) })
 
+export const HandlerDescriptorSchema = z.strictObject({
+  description: z.string().optional(),
+  inputSchema: z.record(z.string(), z.json()).nullable(),
+})
+export const OperationDescriptorSchema = HandlerDescriptorSchema.extend({ name: z.string() })
+export const ToolOperationsDescriptorSchema = z.strictObject({
+  status: z.enum(["unregistered", "registered", "schema_mismatch"]),
+  description: z.string().optional(),
+  operations: z.array(OperationDescriptorSchema),
+})
+export const NodeToolDescriptorSchema = ToolOperationsDescriptorSchema.extend({
+  create: HandlerDescriptorSchema.nullable(),
+})
+export const MarkToolDescriptorSchema = ToolOperationsDescriptorSchema.extend({
+  apply: HandlerDescriptorSchema.nullable(),
+})
+export const ReadOperationsResponseSchema = z.strictObject({
+  snapshot: z.string().min(1),
+  target: z.string().regex(/^(?:@d1|@[nm][1-9]\d*)$/),
+  kind: z.enum(["node", "mark"]),
+  type: z.string(),
+  tool: ToolOperationsDescriptorSchema,
+})
+export type HandlerDescriptor = z.infer<typeof HandlerDescriptorSchema>
+export type OperationDescriptor = z.infer<typeof OperationDescriptorSchema>
+export type ToolOperationsDescriptor = z.infer<typeof ToolOperationsDescriptorSchema>
+export type NodeToolDescriptor = z.infer<typeof NodeToolDescriptorSchema>
+export type MarkToolDescriptor = z.infer<typeof MarkToolDescriptorSchema>
+export type ReadOperationsResponse = z.infer<typeof ReadOperationsResponseSchema>
+
 export const ReadNodeTypeResponseSchema = z.strictObject({
   name: z.string(),
+  tool: NodeToolDescriptorSchema,
   groups: z.array(z.string()),
   contentExpression: z.string(),
   marksExpression: z.string().optional(),
@@ -113,6 +144,7 @@ export const ReadNodeTypeResponseSchema = z.strictObject({
 
 export const ReadMarkTypeResponseSchema = z.strictObject({
   name: z.string(),
+  tool: MarkToolDescriptorSchema,
   groups: z.array(z.string()),
   attributes: z.record(z.string(), AttributeDescriptorSchema),
   excludesExpression: z.string().optional(),
@@ -187,6 +219,7 @@ export const protocolSchemas = {
   ListMarkTypesResponse: ListMarkTypesResponseSchema,
   ReadNodeTypeResponse: ReadNodeTypeResponseSchema,
   ReadMarkTypeResponse: ReadMarkTypeResponseSchema,
+  ReadOperationsResponse: ReadOperationsResponseSchema,
   ListToolsResponse: ListToolsResponseSchema,
   ReadToolResponse: ReadToolResponseSchema,
   ExecuteToolRequest: ExecuteToolRequestSchema,

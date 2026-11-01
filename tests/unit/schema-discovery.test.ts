@@ -89,6 +89,7 @@ test("mark details resolve default, empty, wildcard, and directional exclusions"
   const core = coreFor(discoverySchema)
   expect(core.readMarkType("strong")).toEqual({
     name: "strong",
+    tool: { status: "unregistered", operations: [], apply: null },
     groups: ["formatting"],
     attributes: {},
     excludedMarks: ["strong"],

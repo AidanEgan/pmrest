@@ -102,3 +102,21 @@ Generated Go types remain structural; runtime Zod and tool schemas enforce valid
 positions. Full and minimal selectors round-trip through the shared tool fixture
 in Zod and Go. The Go shape does not implement matching or replace runtime
 validation. Receiver operations remain local until T6.
+
+T5 adds `tool` to `ReadNodeTypeResponse`/`ReadMarkTypeResponse`, including effective
+operations and nullable creation/application descriptors. Handler input schemas
+are required nullable JSON objects, so disabled lifecycles (null) differ from
+enabled but unrepresentable handlers (`{ inputSchema: null }`). Status distinguishes
+registered, unregistered, and schema mismatch. `ReadOperationsResponse` describes
+an existing snapshot-scoped receiver and its effective operations; lifecycle
+inputs remain type-level. `fixtures/operation-discovery.json` and the expanded
+schema fixture exercise optional descriptions, empty registries, unsupported
+inputs, lifecycle descriptors, and reserved JSON keys through Zod and generated
+Go codecs. Preserve validated originals when reserved keys matter, as Zod's
+record clone drops those keys. Receiver route/CLI adapters land in T6.
+
+Discovery conservatively returns null input schemas when a definition contains
+Zod defaults, prefaults, fallbacks (`catch`), or lazy schemas, including literal
+defaults and lazy-based `z.json()` helpers. Inspecting those values through Zod's
+exporter can invoke callbacks. This does not disable the handler or change its
+execution schema, and applies equally to named and receiver tools.

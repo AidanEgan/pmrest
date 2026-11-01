@@ -86,3 +86,71 @@ test("discovery describes input before transforms and does not execute refinemen
   })
   expect(validate).not.toHaveBeenCalled()
 })
+
+test.each(["default", "prefault", "catch", "lazy"] as const)(
+  "discovery does not evaluate %s callbacks, including nested and inherited schema inputs",
+  (kind) => {
+    const state = EditorState.create({ doc: doc(p("Hello")) })
+    const validate = vi.fn(() => true)
+    const validated = z.string().refine(validate)
+    const provide = vi.fn(() => validated.parse("generated"))
+    const lazy = vi.fn(() => z.string().default(provide))
+    const inputs = {
+      default: z.string().default(provide),
+      prefault: z.string().prefault(provide),
+      catch: z.string().catch(provide),
+      lazy: z.lazy(lazy),
+    }
+    const field = inputs[kind]
+    const execute = vi.fn(() => state.tr)
+    const core = createCore({
+      getState: () => state,
+      tools: [
+        defineTool({ name: "direct", input: field, execute }),
+        defineTool({
+          name: "nested",
+          input: z
+            .strictObject({ values: z.array(field.optional()) })
+            .extend({ note: z.string().optional() }),
+          execute,
+        }),
+        defineTool({ name: "union", input: z.union([z.number(), field]), execute }),
+        defineTool({ name: "record", input: z.record(z.string(), field), execute }),
+        defineTool({ name: "metadata", input: field.describe("Deferred value"), execute }),
+      ],
+    })
+    for (const { name } of core.listTools().tools) {
+      expect(core.readTool(name).inputSchema).toBeNull()
+      expect(core.readTool(name).inputSchema).toBeNull()
+    }
+    for (const spy of [provide, lazy, validate, execute]) expect(spy).not.toHaveBeenCalled()
+    const args = kind === "catch" ? 42 : undefined
+    core.createTransaction("direct", args, core.read())
+    expect(provide).toHaveBeenCalledOnce()
+    expect(validate).toHaveBeenCalledOnce()
+    expect(execute).toHaveBeenCalledOnce()
+    if (kind === "lazy") expect(lazy).toHaveBeenCalledOnce()
+  },
+)
+
+test("literal defaults are conservatively opaque, while recursive static inputs remain discoverable", () => {
+  const state = EditorState.create({ doc: doc(p("Hello")) })
+  const recursive = z.object({
+    value: z.string(),
+    get children() {
+      return z.array(recursive)
+    },
+  })
+  const core = createCore({
+    getState: () => state,
+    tools: [
+      defineTool({ name: "literal", input: z.string().default("hello"), execute: () => state.tr }),
+      defineTool({ name: "recursive", input: recursive, execute: () => state.tr }),
+    ],
+  })
+  expect(core.readTool("literal").inputSchema).toBeNull()
+  expect(core.readTool("recursive").inputSchema).toMatchObject({
+    type: "object",
+    properties: { value: { type: "string" }, children: { type: "array" } },
+  })
+})

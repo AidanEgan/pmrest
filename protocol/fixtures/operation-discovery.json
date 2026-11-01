@@ -1,0 +1,50 @@
+{
+  "node": {
+    "snapshot": "fixture-snapshot",
+    "target": "@n1",
+    "kind": "node",
+    "type": "paragraph",
+    "tool": {
+      "status": "registered",
+      "description": "Paragraph operations",
+      "operations": [
+        {
+          "name": "setNote",
+          "description": "Update the note",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "note": { "type": "string" },
+              "__proto__": { "type": "string" }
+            },
+            "required": ["note"],
+            "additionalProperties": false,
+            "examples": [{ "note": "Reviewed", "__proto__": { "safe": [true, null, 42] } }]
+          }
+        },
+        { "name": "custom", "inputSchema": null }
+      ]
+    }
+  },
+  "mark": {
+    "snapshot": "fixture-snapshot",
+    "target": "@m1",
+    "kind": "mark",
+    "type": "link",
+    "tool": { "status": "registered", "operations": [{ "name": "remove", "inputSchema": {} }] }
+  },
+  "unregistered": {
+    "snapshot": "fixture-snapshot",
+    "target": "@n2",
+    "kind": "node",
+    "type": "text",
+    "tool": { "status": "unregistered", "operations": [] }
+  },
+  "empty": {
+    "snapshot": "fixture-snapshot",
+    "target": "@d1",
+    "kind": "node",
+    "type": "article",
+    "tool": { "status": "registered", "operations": [] }
+  }
+}

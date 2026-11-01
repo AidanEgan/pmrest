@@ -1,7 +1,7 @@
 import type { EditorState, Transaction } from "prosemirror-state"
 import * as z from "zod"
 import { ReadToolResponseSchema } from "./protocol.js"
-import type { ReadToolResponse } from "./protocol.js"
+import type { ReadToolResponse, HandlerDescriptor } from "./protocol.js"
 import type { ReferenceResolver, ReferenceEffect } from "./references.js"
 
 export interface ToolContext {
@@ -126,14 +126,39 @@ export function defineTool<Input extends z.ZodType>(
 }
 
 export function describeTool(tool: ToolDefinition): ReadToolResponse {
+  return { name: tool.name, ...describeHandler(tool) }
+}
+
+function requiresRuntimeEvaluation(value: unknown, seen = new Set<object>()): boolean {
+  if (!value || typeof value !== "object" || seen.has(value)) return false
+  seen.add(value)
+  if (value instanceof z.core.$ZodType) {
+    // shortcut: Zod hides literal vs callback defaults; revisit with callback-free export support.
+    if (["default", "prefault", "catch", "lazy"].includes(value._zod.def.type)) return true
+    return (
+      requiresRuntimeEvaluation(value._zod.def, seen) ||
+      requiresRuntimeEvaluation(value._zod.parent, seen)
+    )
+  }
+  return Object.values(value).some((child) => requiresRuntimeEvaluation(child, seen))
+}
+
+export function describeHandler(
+  handler: Pick<ToolDefinition, "input" | "description">,
+): HandlerDescriptor {
   let inputSchema: ReadToolResponse["inputSchema"] = null
   try {
-    const schema = z.toJSONSchema(tool.input, { io: "input", unrepresentable: "throw" })
-    if (isInputSchema(schema)) inputSchema = schema
+    if (!requiresRuntimeEvaluation(handler.input)) {
+      const schema = z.toJSONSchema(handler.input, { io: "input", unrepresentable: "throw" })
+      if (isInputSchema(schema)) inputSchema = schema
+    }
   } catch {
     // Executable Zod schemas can exceed JSON Schema's vocabulary.
   }
-  return { ...summarizeTool(tool), inputSchema }
+  return {
+    ...(handler.description === undefined ? {} : { description: handler.description }),
+    inputSchema,
+  }
 }
 
 export function summarizeTool(tool: ToolDefinition) {

@@ -21,6 +21,7 @@ import type {
   ReadMarkTypeResponse,
   ReadNodeTypeResponse,
   ReadSchemaOverviewResponse,
+  ReadOperationsResponse,
 } from "./protocol.js"
 import {
   describeAttributes,
@@ -56,6 +57,7 @@ import type {
   MarkApplicator,
 } from "./type-tools.js"
 import { resolveMarkTargets } from "./matching.js"
+import { createReferenceResolver } from "./references.js"
 
 export {
   resolveTextMatch,
@@ -122,6 +124,7 @@ export interface Core {
   listMarkTypes(): ListMarkTypesResponse
   readNodeType(name: string): ReadNodeTypeResponse
   readMarkType(name: string): ReadMarkTypeResponse
+  readOperations(target: string, options: ToolExecutionOptions): ReadOperationsResponse
   createTransaction(name: string, args: unknown, options: ToolExecutionOptions): Transaction
   dispatchTool(name: string, args: unknown, options: ToolExecutionOptions): void
   dispatchTools(calls: readonly ToolCall[], options: ToolExecutionOptions): void
@@ -133,6 +136,7 @@ export interface Core {
 }
 
 const localOperationCallSchema = OperationCallSchema.extend({ args: z.unknown() })
+const rootUnavailableOperations = new Set(["remove", "insertBefore", "insertAfter"])
 
 export function createCore({
   getState,
@@ -279,10 +283,7 @@ export function createCore({
           "unregistered_type",
           `No node tool registered for ${receiver.node.type.name}`,
         )
-      if (
-        receiver.position === null &&
-        ["remove", "insertBefore", "insertAfter"].includes(parsed.operation)
-      ) {
+      if (receiver.position === null && rootUnavailableOperations.has(parsed.operation)) {
         throw new ToolError(
           "not_applicable",
           "The document root cannot be removed or given siblings",
@@ -446,6 +447,24 @@ export function createCore({
         resources: ["nodes", "marks"],
       })
     },
+    readOperations(target, options) {
+      const { state, references } = beginExecution(options)
+      const parsed = OperationCallSchema.shape.target.safeParse(target)
+      if (!parsed.success) throw new ToolInputError(parsed.error)
+      const refs = createReferenceResolver(state.doc, references)
+      const kind = parsed.data.startsWith("@m") ? "mark" : "node"
+      const type =
+        kind === "mark"
+          ? refs.mark({ ref: parsed.data }).mark.type.name
+          : refs.node({ ref: parsed.data }).node.type.name
+      const tool = typeRegistry?.describeOperations(kind, type, state.schema) ?? {
+        status: "unregistered",
+        operations: [],
+      }
+      if (parsed.data === "@d1")
+        tool.operations = tool.operations.filter(({ name }) => !rootUnavailableOperations.has(name))
+      return { snapshot: options.snapshot, target: parsed.data, kind, type, tool }
+    },
     listNodeTypes() {
       return ListNodeTypesResponseSchema.parse({ nodes: nodeTypeNames(getState().schema) })
     },
@@ -459,6 +478,11 @@ export function createCore({
       const spec = type.spec
       const description: ReadNodeTypeResponse = {
         name,
+        tool: typeRegistry?.describeNode(name, schema) ?? {
+          status: "unregistered",
+          operations: [],
+          create: null,
+        },
         groups: spec.group ? spec.group.split(" ") : [],
         contentExpression: spec.content ?? "",
         ...(spec.marks === undefined ? {} : { marksExpression: spec.marks }),
@@ -492,6 +516,11 @@ export function createCore({
       const spec = type.spec
       const description: ReadMarkTypeResponse = {
         name,
+        tool: typeRegistry?.describeMark(name, schema) ?? {
+          status: "unregistered",
+          operations: [],
+          apply: null,
+        },
         groups: spec.group ? spec.group.split(" ") : [],
         attributes: describeAttributes(type),
         ...(spec.excludes === undefined ? {} : { excludesExpression: spec.excludes }),

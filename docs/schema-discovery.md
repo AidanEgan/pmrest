@@ -177,3 +177,13 @@ Complete-schema downloads, bulk detail expansion, filtering, pagination, caching
 schema revisions, browser bridges, command discovery, references, and editing
 remain outside this milestone. Do not add dependencies or placeholder APIs for
 these features.
+
+## Effective tool descriptors (T5)
+
+Node/mark type drilldowns also include a `tool` descriptor from core's registered
+behavior. It contains status, optional description, effective operations and their
+input schemas, plus node creation or mark application inputs. Unregistered schema
+types remain inspectable. See the [operation discovery contract](../packages/core/README.md#operation-discovery)
+for status, null schemas, disabled lifecycles, schema replacement, and receiver
+lookup. Existing server/CLI type drilldowns forward this data. Snapshot-scoped
+receiver adapters remain T6.

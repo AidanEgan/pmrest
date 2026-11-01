@@ -4,6 +4,19 @@
   "markTypes": { "marks": ["link"] },
   "node": {
     "name": "paragraph",
+    "tool": {
+      "status": "registered",
+      "description": "Paragraph",
+      "operations": [{ "name": "setAttrs", "inputSchema": null }],
+      "create": {
+        "description": "Create paragraph",
+        "inputSchema": {
+          "type": "object",
+          "properties": { "text": { "type": "string" } },
+          "additionalProperties": false
+        }
+      }
+    },
     "groups": ["block"],
     "contentExpression": "inline*",
     "marksExpression": "",
@@ -47,6 +60,13 @@
   },
   "mark": {
     "name": "link",
+    "tool": {
+      "status": "registered",
+      "operations": [
+        { "name": "remove", "inputSchema": { "type": "object", "additionalProperties": false } }
+      ],
+      "apply": { "inputSchema": null }
+    },
     "groups": [],
     "attributes": {
       "href": {
