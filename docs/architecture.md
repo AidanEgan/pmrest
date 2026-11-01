@@ -143,7 +143,9 @@ including opaque atom marking. T5 adds type-level effective tool descriptors and
 snapshot-scoped receiver operation discovery through the same registry. Receiver
 HTTP/CLI commands are implemented in T6 through `/operations/:target` and staged
 `/execute` receiver batches, including one-call submissions. Existing named-tool
-execution remains available as a separate opt-in path.
+execution remains available as a separate opt-in path. T7 adds the common node/mark
+factories, reusing generic behavior and leaving schema validators and mark
+permissions/exclusions on the host.
 
 `core.createTransaction(name, args, { snapshot })` parses arguments through the tool's Zod schema, reads
 fresh state, invokes the handler, and validates the transaction's base document

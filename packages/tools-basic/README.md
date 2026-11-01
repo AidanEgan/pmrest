@@ -35,6 +35,51 @@ through the server/CLI.
 Type-level discovery is included in existing schema drilldowns; see
 [operation discovery](../core/README.md#operation-discovery).
 
+## Factory collection
+
+Every factory accepts an optional schema type name. Names bind directly to the
+host's runtime schema: `createBoldTool("strong")`, `createItalicTool("em")`, or
+`createCodeBlockTool("pre")` do not create aliases or install schema types.
+Register only definitions whose types exist in the host schema.
+
+| Factory                    | Default type      | Behavior                                                                                            |
+| -------------------------- | ----------------- | --------------------------------------------------------------------------------------------------- |
+| `createDocumentTool`       | `doc`             | Child creation and matched edits; no removal, siblings, or document creation                        |
+| `createTextTool`           | `text`            | Special text construction, text edits/removal/marks; no attributes or children                      |
+| `createParagraphTool`      | `paragraph`       | Generic textblock editing and creation                                                              |
+| `createHeadingTool`        | `heading`         | Generic textblock editing/creation with the host's heading attributes and validators                |
+| `createCodeBlockTool`      | `code_block`      | Text editing/creation; runtime content and mark permissions remain authoritative                    |
+| `createImageTool`          | `image`           | Leaf creation/removal/attributes, siblings, exterior text insertion, inline marking when applicable |
+| `createHardBreakTool`      | `hard_break`      | The same leaf operations for an inline break                                                        |
+| `createHorizontalRuleTool` | `horizontal_rule` | Block-leaf creation/removal/attributes and siblings; no text insertion or mark application          |
+| `createBoldTool`           | `bold`            | Generic mark application, occurrence attribute patches, and removal                                 |
+| `createItalicTool`         | `italic`          | Generic mark behavior                                                                               |
+| `createUnderlineTool`      | `underline`       | Generic mark behavior                                                                               |
+| `createStrikeTool`         | `strike`          | Generic mark behavior                                                                               |
+| `createInlineCodeTool`     | `code`            | Generic mark behavior, following the host's exclusions                                              |
+| `createLinkTool`           | `link`            | Generic mark behavior, following the host's required attributes and link validation                 |
+
+Heading and code-block factories reuse `genericNode`; mark factories reuse
+`genericMark`. There are no built-in heading-level ranges, language lists, image
+URL policies, or link URL policies. Define these through runtime schema attribute
+validators or custom operations/creation/application handlers. A code block may
+expose `applyMark` yet reject it if its schema disallows marks. Inline code removes
+excluded marks only when the host's schema declares those exclusions.
+
+Leaf presets remove `prependChild`, `appendChild`, and `replaceText`. Images and
+hard breaks expose only `before`/`after` text edges; insertion must still be inside
+an inline-content parent. An image type may be inline or block; whole image
+marking requires an inline atom, and exterior text insertion beside a block image
+fails rather than fitting text elsewhere. Horizontal rules use the block preset
+with text insertion and mark application removed.
+
+Definitions remain extensible. For example,
+`defineNodeTool({ type: "title", extends: createHeadingTool("title"), operations: { remove: false } })`
+removes heading deletion from both discovery and execution. Overrides replace the
+whole operation/input schema, and creation/application can likewise be replaced
+or disabled. Custom behavior never falls back to a hidden generic handler.
+See the [node and mark definitions](../core/README.md#node-and-mark-definitions).
+
 ## Generic node behavior
 
 `genericNode` is an unbound base for `defineNodeTool({ type, extends: genericNode })`.
@@ -90,11 +135,10 @@ Empty marking targets fail with `not_applicable`; no stored-mark behavior is imp
 `genericMark` is an unbound base. Bind it to the host's existing schema types:
 
 ```ts
-import { defineMarkTool } from "@pmrest/core"
-import { genericMark } from "@pmrest/tools-basic"
+import { createBoldTool, createLinkTool } from "@pmrest/tools-basic"
 
-const boldTool = defineMarkTool({ type: "bold", extends: genericMark })
-const linkTool = defineMarkTool({ type: "link", extends: genericMark })
+const boldTool = createBoldTool()
+const linkTool = createLinkTool()
 // Include these in createCore({ ..., markTools: [boldTool, linkTool] }).
 core.dispatchOperation(
   {
@@ -127,7 +171,7 @@ Custom definitions can override or disable either operation. A surviving exact
 owner and mark retain continuity through attribute patches; splits/merges remain
 conservative and lost labels fail on subsequent batch calls. Errors include
 `application_not_available`, `mark_not_allowed`, `mark_excluded`, and the existing
-argument/attribute errors. Concrete mark factories follow in T7.
+argument/attribute errors. The concrete mark factories above inherit this behavior.
 
 ## Controlled creation
 

@@ -218,6 +218,44 @@ export function createParagraphTool(type = "paragraph") {
   return defineNodeTool({ type, extends: genericNode })
 }
 
+export function createHeadingTool(type = "heading") {
+  return defineNodeTool({ type, extends: genericNode })
+}
+
+export function createCodeBlockTool(type = "code_block") {
+  return defineNodeTool({ type, extends: genericNode })
+}
+
+const leafNode = defineNodeTool({
+  extends: genericNode,
+  operations: {
+    prependChild: false,
+    appendChild: false,
+    replaceText: false,
+    insertText: defineNodeOperation({
+      description: "Insert text before or after this leaf, when its parent accepts inline text.",
+      input: z.strictObject({ edge: z.enum(["before", "after"]), text: z.string() }),
+      execute: insertTextAtEdge.execute,
+    }),
+  },
+})
+
+export function createImageTool(type = "image") {
+  return defineNodeTool({ type, extends: leafNode })
+}
+
+export function createHardBreakTool(type = "hard_break") {
+  return defineNodeTool({ type, extends: leafNode })
+}
+
+export function createHorizontalRuleTool(type = "horizontal_rule") {
+  return defineNodeTool({
+    type,
+    extends: leafNode,
+    operations: { insertText: false, applyMark: false },
+  })
+}
+
 export function createTextTool(type = "text") {
   return defineNodeTool({
     type,

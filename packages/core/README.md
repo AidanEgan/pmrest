@@ -168,10 +168,11 @@ uses `run NAME --snapshot ID --args JSON` and `run-batch --file PATH|-`. Core it
 
 ## Node and mark definitions
 
-T1-T6 of the [node and mark tools plan](../../docs/tool-extensions.md#implementation-milestones)
+T1-T7 of the [node and mark tools plan](../../docs/tool-extensions.md#implementation-milestones)
 are implemented: define, register, and execute type-specific operations locally,
 including controlled creation, text matching, and generic node/mark behavior from
-`tools-basic`, plus type/receiver discovery and HTTP/CLI receiver commands.
+`tools-basic`, its common factory collection, type/receiver discovery, and HTTP/CLI
+receiver commands.
 Registered type operations are not added to `listTools()` and cannot be executed
 through the existing named-tool APIs.
 

@@ -1,7 +1,7 @@
 # Node and mark tools
 
-Status: T1-T6 (definitions, references, generic nodes/marks, discovery, and
-HTTP/CLI receiver commands) are implemented. T7-T8 remain planned.
+Status: T1-T7 (definitions, references, generic nodes/marks, discovery, HTTP/CLI
+receiver commands, and common factories) are implemented. T8 remains planned.
 This plan follows the completed [reference-targeting work](reference-targeting.md).
 It changes tool registration, dispatch, discovery, and the basic tool collection;
 it does not install a new ProseMirror schema or introduce durable drafts.
@@ -50,6 +50,7 @@ T4 adds shared text selectors/resolvers, `replaceText`, node `applyMark`, and
 `genericMark` application/occurrence operations. T5 adds type-drilldown `tool`
 descriptors and snapshot-scoped `readOperations` receiver discovery. T6 connects
 receiver discovery and staged execution to HTTP/CLI and migrates the example.
+T7 adds the common opt-in factories listed below, preserving host schema ownership.
 See the [core registration API](../packages/core/README.md#node-and-mark-definitions).
 
 Keep that execution machinery. Add type-directed operation lookup ahead of it,
@@ -78,9 +79,8 @@ not extra schema types to register. Creation and mark-application behavior can
 also be inherited, replaced, or explicitly disabled; no hidden generic fallback
 runs when a derived definition disables them.
 
-The definition helpers and generic node/mark bases below are implemented.
-Document/text/paragraph factories are available; concrete mark factories remain
-later work:
+The definition helpers, generic bases, and common node/mark factories below are
+implemented. Consumers can derive them to add, override, or remove behavior:
 
 ```ts
 const paragraph = defineNodeTool({
@@ -688,6 +688,28 @@ This is the first end-to-end milestone for the new model; T1-T5 are local
 foundations, with existing CLI flows kept usable throughout.
 
 ### T7: Common basic definitions
+
+Status: **complete**. Added heading, code block, image, hard break, horizontal
+rule, bold, italic, underline, strike, inline code, and link factories alongside
+document/text/paragraph. Each binds the requested host schema name and reuses
+inherited behavior. Leaf presets suppress child editing/replacement and expose
+only exterior text edges. The horizontal-rule block preset also suppresses text
+insertion and mark application. Image applicability follows inline/block schema
+flags. Runtime validators and mark permissions/exclusions retain ownership; the
+factories install no types, impose no heading/URL policy, and infer no aliases.
+The example now uses the bold/link factories with its actual `strong`/`link` names.
+
+Twenty-nine focused unit tests exercise every factory with default/alternate
+names, creation/application, discovery, validation failures, patches/removal,
+root/text/leaf differences, code-block permissions, block images, schema-owned
+exclusions, and consumer operation/creation/application overrides. Three real-CLI
+scenarios cover mixed relative creation/removal, attributes, formatting, surviving
+references, rollback, and new targets addressed only after receiving their labels.
+Override discovery and execution agree through the CLI as well as core.
+
+All 257 Vitest tests, both Go suites, lint/formatting, generated-contract checks,
+typechecking, Go vet, and builds pass. The built example also passes discovery
+of its `strong` binding and link application through the real CLI.
 
 Deliver the full initial [basic definition collection](#basic-definitions):
 heading, code block, image, hard break, horizontal rule, bold, italic, underline,

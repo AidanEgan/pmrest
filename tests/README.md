@@ -155,3 +155,10 @@ marked atoms, relative creation, custom approval, mixed node/mark batches,
 rollback, host plugins, and named single-call compatibility at real CLI boundaries.
 Use `harness.cli(["run-batch", "--file", "-"], JSON.stringify({ snapshot, calls }))`
 for stdin batches. All receiver single calls use the same staged HTTP contract.
+
+`fixtures/basic-definitions.ts` binds the full basic collection to representative
+schemas with default and alternate names. Runtime validators control heading
+levels, code languages, image paths, and links. `unit/basic-definitions.test.ts`
+checks every factory, and `integration/basic-definitions-cli.test.ts` exercises
+mixed batches, consumer overrides, rollback, and post-read targeting of newly
+created occurrences through the actual CLI.

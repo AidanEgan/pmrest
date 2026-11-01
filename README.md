@@ -179,7 +179,10 @@ The TypeScript compiler remains pinned to 5.9.3 for generator compatibility.
 
 Core supports registered node/mark definitions with inherited, overridden, or
 removed operations. `@pmrest/tools-basic` provides generic behavior and
-initial document/text/paragraph factories. Register these explicitly with
+factories for document/text/paragraph, heading, code block, image, hard break,
+horizontal rule, and common marks (bold, italic, underline, strike, inline code,
+link). Each binds an existing schema type and uses the host's validation and
+permissions. Register these explicitly with
 `createCore({ nodeTools, markTools })`; core installs no default editing tools.
 See [node and mark definitions](packages/core/README.md#node-and-mark-definitions).
 
@@ -208,10 +211,10 @@ The next editing milestone is documented in the
 schema type, reference-directed commands, `@d1`, text matching, and expanded
 basic definitions. Definition helpers, registration, local receiver execution,
 controlled node creation/basic node operations, text matching/marks, operation
-discovery, and T6's receiver HTTP/CLI commands are implemented. See the
+discovery, receiver HTTP/CLI commands, and T7's common factories are implemented. See the
 [core registration API](packages/core/README.md#node-and-mark-definitions).
-The example uses registered receiver definitions; common definition factories
-continue in T7.
+The example uses registered receiver definitions and bold/link factories.
+Structural wrapping/conversion remains T8.
 
 ## Linting and formatting
 

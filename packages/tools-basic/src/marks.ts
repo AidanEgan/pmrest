@@ -109,3 +109,27 @@ export const genericMark = defineMarkTool({
     },
   }),
 })
+
+export function createBoldTool(type = "bold") {
+  return defineMarkTool({ type, extends: genericMark })
+}
+
+export function createItalicTool(type = "italic") {
+  return defineMarkTool({ type, extends: genericMark })
+}
+
+export function createUnderlineTool(type = "underline") {
+  return defineMarkTool({ type, extends: genericMark })
+}
+
+export function createStrikeTool(type = "strike") {
+  return defineMarkTool({ type, extends: genericMark })
+}
+
+export function createInlineCodeTool(type = "code") {
+  return defineMarkTool({ type, extends: genericMark })
+}
+
+export function createLinkTool(type = "link") {
+  return defineMarkTool({ type, extends: genericMark })
+}
