@@ -6,8 +6,10 @@ import {
   createParagraphTool,
   createTextTool,
   genericNode,
+} from "@pmrest/tools-basic/nodes"
+import {
   genericMark,
-} from "@pmrest/tools-basic"
+} from "@pmrest/tools-basic/marks"
 import * as z from "zod"
 
 export const receiverSchema = new Schema({

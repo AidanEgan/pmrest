@@ -376,8 +376,8 @@ Batch errors retain the zero-based call index and include target/operation data.
 ## Basic definitions
 
 Use [ProseKit's basic bundle](https://github.com/prosekit/prosekit/blob/master/packages/basic/src/index.ts)
-as a feature checklist, not a runtime dependency. `@pmrest/tools-basic` exports
-opt-in factories bound to host schema names. Factories must not install schema
+as a feature checklist, not a runtime dependency. `@pmrest/tools-basic/nodes`
+and `@pmrest/tools-basic/marks` export opt-in factories bound to host schema names. Factories must not install schema
 types or assume that every host uses names such as `bold` rather than `strong`.
 Most factories should reuse generic operations; add specialized behavior only
 when semantics differ. Discover available methods and creation inputs per type.

@@ -62,7 +62,8 @@ envelope is reserved for future editing work.
 Tools are opt-in definitions with a name, optional description, Zod input schema, and
 synchronous `execute({ state, refs }, args)` handler returning a ProseMirror transaction.
 Use `defineTool` to infer handler argument types from the input schema. Optional
-common node/mark definitions live in `@pmrest/tools-basic`.
+common node/mark definitions live in `@pmrest/tools-basic/nodes` and
+`@pmrest/tools-basic/marks`, respectively.
 
 Definitions may also supply prototype methods, such as a class instance's
 `execute` method. The helper preserves that handler and its original receiver.

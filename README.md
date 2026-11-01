@@ -178,7 +178,8 @@ Type checking includes test code separately from package project builds.
 The TypeScript compiler remains pinned to 5.9.3 for generator compatibility.
 
 Core supports registered node/mark definitions with inherited, overridden, or
-removed operations. `@pmrest/tools-basic` provides generic behavior and
+removed operations. `@pmrest/tools-basic/nodes` and `@pmrest/tools-basic/marks`
+provide generic behavior and
 factories for document/text/paragraph, heading, code block, image, hard break,
 horizontal rule, and common marks (bold, italic, underline, strike, inline code,
 link). Each binds an existing schema type and uses the host's validation and

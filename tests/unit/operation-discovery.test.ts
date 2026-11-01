@@ -15,7 +15,8 @@ import {
 } from "@pmrest/core"
 import type { NodeToolDefinition, MarkToolDefinition, NodeOperation } from "@pmrest/core"
 import { ReadOperationsResponseSchema } from "@pmrest/core/protocol"
-import { createParagraphTool, createTextTool, genericNode, genericMark } from "@pmrest/tools-basic"
+import { createParagraphTool, createTextTool, genericNode } from "@pmrest/tools-basic/nodes"
+import { genericMark } from "@pmrest/tools-basic/marks"
 
 const schema = new Schema({
   topNode: "article",

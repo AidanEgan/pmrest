@@ -1,7 +1,7 @@
 import { expect } from "vitest"
 import * as z from "zod"
 import { defineNodeTool, defineNodeCreation, defineNodeOperation } from "@pmrest/core"
-import { createHeadingTool } from "@pmrest/tools-basic"
+import { createHeadingTool } from "@pmrest/tools-basic/nodes"
 import type { OperationCall } from "@pmrest/core"
 import type { ReadDocumentResponse } from "@pmrest/core/protocol"
 import type { Harness } from "../helpers/harness.js"

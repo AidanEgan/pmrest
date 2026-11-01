@@ -115,7 +115,7 @@ remain deferred.
 - `dispatchTools` stages sequential calls without plugins and dispatches once on
   success, reporting the failing index/cause without publishing partial edits.
   Metadata merging and tools depending on plugin state are unsupported in batches.
-- Optional `@pmrest/tools-basic` workspace with `insertText` (`text.insert`).
+- Optional `@pmrest/tools-basic/nodes` definitions with `insertText` (`text.insert`).
 - Core tests for execution, marks, argument validation, duplicate/unknown tools,
   custom tools with multiple steps, and unrelated transaction rejection.
 

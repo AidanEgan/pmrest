@@ -12,7 +12,7 @@ import {
   createParagraphTool,
   createTextTool,
   genericNode,
-} from "@pmrest/tools-basic"
+} from "@pmrest/tools-basic/nodes"
 import { createTypeToolRegistry } from "../../packages/core/src/type-tools.js"
 
 const schema = new Schema({

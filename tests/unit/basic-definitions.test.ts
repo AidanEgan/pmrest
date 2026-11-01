@@ -21,13 +21,15 @@ import {
   createImageTool,
   createHardBreakTool,
   createHorizontalRuleTool,
+} from "@pmrest/tools-basic/nodes"
+import {
   createBoldTool,
   createItalicTool,
   createUnderlineTool,
   createStrikeTool,
   createInlineCodeTool,
   createLinkTool,
-} from "@pmrest/tools-basic"
+} from "@pmrest/tools-basic/marks"
 import {
   basicDefinitions,
   defaultNames,

@@ -5,9 +5,11 @@ import {
   createParagraphTool,
   createTextTool,
   genericNode,
+} from "@pmrest/tools-basic/nodes"
+import {
   createBoldTool,
   createLinkTool,
-} from "@pmrest/tools-basic"
+} from "@pmrest/tools-basic/marks"
 import { createExampleState } from "./document.mjs"
 
 let state = createExampleState()

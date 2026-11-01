@@ -6,7 +6,7 @@ you intend to edit or create, including `text` for text insertion/shorthand.
 
 ```ts
 import { createCore } from "@pmrest/core"
-import { createDocumentTool, createParagraphTool, createTextTool } from "@pmrest/tools-basic"
+import { createDocumentTool, createParagraphTool, createTextTool } from "@pmrest/tools-basic/nodes"
 
 const core = createCore({
   getState: () => editorState,
@@ -135,7 +135,7 @@ Empty marking targets fail with `not_applicable`; no stored-mark behavior is imp
 `genericMark` is an unbound base. Bind it to the host's existing schema types:
 
 ```ts
-import { createBoldTool, createLinkTool } from "@pmrest/tools-basic"
+import { createBoldTool, createLinkTool } from "@pmrest/tools-basic/marks"
 
 const boldTool = createBoldTool()
 const linkTool = createLinkTool()

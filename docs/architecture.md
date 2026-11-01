@@ -128,8 +128,9 @@ stage 1 labels.
 
 `defineTool({ name, description?, input, execute })` defines a synchronous tool.
 `createCore({ getState, tools })` snapshots explicitly installed definitions and
-rejects duplicate names. No tools are installed by default. `@pmrest/tools-basic`
-provides opt-in node/mark behavior and controlled creation. No named text tool is shipped.
+rejects duplicate names. No tools are installed by default. `@pmrest/tools-basic/nodes`
+and `@pmrest/tools-basic/marks` provide opt-in node/mark behavior and controlled
+creation. No named text tool is shipped.
 
 The [node and mark tools plan](tool-extensions.md) evolves this model. Its T1
 definition/registration helpers and T2 local receiver dispatch are implemented:
