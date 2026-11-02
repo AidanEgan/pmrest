@@ -169,11 +169,11 @@ uses `run NAME --snapshot ID --args JSON` and `run-batch --file PATH|-`. Core it
 
 ## Node and mark definitions
 
-T1-T7 of the [node and mark tools plan](../../docs/tool-extensions.md#implementation-milestones)
+T1-T8 of the [node and mark tools plan](../../docs/tool-extensions.md#implementation-milestones)
 are implemented: define, register, and execute type-specific operations locally,
 including controlled creation, text matching, and generic node/mark behavior from
 `tools-basic`, its common factory collection, type/receiver discovery, and HTTP/CLI
-receiver commands.
+receiver commands and structural block operations.
 Registered type operations are not added to `listTools()` and cannot be executed
 through the existing named-tool APIs.
 
@@ -246,6 +246,17 @@ resolved occurrence. `position` is the document insertion point or null for
 detached descendants, whose parent may be an incomplete construction shell.
 The `NodeCreator` and `NodeCreationLocation` types describe this contract.
 
+Structural operations can also pass `source` in the location/context. The
+exported `NodeCreationSource` is `{ kind: "wrap", nodes: readonly Node[] }` or
+`{ kind: "convert", node: Node }`. The existing requested type's creator parses
+arguments and runs normally; there is no alternate construction fallback. Core
+requires the returned content to equal the original nodes (wrap) or original
+node content (conversion), and conversion node marks to remain identical.
+Otherwise it throws `content_not_preserved`. Custom creators must explicitly
+handle `source` or reject it. This lets creators control structural creation
+without rebuilding existing children or bypassing their destination policy.
+See [basic structural operations](../tools-basic/README.md#structural-blocks).
+
 Node-operation contexts also provide `applyMark(type, args, { from, to })`. It
 requires an enabled registered application handler, parses its arguments, resolves
 inline targets, and delegates to that handler. Return its transaction or
@@ -304,8 +315,8 @@ edits; deleted or ambiguous targets fail without publishing earlier calls.
 `cause`. New local errors distinguish `unregistered_type`,
 `operation_not_available`, and `invalid_arguments`; reference, snapshot, schema,
 and transaction errors reuse the existing checks. No named-tool fallback occurs.
-Root operations use the actual top-node type, with `remove`, `insertBefore`, and
-`insertAfter` rejected as `not_applicable`.
+Root operations use the actual top-node type, with `remove`, `insertBefore`,
+`insertAfter`, `wrap`, `lift`, and `convertTo` rejected as `not_applicable`.
 
 Local calls accept `args: unknown` so custom Zod schemas can parse runtime values.
 The protocol's `OperationCallSchema` is JSON-only; it is generated for future
@@ -412,8 +423,8 @@ const result = core.readOperations("@n1", { snapshot })
 actual node/mark type, including an atom or the root's custom top-node type.
 Its `tool` has status, optional description, and effective operations; creation
 and application inputs belong to schema-type drilldowns, since they describe
-constructing new instances. Root receiver discovery suppresses the removal/sibling
-operations that core always rejects. Other applicability checks remain at
+constructing new instances. Root receiver discovery suppresses the removal,
+sibling, and structural block operations that core always rejects. Other applicability checks remain at
 execution; discovery does not filter by content, selection, or custom predicates.
 It does not dispatch, relabel, or refresh snapshot scope. Unknown/malformed labels,
 stale snapshots, and registry/schema mismatches use the existing execution errors.

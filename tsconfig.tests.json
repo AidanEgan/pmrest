@@ -11,7 +11,7 @@
     "noEmit": true,
     "paths": {
       "@pmrest/tools-basic/nodes": ["./packages/tools-basic/src/nodes.ts"],
-            "@pmrest/tools-basic/marks": ["./packages/tools-basic/src/marks.ts"],
+      "@pmrest/tools-basic/marks": ["./packages/tools-basic/src/marks.ts"],
       "@pmrest/core": ["./packages/core/src/index.ts"],
       "@pmrest/core/protocol": ["./packages/core/src/protocol.ts"],
       "@pmrest/server-vanilla": ["./packages/server-vanilla/src/index.ts"]

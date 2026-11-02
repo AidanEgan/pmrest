@@ -49,6 +49,7 @@ Register only definitions whose types exist in the host schema.
 | `createParagraphTool`      | `paragraph`       | Generic textblock editing and creation                                                              |
 | `createHeadingTool`        | `heading`         | Generic textblock editing/creation with the host's heading attributes and validators                |
 | `createCodeBlockTool`      | `code_block`      | Text editing/creation; runtime content and mark permissions remain authoritative                    |
+| `createBlockquoteTool`     | `blockquote`      | Generic block-container creation, attributes, wrapping/lifting, and conversion                      |
 | `createImageTool`          | `image`           | Leaf creation/removal/attributes, siblings, exterior text insertion, inline marking when applicable |
 | `createHardBreakTool`      | `hard_break`      | The same leaf operations for an inline break                                                        |
 | `createHorizontalRuleTool` | `horizontal_rule` | Block-leaf creation/removal/attributes and siblings; no text insertion or mark application          |
@@ -94,9 +95,13 @@ Its inherited operations are:
 | `replaceText`                  | `{ "text": "Hi", "match"?: { "text": "Hello", "occurrence"?: 2, "before"?: "", "after"?: "" } }` | Replace whole text-only content or an exact match; never silently delete atoms                                         |
 | `applyMark`                    | `{ "type": "link", "attrs"?: { "href": "/page" }, "match"?: { "text": "Hello" } }`               | Apply the requested registered mark; whole textblocks include inline atoms                                             |
 | `insertText`                   | `{ "edge": "start" or "end" or "before" or "after", "text": "Hello" }`                           | Create text at a semantic edge inside inline content, inheriting marks at that point                                   |
+| `wrap`                         | `{ "type": "blockquote", "args"?: {}, "targets"?: [{ "ref": "@n1" }] }`                          | Wrap this block or explicit contiguous siblings in one registered container                                            |
+| `lift`                         | `{ "targets"?: [{ "ref": "@n1" }] }`                                                             | Lift blocks one level, splitting their parent when needed                                                              |
+| `convertTo`                    | `{ "type": "heading", "args"?: { "attrs": { "level": 2 } } }`                                    | Change one block's type using the destination creator, retaining exact content and marks                               |
 
-Document presets remove `remove` and sibling operations and disable creation of
-another document. Text presets remove attribute patches and child insertion.
+Document presets remove `remove`, sibling and structural block operations, and
+disable creation of another document. Text presets remove attribute patches,
+child insertion, and structural block operations. Leaf presets disable conversion.
 Other schema types can derive the generic base and remove or override operations
 as needed. Generic interior editing of atoms fails even for non-leaf atoms; an
 application can explicitly override an operation to support its internal model.
@@ -113,6 +118,55 @@ content, or invent filler. Placement must satisfy the actual parent schema.
 Removing the sole required paragraph therefore fails. Empty text insertion is a
 successful no-op. A custom text creator's returned marks take precedence over
 inherited insertion marks.
+
+## Structural blocks
+
+Register `createBlockquoteTool()` from `@pmrest/tools-basic/nodes` against a host
+blockquote type (typically a block container with `content: "block+"`). It is an
+opt-in generic container; the factory installs no schema. `wrap`, `lift`, and
+`convertTo` are inherited by generic node definitions, including paragraphs,
+headings, and code blocks. Definitions can override or disable them normally.
+
+`wrap` and `lift` operate on the receiver alone unless `targets` supplies a
+nonempty list of `{ ref }` selectors. The first must be the receiver; all targets
+must be distinct, contiguous siblings in document order. They use the current
+staged document. No positions, inferred selections, extra wrappers, or filler
+are accepted. Wrapping creates exactly the requested container. Lifting moves
+the selected blocks exactly one parent level, splitting that parent if needed;
+its remaining children, attributes, and node marks are retained. A required
+parent/outer-parent constraint can reject the lift.
+
+Wrapping/conversion pass `args` (default `{}`) to the destination's registered
+creator; discover its input using `get schema nodes TYPE`. Existing content is
+supplied internally through `NodeCreationContext.source`: `{ kind: "wrap", nodes }`
+or `{ kind: "convert", node }`. Custom creators must explicitly return the
+preserved content; core rejects changed content or conversion node marks with
+`content_not_preserved`. Disabled/missing creators fail normally. Preserved
+children keep their marks/attributes and never rerun their own creators. This
+also works for existing unregistered child types.
+
+The generic creator rejects `text`/`content` arguments during structural creation.
+For conversion, it preserves source attributes also declared by the destination,
+patches supplied attributes, and uses destination defaults for new fields.
+Source-only attributes are omitted. All resulting attributes, content, and marks
+must pass the destination and parent schema; there is no stripping of marks,
+hard-break/newline normalization, or inferred content transformation. Custom
+creators own attribute policy and can require different arguments or reject
+structural creation entirely.
+
+The root and inline nodes cannot use structural block operations. Non-atomic,
+non-leaf blocks can convert; opaque block atoms can wrap/lift only as whole nodes.
+Generic structural operations cannot enter an atom or move/convert an existing
+isolating node. A lift cannot cross an isolating parent. Wrapping or converting
+ordinary blocks inside an isolating container is permitted.
+
+Gap-preserving ProseMirror steps retain exact moved descendant references during
+a batch. Removed or split wrappers lose their old label. A type-changing
+conversion invalidates the old block label while retaining exact descendants;
+same-type attribute conversion can retain the block. New wrappers and split
+remainders are targetable after readback. A later invalid reference rolls back
+the whole staged batch. Lists, tables, automatic fitting, and multi-level lifts
+remain outside these operations.
 
 ## Text matching and marks
 
@@ -227,6 +281,6 @@ pmrest run '@n1' insertText --snapshot ID_FROM_GET --args '{"edge":"end","text":
 
 Remote single calls are one-element staged batches. Use the returned snapshot
 and labels for subsequent requests. The example registers document, paragraph,
-text, mention, strong, and link definitions. The former named `insertText` export
+heading, blockquote, text, mention, strong, and link definitions. The former named `insertText` export
 and shipped `text.insert` tool have been removed. Application-wide named tools
 remain available through explicit `defineTool` registrations in core.

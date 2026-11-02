@@ -4,7 +4,7 @@ The scaffold, document read, schema discovery, and local tool execution are
 implemented, along with single-tool and batch HTTP/CLI dispatch. Draft lifecycle milestones below remain future
 work, not implemented functionality or a stable public API.
 
-## Current work: node and mark tools — T1-T7 complete
+## Current work: node and mark tools — T1-T8 complete
 
 See the [node and mark tools plan](tool-extensions.md) for the next structural
 change and basic tool expansion. Existing named-tool APIs below describe the
@@ -15,7 +15,8 @@ Receiver HTTP/CLI discovery and execution are implemented in T6. The example
 uses receiver definitions, and the shipped named `text.insert` alias is removed;
 old named-tool sections below record earlier milestones and remain supported for
 explicit application registrations. T7 adds the full initial common factory
-collection; structural wrapping/conversion remains T8.
+collection. T8 adds blockquote creation, reference-directed `wrap`/`lift`, and
+lossless `convertTo` through the destination's registered creator.
 
 - Register node/mark definitions with inherited, overridden, added, or removed
   operations and dispatch through the referenced receiver's schema type.
@@ -24,11 +25,11 @@ collection; structural wrapping/conversion remains T8.
 - Extend discovery, staged execution, HTTP/Go contracts, CLI input, and harness
   checks while retaining snapshot and reference continuity guarantees.
 - Expand opt-in basic definitions for common text, block, atom, and mark types;
-  follow with structural wrapping/conversion and dedicated list/table work.
+  support structural wrapping/conversion. Dedicated list/table work follows.
 
 The [implementation milestones](tool-extensions.md#implementation-milestones)
 have explicit scope, affected components, dependencies, and completion checks.
-**T1-T3 are complete; T4-T8 are not started.** T1 adds typed definition helpers,
+**T1-T8 are complete.** T1 adds typed definition helpers,
 inheritance, immutable effective registries, schema bindings, and explicit
 `nodeTools`/`markTools` core registration. T2 adds local receiver transactions,
 single/batch dispatch, indexed errors, and `@d1`, with regenerated TS/Go contracts

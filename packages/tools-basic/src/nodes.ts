@@ -14,6 +14,7 @@ import { ReplaceStep } from "prosemirror-transform"
 import * as z from "zod"
 import { attributes } from "./attributes.js"
 import { TextMatchSelectorSchema } from "@pmrest/core/protocol"
+import { blockOperations } from "./structure.js"
 
 const empty = z.strictObject({})
 const descriptorShape = z.object({ type: z.string().min(1) }).loose()
@@ -150,9 +151,15 @@ const create = defineNodeCreation({
       (args) => args.text === undefined || args.content === undefined,
       "Provide text or content, not both",
     ),
-  execute({ type, createNode }, { attrs = {}, text, content }) {
+  execute({ type, createNode, source }, { attrs = {}, text, content }) {
     assertKnownNodeAttributes(type, attrs)
-    const ownAttrs = Object.fromEntries(Object.entries(attrs))
+    if (source && (text !== undefined || content !== undefined))
+      throw new ToolError(
+        "invalid_arguments",
+        "Structural creation cannot supply replacement text or content",
+      )
+    // Supplied names are checked above; the runtime type drops source-only conversion fields.
+    const ownAttrs = { ...(source?.kind === "convert" ? source.node.attrs : {}), ...attrs }
     Object.setPrototypeOf(ownAttrs, null)
     if (type.isText)
       throw new ToolError("not_applicable", "Use the text tool's specialized creator")
@@ -177,7 +184,13 @@ const create = defineNodeCreation({
             createNode(childType, args, location),
           )
     try {
-      const node = type.create(ownAttrs, children)
+      // Let the host's node type construct its own Fragment (ESM/CommonJS constructors differ).
+      const preserved = source?.kind === "wrap" ? source.nodes : source?.node.content
+      const node = type.create(
+        ownAttrs,
+        preserved ?? children,
+        source?.kind === "convert" ? source.node.marks : undefined,
+      )
       node.check()
       return node
     } catch (cause) {
@@ -201,6 +214,7 @@ export const genericNode = defineNodeTool({
     insertText: insertTextAtEdge,
     replaceText,
     applyMark,
+    ...blockOperations,
   },
   create,
 })
@@ -210,7 +224,14 @@ export function createDocumentTool(type = "doc") {
     type,
     extends: genericNode,
     create: false,
-    operations: { remove: false, insertBefore: false, insertAfter: false },
+    operations: {
+      remove: false,
+      insertBefore: false,
+      insertAfter: false,
+      wrap: false,
+      lift: false,
+      convertTo: false,
+    },
   })
 }
 
@@ -226,12 +247,17 @@ export function createCodeBlockTool(type = "code_block") {
   return defineNodeTool({ type, extends: genericNode })
 }
 
+export function createBlockquoteTool(type = "blockquote") {
+  return defineNodeTool({ type, extends: genericNode })
+}
+
 const leafNode = defineNodeTool({
   extends: genericNode,
   operations: {
     prependChild: false,
     appendChild: false,
     replaceText: false,
+    convertTo: false,
     insertText: defineNodeOperation({
       description: "Insert text before or after this leaf, when its parent accepts inline text.",
       input: z.strictObject({ edge: z.enum(["before", "after"]), text: z.string() }),
@@ -260,7 +286,14 @@ export function createTextTool(type = "text") {
   return defineNodeTool({
     type,
     extends: genericNode,
-    operations: { setAttrs: false, prependChild: false, appendChild: false },
+    operations: {
+      setAttrs: false,
+      prependChild: false,
+      appendChild: false,
+      wrap: false,
+      lift: false,
+      convertTo: false,
+    },
     create: defineNodeCreation({
       input: z.strictObject({ text: z.string().min(1) }),
       execute({ state, type }, { text }) {

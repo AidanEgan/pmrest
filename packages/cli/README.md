@@ -119,5 +119,32 @@ failure leaves the host document unchanged. Errors include zero-based `callIndex
 Named batches use `{ name, args }` calls and report `toolName` instead. Each batch
 uses one call shape; mixed node/mark receiver calls are supported, while mixing
 named and receiver shapes is rejected.
+
+With the basic block definitions registered, the same interface supports
+`wrap`, `lift`, and `convertTo`. For example, using a paragraph label and the
+snapshot from `get`, a batch can wrap it, lift it back out, then convert it:
+
+```json
+{
+  "snapshot": "ID_FROM_GET",
+  "calls": [
+    { "target": "@n1", "operation": "wrap", "args": { "type": "blockquote" } },
+    { "target": "@n1", "operation": "lift", "args": {} },
+    {
+      "target": "@n1",
+      "operation": "convertTo",
+      "args": { "type": "heading", "args": { "attrs": { "level": 2 } } }
+    }
+  ]
+}
+```
+
+`wrap`/`lift` can specify `targets: [{ "ref": "@n1" }, { "ref": "@n3" }]` for
+explicit contiguous sibling blocks; the first must be the receiver. `wrap` and
+`convertTo` pass their nested `args` to the destination's registered creator.
+Discover that schema with `get schema nodes TYPE`. Converted block labels and
+removed/split wrapper labels cannot be reused later in that batch; surviving
+descendants can. See [the structural contracts](../tools-basic/README.md#structural-blocks).
+
 Successful output is the current `{ snapshot, document }` envelope. Host dispatch
 and readback failures can occur after publication; read again before retrying.

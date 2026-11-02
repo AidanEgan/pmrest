@@ -4,12 +4,11 @@ import {
   createDocumentTool,
   createParagraphTool,
   createTextTool,
+  createHeadingTool,
+  createBlockquoteTool,
   genericNode,
 } from "@pmrest/tools-basic/nodes"
-import {
-  createBoldTool,
-  createLinkTool,
-} from "@pmrest/tools-basic/marks"
+import { createBoldTool, createLinkTool } from "@pmrest/tools-basic/marks"
 import { createExampleState } from "./document.mjs"
 
 let state = createExampleState()
@@ -19,6 +18,8 @@ const core = createCore({
     createDocumentTool(),
     createParagraphTool(),
     createTextTool(),
+    createHeadingTool(),
+    createBlockquoteTool(),
     defineNodeTool({
       type: "mention",
       extends: genericNode,

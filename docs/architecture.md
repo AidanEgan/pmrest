@@ -146,7 +146,13 @@ HTTP/CLI commands are implemented in T6 through `/operations/:target` and staged
 `/execute` receiver batches, including one-call submissions. Existing named-tool
 execution remains available as a separate opt-in path. T7 adds the common node/mark
 factories, reusing generic behavior and leaving schema validators and mark
-permissions/exclusions on the host.
+permissions/exclusions on the host. T8 adds blockquotes and reference-directed
+`wrap`, `lift`, and `convertTo`. Structural creation delegates to the destination's
+registered creator with `NodeCreationContext.source`; core requires exact content
+preservation (and conversion node marks), so a custom creator can reject or
+validate it without generic construction bypasses. Gap-preserving steps retain
+exact descendant references; split/removed wrappers and replaced types invalidate
+their labels. Incompatible content is rejected without fitting or mark stripping.
 
 `core.createTransaction(name, args, { snapshot })` parses arguments through the tool's Zod schema, reads
 fresh state, invokes the handler, and validates the transaction's base document

@@ -1,4 +1,5 @@
 import type { EditorState, Transaction } from "prosemirror-state"
+import { Fragment, Mark } from "prosemirror-model"
 import type { Node } from "prosemirror-model"
 import * as z from "zod"
 import {
@@ -88,6 +89,7 @@ export type {
   NodeCreator,
   MarkApplicator,
   NodeCreationLocation,
+  NodeCreationSource,
   NodeToolDefinition,
   MarkToolDefinition,
 } from "./type-tools.js"
@@ -136,7 +138,14 @@ export interface Core {
 }
 
 const localOperationCallSchema = OperationCallSchema.extend({ args: z.unknown() })
-const rootUnavailableOperations = new Set(["remove", "insertBefore", "insertAfter"])
+const rootUnavailableOperations = new Set([
+  "remove",
+  "insertBefore",
+  "insertAfter",
+  "wrap",
+  "lift",
+  "convertTo",
+])
 
 export function createCore({
   getState,
@@ -224,7 +233,7 @@ export function createCore({
         parseToolInput(tool.apply, args),
       )
     }
-    const createNode: NodeCreator = (name, args, { parent, position }) => {
+    const createNode: NodeCreator = (name, args, { parent, position, source }) => {
       const tool = typeRegistry?.node(name)
       if (!tool) throw new ToolError("unregistered_type", `No node tool registered for ${name}`)
       if (!tool.create)
@@ -244,7 +253,7 @@ export function createCore({
         )
       }
       const node = tool.create.execute(
-        { state, refs, type, parent, position, createNode },
+        { state, refs, type, parent, position, ...(source ? { source } : {}), createNode },
         parseToolInput(tool.create, args),
       )
       if (!node || node.type !== type || typeof node.check !== "function") {
@@ -254,6 +263,19 @@ export function createCore({
         )
       }
       node.check()
+      if (source) {
+        const content =
+          source.kind === "wrap" ? Fragment.fromArray([...source.nodes]) : source.node.content
+        if (
+          !node.content.eq(content) ||
+          (source.kind === "convert" && !Mark.sameSet(node.marks, source.node.marks))
+        ) {
+          throw new ToolError(
+            "content_not_preserved",
+            "Structural creation must preserve existing content and conversion node marks",
+          )
+        }
+      }
       return node
     }
     let result: Transaction | ToolResult
@@ -286,7 +308,7 @@ export function createCore({
       if (receiver.position === null && rootUnavailableOperations.has(parsed.operation)) {
         throw new ToolError(
           "not_applicable",
-          "The document root cannot be removed or given siblings",
+          `Operation ${parsed.operation} is unavailable on the document root`,
         )
       }
       const operation = tool.operations[parsed.operation]

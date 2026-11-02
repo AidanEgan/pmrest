@@ -28,12 +28,19 @@ export interface NodeCreationContext extends ToolContext {
   readonly parent: Node
   /** Document insertion point, or null when constructing detached descendants. */
   readonly position: number | null
+  /** Existing content for structural creation; handlers must preserve it exactly. */
+  readonly source?: NodeCreationSource
   readonly createNode: NodeCreator
 }
+
+export type NodeCreationSource =
+  | { readonly kind: "wrap"; readonly nodes: readonly Node[] }
+  | { readonly kind: "convert"; readonly node: Node }
 
 export interface NodeCreationLocation {
   readonly parent: Node
   readonly position: number | null
+  readonly source?: NodeCreationSource
 }
 
 export type NodeCreator = (type: string, args: unknown, location: NodeCreationLocation) => Node

@@ -1,7 +1,7 @@
 # Node and mark tools
 
-Status: T1-T7 (definitions, references, generic nodes/marks, discovery, HTTP/CLI
-receiver commands, and common factories) are implemented. T8 remains planned.
+Status: T1-T8 (definitions, references, generic nodes/marks, discovery, HTTP/CLI
+receiver commands, common factories, and structural block operations) are implemented.
 This plan follows the completed [reference-targeting work](reference-targeting.md).
 It changes tool registration, dispatch, discovery, and the basic tool collection;
 it does not install a new ProseMirror schema or introduce durable drafts.
@@ -51,6 +51,7 @@ T4 adds shared text selectors/resolvers, `replaceText`, node `applyMark`, and
 descriptors and snapshot-scoped `readOperations` receiver discovery. T6 connects
 receiver discovery and staged execution to HTTP/CLI and migrates the example.
 T7 adds the common opt-in factories listed below, preserving host schema ownership.
+T8 adds blockquotes, explicit sibling wrapping/lifting, and lossless block conversion.
 See the [core registration API](../packages/core/README.md#node-and-mark-definitions).
 
 Keep that execution machinery. Add type-directed operation lookup ahead of it,
@@ -400,9 +401,9 @@ uses existing URLs/asset IDs; uploads and other external writes are out of scope
 Text factories use ProseMirror text construction with its special requirements;
 do not treat text like an ordinary node with empty content.
 
-Follow with blockquote creation and explicit wrap/lift operations, and block-type
-conversion where source/destination behavior permits it. Conversions validate
-destination content/attributes and fail without silently discarding content.
+Blockquote creation, explicit wrap/lift operations, and block-type conversion
+are implemented in T8 where source/destination behavior permits them. Conversions
+validate destination content/attributes and fail without silently discarding content.
 
 Lists and tables are subsequent dedicated increments. Lists need explicit schema
 contracts/adapters: [ProseKit uses a flat-list model](https://prosekit.dev/extensions/list/),
@@ -418,8 +419,7 @@ operations over toggles with mixed-selection semantics.
 
 ## Implementation milestones
 
-T1-T3 are **complete**; T4-T8 are **not started**. Complete them in order; each should
-leave a working, checked repository. The detailed contracts above remain authoritative.
+T1-T8 are **complete**. The detailed contracts above remain authoritative.
 Use these stable IDs when choosing the next implementation task, and update a
 milestone's status only after its completion checks pass.
 
@@ -732,6 +732,57 @@ Done when:
   and observe the change through both discovery and execution.
 
 ### T8: Structural block operations
+
+Status: **complete**. Added `createBlockquoteTool`, inherited `wrap`, `lift`, and
+`convertTo`, and source-aware registered creation. All edits use exact structural
+steps; preserved children never rerun creation. Destination creator inputs,
+custom validation, disabled creation, and final preservation checks apply.
+Sixteen unit tests and three real-CLI scenarios cover default/alternate schema
+names, contiguous sibling selections, split/removed wrappers, retained descendant
+references, creator rejection, node/inline marks, shared attributes, incompatible
+content, parent restrictions, isolating/atomic boundaries, and batch rollback.
+CommonJS-host coverage includes single/batched wrapping and mixed structural
+edits that preserve marked text, atoms, attributes, and descendant references.
+The example registers heading/blockquote and supports all three structural commands.
+
+All 276 Vitest tests, both Go suites, lint/formatting, generated-contract checks,
+typechecking, Go vet, and builds pass. The built example also passes blockquote
+discovery and a wrap/lift/conversion batch through the real CLI, preserving its
+formatted text and mention atom.
+
+Implementation contracts:
+
+- `@block wrap { type, args?, targets? }` wraps the receiver, or an explicit
+  nonempty ordered list of contiguous sibling node selectors (`{ ref }`). The
+  first target must be the receiver. `args` is passed to the destination's
+  registered creator (default `{}`), for example `{ attrs: { cite: "source" } }`.
+  Only the requested wrapper is created: no inferred wrappers or filler.
+- `@block lift { targets? }` lifts the same kind of selection exactly one parent
+  level. It can split that parent, preserving its attributes and remaining
+  children. If the immediate outer parent cannot accept the content, fail rather
+  than searching for a more distant destination. A top-level block cannot lift.
+- `@block convertTo { type, args? }` changes one non-atomic, non-leaf block while
+  retaining its exact content and node marks. Generic creation preserves shared
+  declared attributes, applies supplied destination attributes as patches, and
+  uses destination defaults for new fields. Source-only attributes belong to the
+  old type and are omitted. Incompatible marks/content fail rather than being
+  stripped or normalized. There is no implicit newline/hard-break conversion.
+- Wrapping/lifting can move an opaque block atom as a whole; structural operations
+  cannot enter an atom. Existing isolating nodes cannot be moved or converted by
+  these generic operations, and lifting cannot cross an isolating parent.
+  Wrapping/conversion inside an isolating container is allowed. The root cannot
+  wrap, lift, or convert. Inline receivers reject structural block operations.
+- `NodeCreationContext.source` optionally supplies the preserved nodes for a wrap
+  or the original node for a conversion. The existing registered `create` handler
+  still parses the supplied arguments and runs; disabled/unregistered creation
+  fails. Custom creators must explicitly use this source, returning identical
+  content (and identical node marks for conversion), or the operation fails.
+  Generic creation supports this context but rejects simultaneous `text` or
+  `content` descriptors. No child creation handlers rerun for preserved content.
+- Wrap/lift preserve moved descendants through ProseMirror gap mappings. A
+  removed or split wrapper loses its label; a type-changing conversion loses the
+  old receiver label while exact descendants remain available. New/split nodes
+  receive labels only on readback. Invalid later targets roll back the batch.
 
 Deliver blockquote creation, explicit wrap/lift operations, and block conversion.
 Specify their receiver/input contracts before adding handlers. Destination

@@ -180,7 +180,7 @@ The TypeScript compiler remains pinned to 5.9.3 for generator compatibility.
 Core supports registered node/mark definitions with inherited, overridden, or
 removed operations. `@pmrest/tools-basic/nodes` and `@pmrest/tools-basic/marks`
 provide generic behavior and
-factories for document/text/paragraph, heading, code block, image, hard break,
+factories for document/text/paragraph, heading, code block, blockquote, image, hard break,
 horizontal rule, and common marks (bold, italic, underline, strike, inline code,
 link). Each binds an existing schema type and uses the host's validation and
 permissions. Register these explicitly with
@@ -212,10 +212,13 @@ The next editing milestone is documented in the
 schema type, reference-directed commands, `@d1`, text matching, and expanded
 basic definitions. Definition helpers, registration, local receiver execution,
 controlled node creation/basic node operations, text matching/marks, operation
-discovery, receiver HTTP/CLI commands, and T7's common factories are implemented. See the
+discovery, receiver HTTP/CLI commands, common factories, and T8's structural block
+operations are implemented. See the
 [core registration API](packages/core/README.md#node-and-mark-definitions).
-The example uses registered receiver definitions and bold/link factories.
-Structural wrapping/conversion remains T8.
+The example uses registered receiver definitions, bold/link factories, and
+heading/blockquote definitions for `wrap`, `lift`, and `convertTo`. Destination
+creators control structural creation; incompatible content fails without stripping
+marks or nodes. Lists and tables require separate schema-specific milestones.
 
 ## Linting and formatting
 

@@ -23,9 +23,7 @@ import {
   createTextTool,
   genericNode,
 } from "@pmrest/tools-basic/nodes"
-import {
-  genericMark,
-} from "@pmrest/tools-basic/marks"
+import { genericMark } from "@pmrest/tools-basic/marks"
 import { labelDocument } from "../../packages/core/src/labeling.js"
 import { createReferenceResolver } from "../../packages/core/src/references.js"
 

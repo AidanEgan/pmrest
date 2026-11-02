@@ -162,3 +162,10 @@ levels, code languages, image paths, and links. `unit/basic-definitions.test.ts`
 checks every factory, and `integration/basic-definitions-cli.test.ts` exercises
 mixed batches, consumer overrides, rollback, and post-read targeting of newly
 created occurrences through the actual CLI.
+
+`fixtures/structural-definitions.ts` adds blockquotes, shared attributes,
+isolating/atomic containers, and constrained parents. `unit/structural-operations.test.ts`
+checks exact wrap/lift/conversion, destination creators, preservation, boundary
+rejection, and reference rollback. `integration/structural-cli.test.ts` runs the
+same operations/discovery through the real CLI with alternate names and route
+prefixes, including custom creators and failed-batch readback.
