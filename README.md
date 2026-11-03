@@ -220,6 +220,12 @@ heading/blockquote definitions for `wrap`, `lift`, and `convertTo`. Destination
 creators control structural creation; incompatible content fails without stripping
 marks or nodes. Lists and tables require separate schema-specific milestones.
 
+Before list/table implementation, the planned
+[single invocation model refactor](docs/single-invocation-model.md) will unify
+execution around document/node/mark operations, add default document targeting,
+hoist `--type`, and make snapshots optional. These changes are not implemented;
+the commands above still describe the current CLI.
+
 ## Linting and formatting
 
 Biome is pinned as a development dependency. `npm run lint` checks handwritten

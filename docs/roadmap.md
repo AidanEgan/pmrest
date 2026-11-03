@@ -4,6 +4,26 @@ The scaffold, document read, schema discovery, and local tool execution are
 implemented, along with single-tool and batch HTTP/CLI dispatch. Draft lifecycle milestones below remain future
 work, not implemented functionality or a stable public API.
 
+## Planned next: single invocation model
+
+See the [single invocation model plan](single-invocation-model.md). SI1-SI4
+precede list/table implementation: normalize an omitted receiver to `@d1`, make
+snapshots optional, remove the named-tool execution path, use command-first
+`run OPERATION --ref`, hoist `--type`, and update contracts/docs/tests. All are
+planned, not implemented. Snapshot semantics are an optional precondition:
+matching ID proceeds, no ID proceeds on the current document, and an incorrect
+ID fails. No per-client context or mandatory initial GET is introduced.
+
+## Planned after the invocation refactor: list and table tools
+
+See the [list and table plan](list-and-table-tools.md). L1-L3 cover the standard
+ProseMirror container/item list model, semantic list operations, splitting, and
+optional task bindings. TB1-TB3 cover table/row/cell/header definitions, geometric
+validation, row/column editing, and merged cells. All six milestones are planned,
+not implemented. Consumers can omit these supplied families and register custom
+schema-specific tools, including ProseKit's single-node list model.
+L1 starts after SI1-SI4 are complete.
+
 ## Current work: node and mark tools — T1-T8 complete
 
 See the [node and mark tools plan](tool-extensions.md) for the next structural

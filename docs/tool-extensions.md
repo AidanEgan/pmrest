@@ -6,6 +6,11 @@ This plan follows the completed [reference-targeting work](reference-targeting.m
 It changes tool registration, dispatch, discovery, and the basic tool collection;
 it does not install a new ProseMirror schema or introduce durable drafts.
 
+The planned [single invocation model](single-invocation-model.md) will replace
+the explicit-snapshot/named-tool coexistence described here. It is not implemented
+yet and is a prerequisite for the subsequent list/table work. T1-T8 completion
+notes describe the existing implementation, not that future invocation contract.
+
 ## Goal
 
 Expose operations through the node or mark they act on:
@@ -801,11 +806,11 @@ Done when:
 - Deleted, replaced, split, and ambiguous targets follow existing reference
   rules; a later invalid reference rolls back the entire staged batch.
 
-Lists and tables follow T8 as separate milestones. Before starting either, write
-its schema compatibility contract, operations, and completion tests: list work
-must choose supported flat/nested models; table work must define rectangular
-targeting and merged-cell behavior. They are not hidden completion requirements
-for T1-T8.
+Lists and tables follow T8 in the separate [list and table plan](list-and-table-tools.md).
+That plan selects the standard container/item list model for supplied tools,
+leaves custom list schemas to opt-in consumer definitions, and specifies table
+geometry, rectangular targeting, and merged-cell milestones. All of that work
+remains planned; it is not a hidden completion requirement for T1-T8.
 
 ### Completion checks for every milestone
 
