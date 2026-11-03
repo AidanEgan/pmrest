@@ -1,8 +1,8 @@
+import { createCore } from "@pmrest/core"
 import { EditorState } from "prosemirror-state"
 import { expect, test, vi } from "vitest"
 import * as z from "zod"
 import {
-  createCore,
   defineMarkApplication,
   defineMarkOperation,
   defineMarkTool,

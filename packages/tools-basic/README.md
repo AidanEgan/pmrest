@@ -275,12 +275,14 @@ not aliases within the creating batch.
 
 ```sh
 pmrest get
-pmrest get operations '@n1' --snapshot ID_FROM_GET
-pmrest run '@n1' insertText --snapshot ID_FROM_GET --args '{"edge":"end","text":"Hello"}'
+pmrest get operations --ref '@n1'
+pmrest run insertText --ref '@n1' --args '{"edge":"end","text":"Hello"}'
 ```
 
-Remote single calls are one-element staged batches. Use the returned snapshot
-and labels for subsequent requests. The example registers document, paragraph,
+Remote single calls are one-element staged batches. Use returned labels for
+subsequent requests. Snapshot is optional: omission uses the current document;
+an explicitly supplied stale ID fails. `--type` supplies top-level `args.type`
+for creation, conversion, wrapping, and mark application. The example registers document, paragraph,
 heading, blockquote, text, mention, strong, and link definitions. The former named `insertText` export
-and shipped `text.insert` tool have been removed. Application-wide named tools
-remain available through explicit `defineTool` registrations in core.
+and shipped `text.insert` tool have been removed. Custom application-wide behavior is registered as an operation on the actual
+document definition. There is no named-tool fallback.

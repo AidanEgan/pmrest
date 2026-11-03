@@ -24,7 +24,7 @@ func main() {
 	}
 }
 
-const usage = "Usage: pmrest get [schema [nodes|marks [name]] | tools [name] | operations REF --snapshot ID] [connection flags]\n       pmrest run REF OPERATION --snapshot ID [--args JSON] [connection flags]\n       pmrest run NAME --snapshot ID [--args JSON] [connection flags]\n       pmrest run-batch --file PATH|- [connection flags]\nConnection flags: --host localhost --port 3000 --base-path /pmrest"
+const usage = "Usage: pmrest get [schema [nodes|marks [name]] | operations] [--ref REF] [--snapshot ID] [connection flags]\n       pmrest run OPERATION [--ref REF] [--type TYPE] [--snapshot ID] [--args JSON] [connection flags]\n       pmrest run-batch --file PATH|- [connection flags]\nConnection flags: --host localhost --port 3000 --base-path /pmrest"
 
 type operationCall struct {
 	Target    string          `json:"target"`
@@ -59,14 +59,18 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 	var toolArgs *string
 	var snapshot *string
 	var batchFile *string
+	var receiverRef *string
+	var typeName *string
 	if command == "run-batch" {
 		batchFile = flags.String("file", "", "Batch JSON file, or - to read from stdin (includes snapshot and calls)")
 	}
 	if command == "get" || command == "run" {
-		snapshot = flags.String("snapshot", "", "Snapshot identifier from the document used to select targets")
+		snapshot = flags.String("snapshot", "", "Optional snapshot precondition")
+		receiverRef = flags.String("ref", "@d1", "Receiver reference (defaults to document)")
 	}
 	if command == "run" {
-		toolArgs = flags.String("args", "{}", "Tool arguments as JSON")
+		toolArgs = flags.String("args", "{}", "Operation arguments as JSON")
+		typeName = flags.String("type", "", "Requested node or mark type")
 	}
 	// Parse flags between resource names too, keeping the last supplied value.
 	var resources []string
@@ -94,34 +98,54 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 	method := http.MethodGet
 	query := url.Values{}
 	if command == "run" {
-		receiver := len(resources) > 0 && strings.HasPrefix(resources[0], "@")
-		if receiver {
-			if len(resources) != 2 || !referencePattern.MatchString(resources[0]) || strings.TrimSpace(resources[1]) == "" {
-				return errors.New("run requires a valid receiver reference and operation")
-			}
-		} else if len(resources) != 1 || resources[0] == "" {
-			return fmt.Errorf("run requires one tool name or a receiver reference and operation; %s", usage)
+		if len(resources) != 1 || strings.TrimSpace(resources[0]) == "" || strings.HasPrefix(resources[0], "@") {
+			return errors.New("run requires one operation name; use --ref for its receiver")
 		}
-		if *snapshot == "" {
-			return errors.New("run requires --snapshot from the document read")
+		if !referencePattern.MatchString(*receiverRef) {
+			return errors.New("ref must be a valid document, node, or mark reference")
 		}
 		if !json.Valid([]byte(*toolArgs)) {
 			return errors.New("args must be valid JSON")
 		}
-		var payload any
-		if receiver {
-			payload = struct {
-				Snapshot string          `json:"snapshot"`
-				Calls    []operationCall `json:"calls"`
-			}{*snapshot, []operationCall{{resources[0], resources[1], json.RawMessage(*toolArgs)}}}
-			segments = []string{"execute"}
-		} else {
-			payload = struct {
-				Snapshot string          `json:"snapshot"`
-				Args     json.RawMessage `json:"args"`
-			}{*snapshot, json.RawMessage(*toolArgs)}
-			segments = []string{"tools", resources[0]}
+		typeProvided, snapshotProvided := false, false
+		flags.Visit(func(f *flag.Flag) {
+			if f.Name == "type" {
+				typeProvided = true
+			}
+			if f.Name == "snapshot" {
+				snapshotProvided = true
+			}
+		})
+		if snapshotProvided && strings.TrimSpace(*snapshot) == "" {
+			return errors.New("snapshot must not be empty")
 		}
+		if typeProvided {
+			if strings.TrimSpace(*typeName) == "" {
+				return errors.New("type must not be empty")
+			}
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal([]byte(*toolArgs), &fields); err != nil || fields == nil {
+				return errors.New("--type requires object args")
+			}
+			if _, found := fields["type"]; found {
+				return errors.New("type supplied in both --type and --args")
+			}
+			encoded, err := json.Marshal(*typeName)
+			if err != nil {
+				return err
+			}
+			fields["type"] = encoded
+			encoded, err = json.Marshal(fields)
+			if err != nil {
+				return err
+			}
+			*toolArgs = string(encoded)
+		}
+		payload := struct {
+			Snapshot string          `json:"snapshot,omitempty"`
+			Calls    []operationCall `json:"calls"`
+		}{*snapshot, []operationCall{{*receiverRef, resources[0], json.RawMessage(*toolArgs)}}}
+		segments = []string{"execute"}
 		body, err := json.Marshal(payload)
 		if err != nil {
 			return err
@@ -158,16 +182,26 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 		validSchema := resources[0] == "schema" && len(resources) <= 3 &&
 			(len(resources) == 1 || resources[1] == "nodes" || resources[1] == "marks") &&
 			(len(resources) < 3 || resources[2] != "")
-		validTools := resources[0] == "tools" && len(resources) <= 2 &&
-			(len(resources) == 1 || resources[1] != "")
-		validOperations := resources[0] == "operations" && len(resources) == 2 && referencePattern.MatchString(resources[1])
+		validOperations := resources[0] == "operations" && len(resources) == 1
 		if validOperations {
-			if *snapshot == "" {
-				return errors.New("get operations requires --snapshot from the document read")
+			if !referencePattern.MatchString(*receiverRef) {
+				return errors.New("ref must be a valid reference")
 			}
-			query.Set("snapshot", *snapshot)
+			resources = []string{"operations", *receiverRef}
+			provided := false
+			flags.Visit(func(f *flag.Flag) {
+				if f.Name == "snapshot" {
+					provided = true
+				}
+			})
+			if provided {
+				if strings.TrimSpace(*snapshot) == "" {
+					return errors.New("snapshot must not be empty")
+				}
+				query.Set("snapshot", *snapshot)
+			}
 		}
-		if !validSchema && !validTools && !validOperations {
+		if !validSchema && !validOperations {
 			return fmt.Errorf("unexpected resource: %s; %s", strings.Join(resources, " "), usage)
 		}
 		segments = resources
@@ -212,7 +246,6 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 		var failure struct {
 			Error     string `json:"error"`
 			CallIndex *int   `json:"callIndex"`
-			ToolName  string `json:"toolName"`
 			Target    string `json:"target"`
 			Operation string `json:"operation"`
 			Ref       string `json:"ref"`
@@ -224,8 +257,6 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 				detail += fmt.Sprintf("; callIndex=%d", *failure.CallIndex)
 				if failure.Target != "" {
 					detail += fmt.Sprintf(" target=%s operation=%s", failure.Target, failure.Operation)
-				} else if failure.ToolName != "" {
-					detail += fmt.Sprintf(" toolName=%s", failure.ToolName)
 				}
 			}
 			if failure.Ref != "" {

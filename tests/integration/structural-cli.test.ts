@@ -48,6 +48,7 @@ for (const [names, quote, basePath] of [
       const discovery = await harness.cli([
         "get",
         "operations",
+        "--ref",
         one!.$ref,
         "--snapshot",
         view.snapshot,
@@ -122,8 +123,9 @@ for (const [names, quote, basePath] of [
       expect(view.document.content![1]).toMatchObject({ type: names.heading, attrs: { level: 3 } })
       const result = await harness.cli([
         "run",
-        structuralNodes(view, names.heading)[0]!.$ref,
         "convertTo",
+        "--ref",
+        structuralNodes(view, names.heading)[0]!.$ref,
         "--snapshot",
         view.snapshot,
         "--args",
@@ -174,8 +176,9 @@ restricted(
     ]) {
       const rejected = await harness.cli([
         "run",
-        ref,
         "wrap",
+        "--ref",
+        ref,
         "--snapshot",
         view.snapshot,
         "--args",

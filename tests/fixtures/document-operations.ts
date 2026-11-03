@@ -1,9 +1,10 @@
-// Explicit application-defined named tool used to verify named-tool compatibility.
-import { defineTool, ToolError } from "@pmrest/core"
+import { documentOperation } from "../helpers/document-operations.js"
+// Test-only custom document operation; this is not part of the basic collection.
+import { ToolError } from "@pmrest/core"
 import { PointSelectorSchema } from "@pmrest/core/protocol"
 import * as z from "zod"
 
-export const insertText = defineTool({
+export const insertText = documentOperation({
   name: "text.insert",
   description: "Insert text at a referenced node edge, inheriting marks at that point.",
   input: z.strictObject({

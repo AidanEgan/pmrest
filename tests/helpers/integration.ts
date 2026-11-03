@@ -1,5 +1,6 @@
+import type { DocumentOperationDefinition } from "./document-operations.js"
 import type { Node } from "prosemirror-model"
-import type { ToolDefinition, NodeToolDefinition, MarkToolDefinition } from "@pmrest/core"
+import type { NodeToolDefinition, MarkToolDefinition } from "@pmrest/core"
 import type { Plugin } from "prosemirror-state"
 import { afterAll, beforeAll, test as base } from "vitest"
 import { doc, p } from "../fixtures/documents.js"
@@ -20,7 +21,7 @@ afterAll(async () => {
 export const test = base.extend<{
   document: Node
   basePath: string
-  tools: readonly ToolDefinition[]
+  documentOperations: readonly DocumentOperationDefinition[]
   nodeTools: readonly NodeToolDefinition[]
   markTools: readonly MarkToolDefinition[]
   plugins: readonly Plugin[]
@@ -28,15 +29,18 @@ export const test = base.extend<{
 }>({
   document: doc(p("Hello Ada")),
   basePath: "/pmrest",
-  tools: [],
+  documentOperations: [],
   nodeTools: [],
   markTools: [],
   plugins: [],
-  harness: async ({ document, basePath, tools, nodeTools, markTools, plugins }, use) => {
+  harness: async (
+    { document, basePath, documentOperations, nodeTools, markTools, plugins },
+    use,
+  ) => {
     const harness = await startHarness({
       document,
       basePath,
-      tools,
+      documentOperations,
       nodeTools,
       markTools,
       plugins,

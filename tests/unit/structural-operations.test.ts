@@ -1,10 +1,11 @@
+import { createTestCore as createCore } from "../helpers/document-operations.js"
 import { createRequire } from "node:module"
 import { EditorState } from "prosemirror-state"
 import type { Node } from "prosemirror-model"
 import { Schema } from "prosemirror-model"
 import { expect, test, vi } from "vitest"
 import * as z from "zod"
-import { createCore, defineNodeTool, defineNodeCreation } from "@pmrest/core"
+import { defineNodeTool, defineNodeCreation } from "@pmrest/core"
 import type { NodeCreationContext, NodeToolDefinition, OperationCall } from "@pmrest/core"
 import {
   createDocumentTool,
@@ -20,7 +21,7 @@ import { structuralDefinitions, structuralNodes } from "../fixtures/structural-d
 function setup(
   f = structuralDefinitions(),
   document: Node = f.build.doc(f.build.p("One"), f.build.p("Two")),
-  tools: readonly NodeToolDefinition[] = f.nodeTools,
+  documentOperations: readonly NodeToolDefinition[] = f.nodeTools,
 ) {
   let state = EditorState.create({ doc: document })
   const dispatch = vi.fn((tr) => {
@@ -29,7 +30,7 @@ function setup(
   const core = createCore({
     getState: () => state,
     dispatchTransaction: dispatch,
-    nodeTools: tools,
+    nodeTools: documentOperations,
     markTools: f.markTools,
   })
   const read = () => core.read()

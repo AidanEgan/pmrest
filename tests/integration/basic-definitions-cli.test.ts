@@ -109,8 +109,9 @@ for (const [names, basePath] of [
       ]) {
         const failure = await harness.cli([
           "run",
-          call.target,
           call.operation,
+          "--ref",
+          call.target,
           "--snapshot",
           view.snapshot,
           "--args",
@@ -237,8 +238,9 @@ custom("factory overrides are visible and authoritative through the CLI", async 
   ]) {
     const failure = await harness.cli([
       "run",
-      call.target,
       call.operation,
+      "--ref",
+      call.target,
       "--snapshot",
       initial.snapshot,
       "--args",

@@ -1,9 +1,10 @@
+import { createTestCore as createCore, documentOperation } from "../helpers/document-operations.js"
 import { expectDocument } from "../helpers/labeled-document.js"
 import { EditorState, Plugin } from "prosemirror-state"
 import { expect, onTestFinished, test, vi } from "vitest"
-import { createCore, defineTool } from "@pmrest/core"
+
 import * as z from "zod"
-import { insertText } from "../fixtures/named-tools.js"
+import { insertText } from "../fixtures/document-operations.js"
 import { startServer } from "@pmrest/server-vanilla"
 import type { ServerOptions } from "@pmrest/server-vanilla"
 import { closeServer } from "../helpers/harness.js"
@@ -16,45 +17,6 @@ async function serve(core: ServerOptions["core"]) {
   if (!address || typeof address === "string") throw new Error("No TCP address")
   return { port: address.port, url: `http://127.0.0.1:${address.port}/pmrest/document` }
 }
-
-test.each([false, true])("deep request validation fails safely (batch=%s)", async (batch) => {
-  const state = EditorState.create({ doc: markedDocument() })
-  const execute = vi.fn(({ state }) => state.tr)
-  const probe = defineTool({ name: "probe", input: z.unknown(), execute })
-  const dispatchTransaction = vi.fn()
-  const core = createCore({ getState: () => state, tools: [probe], dispatchTransaction })
-  const initial = core.read()
-  const { url } = await serve(core)
-  const endpoint = url.replace(/document$/, batch ? "execute" : "tools/probe")
-  const nested = `${"[".repeat(3000)}null${"]".repeat(3000)}`
-  const snapshot = JSON.stringify(initial.snapshot)
-  const body = batch
-    ? `{"snapshot":${snapshot},"calls":[{"name":"probe","args":${nested}}]}`
-    : `{"snapshot":${snapshot},"args":${nested}}`
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body,
-  })
-  expect(response.status).toBe(400)
-  expect(await response.json()).toEqual({ error: "invalid_request" })
-  expect(execute).not.toHaveBeenCalled()
-  expect(dispatchTransaction).not.toHaveBeenCalled()
-  expect(await (await fetch(url)).json()).toEqual(initial)
-
-  const valid = batch
-    ? { snapshot: initial.snapshot, calls: [{ name: "probe", args: null }] }
-    : { snapshot: initial.snapshot, args: null }
-  const recovery = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(valid),
-  })
-  expect(recovery.status).toBe(200)
-  expect(await recovery.json()).toEqual(initial)
-  expect(execute).toHaveBeenCalledTimes(1)
-  expect(dispatchTransaction).toHaveBeenCalledTimes(1)
-})
 
 test("HTTP reads use fresh state and return 404, 405, and safe 500 errors", async () => {
   let state = EditorState.create({ doc: markedDocument() })
@@ -138,386 +100,238 @@ test("schema routes return discovery data and distinguish lookup, method, and re
   }
 })
 
-test("HTTP tool discovery handles names, methods, and safe errors without executing tools", async () => {
+test("removed named-tool routes return 404", async () => {
+  const core = createCore({ getState: () => EditorState.create({ doc: markedDocument() }) })
+  const { url } = await serve(core)
+  for (const path of ["tools", "tools/text.insert"]) {
+    for (const method of ["GET", "POST"])
+      expect((await fetch(url.replace(/document$/, path), { method })).status).toBe(404)
+  }
+})
+
+async function executionHarness(plugins: readonly Plugin[] = []) {
+  let state = EditorState.create({ doc: markedDocument(), plugins })
   const execute = vi.fn(({ state }) => state.tr)
-  const custom = defineTool({ name: "custom/name?#%", input: z.strictObject({}), execute })
-  const core = createCore({
-    getState: () => EditorState.create({ doc: markedDocument() }),
-    tools: [insertText, custom],
-  })
-  const { url } = await serve(core)
-  const base = url.replace(/document$/, "tools")
-  for (const [path, expected] of [
-    ["", core.listTools()],
-    ["/text.insert", core.readTool("text.insert")],
-    [`/${encodeURIComponent(custom.name)}`, core.readTool(custom.name)],
-  ] as const) {
-    const response = await fetch(`${base}${path}?ignored=1`)
-    expect(response.status).toBe(200)
-    expect(response.headers.get("cache-control")).toBe("no-store")
-    expect(await response.json()).toEqual(expected)
-    const method = await fetch(`${base}${path}`, { method: "DELETE" })
-    expect(method.status).toBe(405)
-    expect(method.headers.get("allow")).toBe(path ? "GET, POST" : "GET")
-  }
-  const missing = await fetch(`${base}/missing`)
-  expect(missing.status).toBe(404)
-  expect(await missing.json()).toEqual({ error: "unknown_tool" })
-  const malformed = await fetch(`${base}/%ZZ`)
-  expect(malformed.status).toBe(400)
-  expect(await malformed.json()).toEqual({ error: "invalid_tool_name" })
-  expect((await fetch(`${base}/text.insert/extra`)).status).toBe(404)
-  vi.spyOn(core, "readTool").mockImplementation(() => {
-    throw new Error("private details")
-  })
-  const failure = await fetch(`${base}/text.insert`)
-  expect(failure.status).toBe(500)
-  expect(await failure.json()).toEqual({ error: "tool_read_failed" })
-  expect(execute).not.toHaveBeenCalled()
-})
-
-test("HTTP tool execution validates requests and applies edits through the host", async () => {
-  let state = EditorState.create({ doc: markedDocument() })
-  const failing = defineTool({
-    name: "failing",
-    input: z.strictObject({}),
-    execute: () => {
-      throw new Error("private failure")
-    },
-  })
-  const dispatchTransaction = vi.fn((transaction) => {
-    state = state.apply(transaction)
-  })
-  const core = createCore({
-    getState: () => state,
-    dispatchTransaction,
-    tools: [insertText, failing],
-  })
-  const initial = core.read()
-  const { url } = await serve(core)
-  const base = url.replace(/document$/, "tools")
-  for (const [name, body, type, status, error] of [
-    ["text.insert", "{broken", "application/json", 400, "invalid_json"],
-    ["text.insert", "{}", "application/json", 400, "invalid_request"],
-    [
-      "text.insert",
-      '{"args":{"text":42,"at":{"ref":"@n1","edge":"start"}}}',
-      "application/json",
-      400,
-      "invalid_arguments",
-    ],
-    [
-      "text.insert",
-      '{"args":{"text":"x","at":{"ref":"@d1","edge":"start"}}}',
-      "application/json",
-      422,
-      "not_applicable",
-    ],
-    [
-      "text.insert",
-      '{"args":{"text":"x","at":{"ref":"@n999","edge":"start"}}}',
-      "application/json",
-      422,
-      "unknown_reference",
-    ],
-    ["missing", '{"args":{}}', "application/json", 404, "unknown_tool"],
-    ["%ZZ", '{"args":{}}', "application/json", 400, "invalid_tool_name"],
-    ["failing", '{"args":{}}', "application/json", 500, "tool_execution_failed"],
-    ["text.insert", '{"args":{}}', "text/plain", 415, "unsupported_media_type"],
-    ["text.insert", "x".repeat(1024 * 1024 + 1), "application/json", 413, "request_too_large"],
-  ] as const) {
-    const requestBody = body.startsWith('{"args"')
-      ? JSON.stringify({ ...JSON.parse(body), snapshot: initial.snapshot })
-      : body
-    const response = await fetch(`${base}/${name}`, {
-      method: "POST",
-      headers: { "Content-Type": type },
-      body: requestBody,
-    })
-    expect(response.status).toBe(status)
-    expect(await response.json()).toEqual({
-      error,
-      ...(error === "unknown_reference" ? { ref: "@n999", reason: "unknown_reference" } : {}),
-    })
-    expect(core.read()).toEqual(initial)
-  }
-  expect(dispatchTransaction).not.toHaveBeenCalled()
-  const response = await fetch(`${base}/text.insert`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json; charset=utf-8" },
-    body: JSON.stringify({
-      snapshot: initial.snapshot,
-      args: { at: { ref: "@n1", edge: "start" }, text: "New " },
-    }),
-  })
-  expect(response.status).toBe(200)
-  expect(await response.json()).toEqual(core.read())
-  expect(state.doc.textContent).toContain("New Hello")
-  expect(dispatchTransaction).toHaveBeenCalledTimes(1)
-  expect(await (await fetch(url)).json()).toEqual(core.read())
-  const readonly = await serve(createCore({ getState: () => state, tools: [insertText] }))
-  const unavailable = await fetch(readonly.url.replace(/document$/, "tools/text.insert"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      snapshot: "unavailable",
-      args: { at: { ref: "@n1", edge: "start" }, text: "x" },
-    }),
-  })
-  expect(unavailable.status).toBe(503)
-  expect(await unavailable.json()).toEqual({ error: "dispatch_not_configured" })
-})
-
-test("HTTP execution requires snapshot context and rejects host edits before running tools", async () => {
-  let state = EditorState.create({ doc: markedDocument() })
-  const execute = vi.fn(({ state }) => state.tr)
-  const dispatchTransaction = vi.fn()
-  const tool = defineTool({ name: "inspect", input: z.strictObject({}), execute })
-  const core = createCore({ getState: () => state, tools: [tool], dispatchTransaction })
-  const { url } = await serve(core)
-  async function submit(body: unknown) {
-    return fetch(url.replace(/document$/, "tools/inspect"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    })
-  }
-  for (const body of [{ args: {} }, { snapshot: "", args: {} }, { snapshot: 42, args: {} }]) {
-    const response = await submit(body)
-    expect(response.status).toBe(400)
-    expect(await response.json()).toEqual({ error: "invalid_request" })
-  }
-  const unavailable = await submit({ snapshot: "not-read", args: {} })
-  expect(unavailable.status).toBe(409)
-  expect(await unavailable.json()).toEqual({ error: "snapshot_unavailable" })
-  const original = await (await fetch(url)).json()
-  state = state.apply(state.tr.insertText("Host ", 1))
-  const stale = await submit({ snapshot: original.snapshot, args: {} })
-  expect(stale.status).toBe(409)
-  expect(await stale.json()).toEqual({ error: "stale_snapshot" })
-  expect(execute).not.toHaveBeenCalled()
-  expect(dispatchTransaction).not.toHaveBeenCalled()
-})
-
-test("HTTP envelope validation preserves reserved argument keys for custom tools", async () => {
-  let state = EditorState.create({ doc: markedDocument() })
-  const tool = defineTool({
+  const inspect = documentOperation({
     name: "inspect",
     input: z.unknown(),
     execute: ({ state }, args) => state.tr.insertText(JSON.stringify(args), 1),
   })
-  const core = createCore({
-    getState: () => state,
-    tools: [tool],
-    dispatchTransaction: (transaction) => {
-      state = state.apply(transaction)
-    },
-  })
-  const { url } = await serve(core)
-  const args = JSON.parse('{"nested":{"__proto__":{"custom":true},"safe":1}}')
-  const expected = core
-    .createTransaction("inspect", args, { snapshot: core.read().snapshot })
-    .doc.toJSON()
-  const response = await fetch(url.replace(/document$/, "tools/inspect"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ snapshot: core.read().snapshot, args }),
-  })
-  expect(response.status).toBe(200)
-  expectDocument(await response.json(), expected)
-  expectDocument(core.read(), expected)
-})
-
-test("Zod errors from handlers and host callbacks are execution failures", async () => {
-  for (const failAt of ["handler", "dispatch"]) {
-    let state = EditorState.create({ doc: markedDocument() })
-    const initial = state.doc
-    const handler = defineTool({
-      name: "handler",
-      input: z.strictObject({}),
-      execute: () => {
-        z.string().parse(42)
-        return state.tr
-      },
-    })
-    const core = createCore({
-      getState: () => state,
-      tools: [insertText, handler],
-      dispatchTransaction: (transaction) => {
-        state = state.apply(transaction)
-        z.string().parse(42)
-      },
-    })
-    const { url } = await serve(core)
-    const name = failAt === "handler" ? "handler" : "text.insert"
-    const response = await fetch(url.replace(/document$/, `tools/${name}`), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        snapshot: core.read().snapshot,
-        args: failAt === "handler" ? {} : { at: { ref: "@n1", edge: "start" }, text: "Applied " },
-      }),
-    })
-    expect(response.status).toBe(500)
-    expect(await response.json()).toEqual({ error: "tool_execution_failed" })
-    if (failAt === "handler") expect(state.doc).toBe(initial)
-    else expect(state.doc.textContent).toContain("Applied Hello")
-  }
-})
-
-test("HTTP execution rejects malformed UTF-8 before invoking a tool", async () => {
-  const state = EditorState.create({ doc: markedDocument() })
-  const dispatchTransaction = vi.fn()
-  const core = createCore({ getState: () => state, tools: [insertText], dispatchTransaction })
-  const { url } = await serve(core)
-  const bytes = Buffer.concat([
-    Buffer.from('{"args":{"position":1,"text":"'),
-    Buffer.from([0xff]),
-    Buffer.from('"}}'),
-  ])
-  const response = await fetch(url.replace(/document$/, "tools/text.insert"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: new Uint8Array(bytes),
-  })
-  expect(response.status).toBe(400)
-  expect(await response.json()).toEqual({ error: "invalid_json" })
-  expect(dispatchTransaction).not.toHaveBeenCalled()
-})
-
-test("execution snapshots describe actual host plugin results and preserve scope on rejection", async () => {
-  for (const [reject, batch] of [
-    [false, false],
-    [true, false],
-    [false, true],
-    [true, true],
-  ]) {
-    const plugin = new Plugin({
-      filterTransaction: () => !reject,
-      appendTransaction(transactions, _oldState, state) {
-        if (
-          transactions.some((transaction) => transaction.docChanged) &&
-          !transactions.some((transaction) => transaction.getMeta("host"))
-        ) {
-          return state.tr.insertText("Host ", 1).setMeta("host", true)
-        }
-        return null
-      },
-    })
-    let state = EditorState.create({ doc: markedDocument(), plugins: [plugin] })
-    const core = createCore({
-      getState: () => state,
-      tools: [insertText],
-      dispatchTransaction: (transaction) => {
-        state = state.apply(transaction)
-      },
-    })
-    const before = core.read()
-    const { url } = await serve(core)
-    const response = await fetch(
-      url.replace(/document$/, batch ? "execute" : "tools/text.insert"),
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          batch
-            ? {
-                snapshot: before.snapshot,
-                calls: [
-                  {
-                    name: "text.insert",
-                    args: { at: { ref: "@n1", edge: "start" }, text: "CLI " },
-                  },
-                ],
-              }
-            : {
-                snapshot: before.snapshot,
-                args: { at: { ref: "@n1", edge: "start" }, text: "CLI " },
-              },
-        ),
-      },
-    )
-    expect(response.status).toBe(200)
-    const snapshot = await response.json()
-    expectDocument(snapshot, state.doc.toJSON())
-    expect(snapshot).toEqual(core.read())
-    expect(await (await fetch(url)).json()).toEqual(snapshot)
-    if (reject) expect(snapshot).toEqual(before)
-    else {
-      expect(state.doc.textContent).toContain("Host CLI Hello")
-      expect(snapshot.snapshot).not.toBe(before.snapshot)
-    }
-  }
-})
-
-test("batch HTTP validates envelopes, preserves JSON arguments, and reports indexed failures atomically", async () => {
-  let state = EditorState.create({ doc: markedDocument() })
-  const inspect = defineTool({
-    name: "inspect",
-    input: z.unknown(),
-    execute: ({ state }, args) => state.tr.insertText(JSON.stringify(args), 1),
-  })
-  const dispatchTransaction = vi.fn((transaction) => {
-    state = state.apply(transaction)
-  })
-  const failing = defineTool({
+  const failing = documentOperation({
     name: "failing",
     input: z.unknown(),
     execute() {
-      throw new Error("private exception details")
+      throw new Error("private failure")
     },
+  })
+  const zodFail = documentOperation({
+    name: "zodFail",
+    input: z.unknown(),
+    execute: ({ state }) => {
+      z.string().parse(42)
+      return state.tr
+    },
+  })
+  const probe = documentOperation({ name: "probe", input: z.unknown(), execute })
+  const dispatch = vi.fn((tr) => {
+    state = state.apply(tr)
   })
   const core = createCore({
     getState: () => state,
-    tools: [insertText, inspect, failing],
-    dispatchTransaction,
+    documentOperations: [insertText, inspect, failing, zodFail, probe],
+    dispatchTransaction: dispatch,
   })
-  const initial = core.read()
   const { url } = await serve(core)
   const endpoint = url.replace(/document$/, "execute")
-  const get = await fetch(endpoint)
-  expect(get.status).toBe(405)
-  expect(get.headers.get("allow")).toBe("POST")
-  async function submit(body: unknown, type = "application/json") {
-    return fetch(endpoint, {
+  const post = (body: unknown, type = "application/json") =>
+    fetch(endpoint, {
       method: "POST",
-      headers: { "Content-Type": type },
+      headers: { "content-type": type },
       body: JSON.stringify(body),
     })
+  return {
+    core,
+    post,
+    endpoint,
+    url,
+    dispatch,
+    execute,
+    state: () => state,
+    externalEdit() {
+      state = state.apply(state.tr.insertText("External ", 1))
+    },
   }
+}
+
+test("HTTP validates strict invocation envelopes, media, size, UTF-8, and deep JSON before execution", async () => {
+  const h = await executionHarness()
   for (const body of [
     { calls: [] },
-    { snapshot: initial.snapshot, calls: [] },
-    { snapshot: initial.snapshot, calls: [{ name: "inspect" }] },
-    { snapshot: initial.snapshot, calls: [{ name: "", args: {} }] },
-    { snapshot: initial.snapshot, calls: [{ name: "inspect", args: {}, extra: true }] },
-    { snapshot: initial.snapshot, calls: [{ name: "inspect", args: {} }], extra: true },
+    { calls: [{ name: "probe", args: {} }] },
+    { calls: [{ operation: "probe", target: null }] },
+    { snapshot: "", calls: [{ operation: "probe" }] },
+    { calls: [{ operation: "probe", extra: true }] },
   ]) {
-    const response = await submit(body)
+    const response = await h.post(body)
     expect(response.status).toBe(400)
     expect(await response.json()).toEqual({ error: "invalid_request" })
   }
-  expect((await submit({}, "text/plain")).status).toBe(415)
-  expect((await submit("x".repeat(1024 * 1024))).status).toBe(413)
-  const append = { name: "text.insert", args: { at: { ref: "@n1", edge: "end" }, text: "!" } }
-  for (const [call, status, error] of [
-    [{ name: "missing", args: {} }, 404, "unknown_tool"],
-    [{ name: "text.insert", args: { text: 42 } }, 400, "invalid_arguments"],
-    [{ name: "failing", args: {} }, 500, "tool_execution_failed"],
+  for (const [body, status, error] of [
+    ["{broken", 400, "invalid_json"],
+    [
+      `{"calls":[{"operation":"probe","args":${"[".repeat(3000)}null${"]".repeat(3000)}}]}`,
+      400,
+      "invalid_request",
+    ],
+    ["x".repeat(1024 * 1024 + 1), 413, "request_too_large"],
   ] as const) {
-    const response = await submit({ snapshot: initial.snapshot, calls: [append, call] })
+    const response = await fetch(h.endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+    })
     expect(response.status).toBe(status)
-    expect(await response.json()).toEqual({ error, callIndex: 1, toolName: call.name })
-    expect(core.read()).toEqual(initial)
-    expect(dispatchTransaction).not.toHaveBeenCalled()
+    expect(await response.json()).toEqual({ error })
   }
-  const args = JSON.parse('{"nested":{"__proto__":{"preserved":true},"$ref":"literal"}}')
-  const response = await submit({
-    snapshot: initial.snapshot,
-    calls: [{ name: "inspect", args }, append],
+  const invalidBytes = new Uint8Array([123, 34, 255, 34, 125])
+  expect(
+    (
+      await fetch(h.endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: invalidBytes,
+      })
+    ).status,
+  ).toBe(400)
+  expect((await h.post({}, "text/plain")).status).toBe(415)
+  const method = await fetch(h.endpoint)
+  expect(method.status).toBe(405)
+  expect(method.headers.get("allow")).toBe("POST")
+  expect(h.execute).not.toHaveBeenCalled()
+  expect(h.dispatch).not.toHaveBeenCalled()
+  const valid = await h.post({ calls: [{ operation: "probe", args: null }] })
+  expect(valid.status).toBe(200)
+  expect(h.execute).toHaveBeenCalledOnce()
+})
+
+test("HTTP clients share the current snapshot, including external edits without GET", async () => {
+  const h = await executionHarness()
+  const documentURL = h.endpoint.replace(/execute$/, "document")
+  const initial = await (await fetch(documentURL)).json()
+  const calls = [
+    { operation: "text.insert", args: { at: { ref: "@n1", edge: "start" }, text: "Added " } },
+  ]
+  expect((await h.post({ snapshot: initial.snapshot, calls })).status).toBe(200)
+  const secondClient = await (await fetch(documentURL)).json()
+  expect(secondClient.snapshot).not.toBe(initial.snapshot)
+  const stale = await h.post({ snapshot: initial.snapshot, calls })
+  expect(stale.status).toBe(409)
+  expect(await stale.json()).toEqual({ error: "stale_snapshot", snapshot: secondClient.snapshot })
+  h.externalEdit()
+  const implicit = await h.post({ calls })
+  expect(implicit.status).toBe(200)
+  expect(await implicit.json()).toEqual(h.core.read())
+  expect(h.state().doc.textContent).toContain("Added External Added")
+})
+
+test("HTTP custom document operations preserve primitive/null/reserved JSON arguments", async () => {
+  const h = await executionHarness()
+  for (const args of [
+    null,
+    42,
+    false,
+    [1, null],
+    JSON.parse('{"nested":{"__proto__":{"preserved":true},"$ref":"literal"}}'),
+  ]) {
+    const result = await h.post({ calls: [{ operation: "inspect", args }] })
+    expect(result.status).toBe(200)
+    expect(h.state().doc.textContent).toContain(JSON.stringify(args))
+    expect(await result.json()).toEqual(h.core.read())
+  }
+})
+
+test("HTTP indexed operation failures preserve privacy and roll back prior calls", async () => {
+  const h = await executionHarness()
+  const initial = h.core.read()
+  const append = {
+    operation: "text.insert",
+    args: { at: { ref: "@n1", edge: "end" }, text: "discard" },
+  }
+  for (const [call, status, error] of [
+    [{ operation: "missing" }, 422, "operation_not_available"],
+    [{ operation: "text.insert", args: { text: 42 } }, 400, "invalid_arguments"],
+    [
+      { operation: "text.insert", args: { at: { ref: "@n999", edge: "start" }, text: "x" } },
+      422,
+      "unknown_reference",
+    ],
+    [{ operation: "failing" }, 500, "tool_execution_failed"],
+    [{ operation: "zodFail" }, 500, "tool_execution_failed"],
+  ] as const) {
+    const result = await h.post({ calls: [append, call] })
+    expect(result.status).toBe(status)
+    expect(await result.json()).toMatchObject({
+      error,
+      callIndex: 1,
+      target: "@d1",
+      operation: call.operation,
+    })
+    expect(h.core.read()).toEqual(initial)
+    expect(h.dispatch).not.toHaveBeenCalled()
+  }
+})
+
+test.each([false, true])(
+  "HTTP readback reflects host filtering/appended transactions (reject=%s)",
+  async (reject) => {
+    const plugin = new Plugin({
+      filterTransaction: () => !reject,
+      appendTransaction(transactions, _old, state) {
+        if (
+          transactions.some((tr) => tr.docChanged) &&
+          !transactions.some((tr) => tr.getMeta("host"))
+        )
+          return state.tr.insertText("Host ", 1).setMeta("host", true)
+        return null
+      },
+    })
+    const h = await executionHarness([plugin])
+    const initial = h.core.read()
+    const response = await h.post({
+      calls: [
+        { operation: "text.insert", args: { at: { ref: "@n1", edge: "start" }, text: "CLI " } },
+      ],
+    })
+    expect(response.status).toBe(200)
+    const result = await response.json()
+    expect(result).toEqual(h.core.read())
+    expectDocument(result, h.state().doc.toJSON())
+    if (reject) expect(result).toEqual(initial)
+    else expect(h.state().doc.textContent).toContain("Host CLI Hello")
+  },
+)
+
+test("HTTP reports dispatch errors without exposing their details or claiming rollback", async () => {
+  let state = EditorState.create({ doc: markedDocument() })
+  const core = createCore({
+    getState: () => state,
+    documentOperations: [insertText],
+    dispatchTransaction(tr) {
+      state = state.apply(tr)
+      z.string().parse(42)
+    },
   })
-  expect(response.status).toBe(200)
-  expect(await response.json()).toEqual(core.read())
-  expect(state.doc.textContent).toContain(JSON.stringify(args))
-  expect(dispatchTransaction).toHaveBeenCalledTimes(1)
+  const { url } = await serve(core)
+  const result = await fetch(url.replace(/document$/, "execute"), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      calls: [
+        { operation: "text.insert", args: { at: { ref: "@n1", edge: "start" }, text: "Applied " } },
+      ],
+    }),
+  })
+  expect(result.status).toBe(500)
+  expect(await result.json()).toEqual({ error: "tool_execution_failed" })
+  expect(state.doc.textContent).toContain("Applied Hello")
 })

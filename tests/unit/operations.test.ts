@@ -1,3 +1,8 @@
+import {
+  createTestCore as createCore,
+  documentOperation,
+  type DocumentOperationDefinition,
+} from "../helpers/document-operations.js"
 import { Schema } from "prosemirror-model"
 import type { Node } from "prosemirror-model"
 import { EditorState, Plugin, TextSelection } from "prosemirror-state"
@@ -5,17 +10,15 @@ import type { Transaction } from "prosemirror-state"
 import { expect, test, vi } from "vitest"
 import * as z from "zod"
 import {
-  createCore,
   defineNodeOperation,
   defineMarkOperation,
   defineNodeTool,
   defineMarkTool,
-  defineTool,
   OperationBatchError,
   ToolError,
   ToolInputError,
 } from "@pmrest/core"
-import type { NodeToolDefinition, MarkToolDefinition, ToolDefinition } from "@pmrest/core"
+import type { NodeToolDefinition, MarkToolDefinition } from "@pmrest/core"
 import { doc, p, strong, markedDocument } from "../fixtures/documents.js"
 
 const empty = z.strictObject({})
@@ -40,7 +43,7 @@ function setup(
   options: {
     nodeTools?: readonly NodeToolDefinition[]
     markTools?: readonly MarkToolDefinition[]
-    tools?: readonly ToolDefinition[]
+    documentOperations?: readonly DocumentOperationDefinition[]
     plugins?: readonly Plugin[]
   } = {},
 ) {
@@ -54,7 +57,7 @@ function setup(
     dispatchTransaction: dispatch,
     nodeTools: options.nodeTools ?? [paragraph],
     markTools: options.markTools ?? [],
-    tools: options.tools ?? [],
+    documentOperations: options.documentOperations ?? [],
   })
   return { core, dispatch, getState, state: () => state }
 }
@@ -170,12 +173,10 @@ test("document calls use the actual top type and keep @d1 through edits and cont
 
 test("unregistered types and disabled operations never fall back to named tools", () => {
   const execute = vi.fn(({ state }: { state: EditorState }) => state.tr)
-  const named = defineTool({ name: "append", input: empty, execute })
   const h = setup(markedDocument(), {
     nodeTools: [
       defineNodeTool({ type: "paragraph", extends: paragraph, operations: { append: false } }),
     ],
-    tools: [named],
   })
   const snapshot = h.core.read()
   for (const target of ["@n2", "@m1", "@d1"])
@@ -256,12 +257,9 @@ test("snapshot, schema, and dispatcher checks happen before operation handlers",
   })
   const call = { target: "@n1", operation: "inspect", args: {} }
   expect(() => core.dispatchOperation(call, { snapshot: "unknown" })).toThrow(
-    expect.objectContaining({ code: "snapshot_unavailable" }),
+    expect.objectContaining({ code: "stale_snapshot" }),
   )
   const initial = core.read()
-  expect(() => Reflect.apply(core.createOperationTransaction, core, [call])).toThrow(
-    expect.objectContaining({ code: "snapshot_required" }),
-  )
   expect(() => core.dispatchOperation(call, { snapshot: "other" })).toThrow(
     expect.objectContaining({ code: "stale_snapshot" }),
   )
@@ -475,7 +473,7 @@ test("continuity effects cannot move the document reference onto a child or vice
   expect(h.dispatch).not.toHaveBeenCalled()
 })
 
-test("batch plugin/metadata restrictions and selection propagation match named-tool staging", () => {
+test("batch staging enforces plugin/metadata restrictions and propagates selection", () => {
   const plugin = new Plugin({ filterTransaction: vi.fn(() => true) })
   const select = defineNodeOperation({
     input: empty,

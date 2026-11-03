@@ -1,7 +1,8 @@
 # pmrest
 
-Read a ProseMirror document and discover its schema locally, expose them through
-a small Node HTTP server, and print the results using a Go CLI.
+Command-based ProseMirror editing: a TypeScript core, a vanilla Node HTTP server,
+optional node/mark definitions, and a Go CLI. Core runs without networking and
+uses the host's live `EditorState`, schema, and transaction dispatcher.
 
 ## Run the example
 
@@ -17,28 +18,45 @@ In another terminal:
 
 ```sh
 ./bin/pmrest get
-./bin/pmrest get schema
 ./bin/pmrest get schema nodes
 ./bin/pmrest get schema nodes paragraph
-./bin/pmrest get schema marks
 ./bin/pmrest get schema marks link
-./bin/pmrest get tools
-./bin/pmrest get operations '@n1' --snapshot ID_FROM_GET
-# Use the snapshot ID from the preceding get.
-./bin/pmrest run '@n1' insertText --snapshot ID_FROM_GET --args '{"edge":"start","text":"Hello "}'
-./bin/pmrest get
+./bin/pmrest get operations
+./bin/pmrest get operations --ref '@n1'
+./bin/pmrest run appendChild --type paragraph --args '{"text":"Hello"}'
+./bin/pmrest run insertText --ref '@n1' --args '{"edge":"start","text":"New "}'
 ```
 
-The default URL is `http://localhost:3000/pmrest/document`. The response is the
-current labeled snapshot, `{ snapshot, document }`. The CLI prints formatted
-JSON to stdout, preserves custom fields and numeric literals, and writes failures
-to stderr with exit status 1.
+The default connection is `http://localhost:3000/pmrest`. Commands accept
+`--host`, `--port`, and `--base-path`; the example uses `HOST`, `PORT`, and
+`BASE_PATH` environment variables. Output is formatted JSON on stdout; errors
+use stderr and a nonzero exit status. Raw JSON numbers and custom fields survive
+CLI transport without Go floating-point conversion.
 
-Labels appear directly beside the nodes and mark occurrences they identify:
+## Single invocation model
+
+```text
+pmrest run OPERATION [--ref REF] [--type TYPE] [--snapshot ID] [--args JSON]
+pmrest run-batch --file PATH|-
+```
+
+Every operation belongs to the actual receiver's registered node/mark definition.
+Omitting `--ref` selects the document root `@d1`. `--type` supplies `args.type`
+for operations such as creation or mark application; operation-specific input
+schemas determine when a type is required. Supplying a top-level type in both
+`--type` and `--args` is an error. Without `--type`, custom JSON argument shapes
+remain available.
+
+There is no separate named-tool registry, `get tools`, or `/tools` route. An
+application-wide command is an operation on the document definition. Missing or
+disabled operations never fall back to another registry. The old positional
+`run REF OPERATION` syntax is removed.
+
+Document reads and editing success return labelled JSON:
 
 ```json
 {
-  "snapshot": "opaque-snapshot-id",
+  "snapshot": "opaque-current-id",
   "document": {
     "$ref": "@d1",
     "type": "doc",
@@ -47,198 +65,77 @@ Labels appear directly beside the nodes and mark occurrences they identify:
 }
 ```
 
-This excerpt illustrates the envelope; actual output retains all text,
-attributes, children, and marks. Labels are always included. Snapshot scope stays
-stable for an unchanged observed document and changes after an observed edit.
-Labels are output metadata, not attributes stored in the editor. Receiver
-operations use labels, semantic edges, and text matches with the snapshot from
-the read. Batch references track surviving targets through staged edits.
+Real output retains text, attributes, children, and marks. Node/mark labels are
+projection metadata, not editor attributes. Use labels from returned documents;
+new nodes become targetable after readback. A batch tracks existing labels through
+its staged edits without relabelling between calls.
 
-For a custom route prefix:
+Snapshots are optional preconditions. A matching explicit ID proceeds; omission
+proceeds on the current document; an incorrect ID fails with `stale_snapshot`.
+Core observes external host edits before comparing. No initial GET, client
+session, or CLI cache is required. Snapshot IDs are not durable revision history.
 
-```sh
-HOST=127.0.0.1 PORT=3001 BASE_PATH=/api/pmrest npm run example
-./bin/pmrest get --host 127.0.0.1 --port 3001 --base-path /api/pmrest
-```
-
-## Core: no networking
+## Local core
 
 ```ts
 import { createCore } from "@pmrest/core"
+import { createDocumentTool, createParagraphTool, createTextTool } from "@pmrest/tools-basic/nodes"
 
-const core = createCore({ getState: () => editorState })
-const snapshot = core.read()
-const nodes = core.listNodeTypes()
-const paragraph = core.readNodeType("paragraph")
-const marks = core.listMarkTypes()
-const link = core.readMarkType("link")
-```
-
-The getter supplies the current `EditorState` on every read, so replacing that
-state does not leave the core reading an old snapshot. Core returns a snapshot
-envelope with annotated `toJSON()` data checked for JSON-compatible wire values. It neither modifies the
-state nor includes the selection or plugin state. No separate schema argument
-is needed for reading.
-
-Schema discovery reads `getState().schema` on every call. `readSchemaOverview()`
-returns the top node type and discovery resource names. Node/mark lists contain
-names in declaration order; drilldowns describe one type's groups, attributes,
-constraints, and behavior. Type drilldowns also include `tool` descriptors with
-registration status, effective operations, and creation/application input schemas.
-`core.readOperations(target, { snapshot })` discovers an existing receiver's
-operations locally. Unknown types throw `UnknownSchemaTypeError`.
-
-Node details preserve exact content expressions and resolve permitted mark names.
-`allowedMarks` concerns marks on a node's children, including inline atoms.
-Attribute defaults carry a `kind` (`none`, `json`, or `unrepresentable`) and a
-`value` (null except when carrying a JSON default). A JSON null default therefore
-differs from no default. Validation descriptions identify primitive checks and
-custom functions; functions are never sent or executed during discovery.
-The runner remains responsible for validating actual edits.
-
-## Vanilla server
-
-```ts
-import { startServer } from "@pmrest/server-vanilla"
-
-const server = await startServer({
-  core,
-  host: "localhost",
-  port: 3000,
-  basePath: "/pmrest",
+const core = createCore({
+  getState: () => state,
+  dispatchTransaction: (transaction) => {
+    state = state.apply(transaction)
+  },
+  nodeTools: [createDocumentTool(), createParagraphTool(), createTextTool()],
 })
-
-// Later: server.close()
+core.dispatchOperation({
+  operation: "appendChild",
+  args: { type: "paragraph", text: "Hello" },
+})
+const result = core.read()
 ```
 
-The server uses Node's HTTP implementation without a framework. Each GET reads
-fresh document state and returns the labeled `{ snapshot, document }` envelope. Custom
-prefixes and trailing slashes are supported; `basePath: "/"` exposes `/document`.
-Unknown routes return 404, unsupported methods return 405, and read failures
-return a generic JSON error with status 500. Startup rejects if it cannot listen.
-Responses use `Cache-Control: no-store`. The CLI uses a ten-second request timeout.
+The schema must already define the registered types. Core installs no editing
+operations by default. Consumers define custom behavior with `defineNodeTool`,
+`defineMarkTool`, and typed Zod operation/creation/application handlers. Definitions
+support inheritance, overrides, and explicit removal. The dispatcher can use
+`state.apply`, `view.dispatch`, or the application's own synchronous mechanism.
 
-Discovery uses these routes under the same configurable prefix:
+The basic collection includes document, text, paragraph, heading, code block,
+blockquote, image, hard break, horizontal rule, bold, italic, underline, strike,
+inline code, and link factories. Structural `wrap`, `lift`, and `convertTo` retain
+content and use registered destination creators. Factories bind host schema
+names and leave validation/mark permissions to that schema.
 
-| Route                                        | Response                                               |
-| -------------------------------------------- | ------------------------------------------------------ |
-| `GET /pmrest/schema`                         | Top node type and discovery resources                  |
-| `GET /pmrest/schema/nodes`                   | Ordered node type names                                |
-| `GET /pmrest/schema/nodes/:name`             | Node type descriptor                                   |
-| `GET /pmrest/schema/marks`                   | Ordered mark type names                                |
-| `GET /pmrest/schema/marks/:name`             | Mark type descriptor                                   |
-| `GET /pmrest/operations/:target?snapshot=ID` | Effective operations for that snapshot-scoped receiver |
-| `GET /pmrest/tools`                          | Registered tools with optional descriptions            |
-| `GET /pmrest/tools/:name`                    | Tool description and informational input JSON Schema   |
+## Packages and contracts
 
-Unknown type names return 404; malformed encoded names return 400. The CLI accepts
-connection flags before, between, or after resource names. For example:
+- [Core API](packages/core/README.md): local reads, discovery, definitions,
+  construction, dispatch, reference tracking, and errors.
+- [Basic definitions](packages/tools-basic/README.md): optional node/mark factories.
+- [Vanilla server](packages/server-vanilla/README.md): GET discovery and POST execution.
+- [CLI](packages/cli/README.md): connection flags, calls, batches, and diagnostics.
+- [Protocol generation](protocol/README.md): Zod -> TypeScript -> Quicktype -> Go.
+- [Architecture](docs/architecture.md), [roadmap](docs/roadmap.md), and
+  [single invocation contract](docs/single-invocation-model.md).
+
+There is no OpenAPI/generated HTTP client. The packages are private at version
+0.0.0. Persistence, durable drafts, authentication, HTTPS hosting, browser bridges,
+and list/table-specific operations are not implemented. List/table work follows
+its [separate plan](docs/list-and-table-tools.md).
+
+## Development
 
 ```sh
-./bin/pmrest get schema nodes paragraph --host 127.0.0.1 --port 3001 --base-path /api/pmrest
-```
-
-The Node server and state getter must run in the same process. The example uses
-headless ProseMirror state. A live editor in a separate browser requires a bridge
-that is outside this first version.
-
-## Repository
-
-```text
-packages/core/              TypeScript document/schema read API and Zod wire schemas
-packages/tools-basic/       Opt-in node/mark behavior and controlled creation
-packages/server-vanilla/    Node HTTP adapter
-packages/cli/               Go module and executable
-examples/read-document/    Headless document with marked text and an atomic mention
-protocol/                  Generated declarations and shared JSON fixtures
-tests/                     Vitest tests, schema-aware fixtures, and CLI harness
-tools/                     Type generation
-```
-
-The runner scaffold has been renamed to core. The TypeScript packages are private
-npm workspaces. The Go module has no external dependencies; its local module path
-will change when a publication path is chosen.
-
-```sh
-npm run generate          # Zod -> TS declarations -> Quicktype -> Go
-npm run check             # generation drift, TS checks, Vitest and Go tests
-npm run test:integration  # build a temporary CLI and run server/CLI scenarios
-npm run test:watch        # Vitest; Go changes also rebuild and rerun integration
+npm run check
 npm run vet:go
-npm run build             # package dist/ directories and bin/pmrest
+npm run build
+npm run test:watch
+npm run format
 npm run fmt:go
-npm run clean             # retains checked-in generated sources
 ```
 
-Tests use Vitest, ProseMirror test builders, ephemeral loopback ports, and the
-actual Go executable. The reusable harness accepts a ProseMirror document and
-automatically owns server lifecycle and connection flags. See the
-[test harness guide](tests/README.md) for fixture and command examples.
-Type checking includes test code separately from package project builds.
-The TypeScript compiler remains pinned to 5.9.3 for generator compatibility.
-
-Core supports registered node/mark definitions with inherited, overridden, or
-removed operations. `@pmrest/tools-basic/nodes` and `@pmrest/tools-basic/marks`
-provide generic behavior and
-factories for document/text/paragraph, heading, code block, blockquote, image, hard break,
-horizontal rule, and common marks (bold, italic, underline, strike, inline code,
-link). Each binds an existing schema type and uses the host's validation and
-permissions. Register these explicitly with
-`createCore({ nodeTools, markTools })`; core installs no default editing tools.
-See [node and mark definitions](packages/core/README.md#node-and-mark-definitions).
-
-The example exposes `pmrest get operations '@n1' --snapshot ID` and
-`pmrest run '@n1' insertText --snapshot ID --args '{"edge":"end","text":"Hello"}'`.
-Remote receiver commands use POST `/execute`, with single calls represented as
-one-element staged batches. Readback reflects actual host plugin results.
-Type drilldowns describe creation/application inputs; unsupported schemas are
-explicitly null and runtime validation remains authoritative.
-
-Ordered batches use `pmrest run-batch --file batch.json` (or `--file -` for stdin).
-Receiver calls are `{ target, operation, args }`; named batches use `{ name, args }`
-and cannot be mixed with receiver shapes. Explicit application-wide named tools
-remain supported by `defineTool` and `pmrest run NAME --snapshot ID --args JSON`
-through `/tools/:name`, retaining single-call plugin/metadata semantics. No
-unrestricted named text alias is shipped. Snapshot checks reject stale labels
-without automatic retries or relabeling. See [batch input and errors](packages/cli/README.md#batch-execution).
-Drafts, durable revision checks, authentication, HTTPS hosting, and browser
-bridging are not implemented. The earlier command envelope remains provisional
-and unused by GET.
-There is no OpenAPI or generated HTTP client. See [protocol generation](protocol/README.md),
-[architecture](docs/architecture.md), and [roadmap](docs/roadmap.md).
-
-The next editing milestone is documented in the
-[node and mark tools plan](docs/tool-extensions.md): inherited operations per
-schema type, reference-directed commands, `@d1`, text matching, and expanded
-basic definitions. Definition helpers, registration, local receiver execution,
-controlled node creation/basic node operations, text matching/marks, operation
-discovery, receiver HTTP/CLI commands, common factories, and T8's structural block
-operations are implemented. See the
-[core registration API](packages/core/README.md#node-and-mark-definitions).
-The example uses registered receiver definitions, bold/link factories, and
-heading/blockquote definitions for `wrap`, `lift`, and `convertTo`. Destination
-creators control structural creation; incompatible content fails without stripping
-marks or nodes. Lists and tables require separate schema-specific milestones.
-
-Before list/table implementation, the planned
-[single invocation model refactor](docs/single-invocation-model.md) will unify
-execution around document/node/mark operations, add default document targeting,
-hoist `--type`, and make snapshots optional. These changes are not implemented;
-the commands above still describe the current CLI.
-
-## Linting and formatting
-
-Biome is pinned as a development dependency. `npm run lint` checks handwritten
-JavaScript, TypeScript, and JSON; `npm run format` formats them, and
-`npm run format:check` verifies formatting. `npm run check` runs both checks before
-typechecking and tests. Go continues using `npm run fmt:go` and `npm run vet:go`.
-
-Type assertions (`value as Type` and angle-bracket assertions) are errors through
-Biome's `noUnsafeTypeAssertion` rule. Use control-flow narrowing, typed overloads,
-or runtime validation instead. `as const` remains permitted. Non-null assertions
-are a separate rule and remain permitted under the existing code style.
-
-Generated protocol TypeScript and the npm lockfile are excluded from Biome;
-regenerate protocol artifacts with `npm run generate`. Git-ignored build outputs
-and dependencies are excluded as well. The assertion rule is currently a nursery
-rule, so upgrades should verify its behavior before changing the pinned version.
+Checks include Biome lint/format, generated contract drift, package/test
+typechecking, Vitest, and Go tests. The [harness](tests/README.md) uses Vitest,
+ProseMirror test builders, temporary servers, and real Go CLI executables.
+TypeScript remains pinned to 5.9.3 for generator compatibility. No second test
+framework or Docker service is required.

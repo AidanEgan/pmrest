@@ -1,3 +1,4 @@
+import { createCore } from "@pmrest/core"
 import { createRequire } from "node:module"
 import { Schema } from "prosemirror-model"
 import type { Node } from "prosemirror-model"
@@ -6,7 +7,6 @@ import type { Transaction } from "prosemirror-state"
 import { expect, test, vi } from "vitest"
 import * as z from "zod"
 import {
-  createCore,
   defineMarkApplication,
   defineMarkTool,
   defineNodeCreation,

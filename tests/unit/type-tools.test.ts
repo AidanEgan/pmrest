@@ -1,10 +1,10 @@
+import { createTestCore as createCore, documentOperation } from "../helpers/document-operations.js"
 import { Schema } from "prosemirror-model"
 import type { Node } from "prosemirror-model"
 import { EditorState } from "prosemirror-state"
 import { expect, expectTypeOf, test, vi } from "vitest"
 import * as z from "zod"
 import {
-  createCore,
   resolveMarkTargets,
   defineMarkApplication,
   defineMarkOperation,
@@ -12,7 +12,6 @@ import {
   defineNodeCreation,
   defineNodeOperation,
   defineNodeTool,
-  defineTool,
 } from "@pmrest/core"
 import type {
   MarkApplicationContext,
@@ -331,7 +330,12 @@ test("registration rejects duplicates and missing or unbound schema types withou
     ).toThrow(expect.objectContaining({ code: "unknown_schema_type" }))
   }
   const core = createCore({ getState: () => state, nodeTools: [paragraph], markTools: [link] })
-  expect(core.listTools()).toEqual({ tools: [] })
+  expect({
+    documentOperations: core.readOperations().tool.operations.map(({ name, description }) => ({
+      name,
+      ...(description === undefined ? {} : { description }),
+    })),
+  }).toEqual({ documentOperations: [] })
   expect(execute).not.toHaveBeenCalled()
 })
 
@@ -495,27 +499,38 @@ test("definition helpers reject invalid runtime inputs and registration requires
   }
 })
 
-test("schema replacement blocks editing on bound core but preserves reads and existing named tools", () => {
+test("schema replacement blocks document and node operations but preserves schema reads", () => {
   let state = EditorState.create({ doc: doc(p("Hello")) })
   const execute = vi.fn(({ state }: NodeOperationContext) => state.tr)
   const operation = defineNodeOperation({ input: empty, execute })
-  const named = defineTool({ name: "custom", input: empty, execute: ({ state }) => state.tr })
+  const named = documentOperation({
+    name: "custom",
+    input: empty,
+    execute: ({ state }) => state.tr,
+  })
   const dispatchTransaction = vi.fn()
   const core = createCore({
     getState: () => state,
     dispatchTransaction,
-    tools: [named],
+    documentOperations: [named],
     nodeTools: [defineNodeTool({ type: "paragraph", operations: { custom: operation } })],
   })
   const snapshot = core.read().snapshot
-  expect(core.createTransaction("custom", {}, { snapshot }).doc).toBe(state.doc)
-  expect(core.listTools()).toEqual({ tools: [{ name: "custom" }] })
-  expect(() => core.createTransaction("paragraph.custom", {}, { snapshot })).toThrow(
-    expect.objectContaining({ code: "unknown_tool" }),
+  expect(core.createOperationTransaction({ operation: "custom", args: {} }, { snapshot }).doc).toBe(
+    state.doc,
   )
-  expect(() => core.createTransaction("setAttrs", {}, { snapshot })).toThrow(
-    expect.objectContaining({ code: "unknown_tool" }),
-  )
+  expect({
+    documentOperations: core.readOperations().tool.operations.map(({ name, description }) => ({
+      name,
+      ...(description === undefined ? {} : { description }),
+    })),
+  }).toEqual({ documentOperations: [{ name: "custom" }] })
+  expect(() =>
+    core.createOperationTransaction({ operation: "paragraph.custom", args: {} }, { snapshot }),
+  ).toThrow(expect.objectContaining({ code: "operation_not_available" }))
+  expect(() =>
+    core.createOperationTransaction({ operation: "setAttrs", args: {} }, { snapshot }),
+  ).toThrow(expect.objectContaining({ code: "operation_not_available" }))
   expect(execute).not.toHaveBeenCalled()
   const replacement = new Schema({ nodes: schema.spec.nodes, marks: schema.spec.marks })
   state = EditorState.create({
@@ -525,11 +540,17 @@ test("schema replacement blocks editing on bound core but preserves reads and ex
   const current = core.read()
   expect(current.document.type).toBe("doc")
   expect(core.readNodeType("paragraph").name).toBe("paragraph")
-  expect(() => core.createTransaction("custom", {}, { snapshot: current.snapshot })).toThrow(
-    expect.objectContaining({ code: "tool_schema_mismatch" }),
-  )
   expect(() =>
-    core.dispatchTools([{ name: "custom", args: {} }], { snapshot: current.snapshot }),
+    core.createOperationTransaction(
+      { operation: "custom", args: {} },
+      { snapshot: current.snapshot },
+    ),
+  ).toThrow(expect.objectContaining({ code: "tool_schema_mismatch" }))
+  expect(() =>
+    core.dispatchOperations(
+      [{ name: "custom", args: {} }].map(({ name, args }) => ({ operation: name, args })),
+      { snapshot: current.snapshot },
+    ),
   ).toThrow(expect.objectContaining({ code: "tool_schema_mismatch" }))
   expect(dispatchTransaction).not.toHaveBeenCalled()
   expect(createCore({ getState: () => state }).read().document.type).toBe("doc")

@@ -1,10 +1,8 @@
 # Single invocation model
 
-Status: **planned; no runtime implementation in this change**. Complete this
-refactor before [list/table milestones L1-L3 and TB1-TB3](list-and-table-tools.md).
-Snapshots become an optional precondition: a matching ID proceeds, an omitted ID
-proceeds, and an incorrect ID fails. The existing implementation is described
-separately from this agreed replacement behavior.
+Status: **SI1-SI4 implemented**. Core, server, CLI, generated contracts, fixtures,
+and current documentation use the single invocation model. List/table milestones
+remain separate work in the [list/table plan](list-and-table-tools.md).
 
 ## Agreed direction
 
@@ -17,8 +15,8 @@ Remove the separate application-wide named-tool registry and execution path.
 Consumers define document-wide behavior as operations on their document
 definition. There is no global-operation fallback when a receiver operation is
 missing or disabled. Node/mark inheritance, overrides, and removals remain
-authoritative. The repository currently ships no basic named tools; named tool
-examples/fixtures exercise the older API.
+authoritative. The repository ships no application-wide named-tool registry. Test-only custom
+handlers are registered as document operations.
 
 The CLI invocation becomes:
 
@@ -49,8 +47,8 @@ pmrest run applyMark --ref '@n12' --type bold --args '{"match":{"text":"Hello"}}
 pmrest run remove --ref '@n12' --snapshot SNAPSHOT_FROM_GET
 ```
 
-These are proposed syntax examples, not commands implemented by this planning
-change. Actual operation availability and attribute names still depend on the
+These commands use the implemented invocation syntax. Actual operation
+availability and attribute names still depend on the
 host's registered definitions and schema.
 
 ## One call contract
@@ -122,22 +120,13 @@ global command.
 
 ## Snapshot semantics
 
-### Existing implementation
+### Implemented optional precondition
 
 Each core instance stores one observed document, snapshot ID, and reference
-table. `read()` publishes that snapshot; equal document reads retain the ID, and
-a changed document read replaces it. HTTP editing success also performs readback
-and returns the actual host document's snapshot.
+table. Equal document observations retain the ID; changed documents replace it.
+Clients share that current observation, with no history or per-client cache.
 
-Every execution and receiver-discovery request currently requires an explicit
-snapshot. It must match the stored ID and the current host document must still
-equal the stored document. There is no snapshot history, per-client identity,
-CLI cache, or durable revision store. Different clients of one runner share the
-same observed snapshot.
-
-### Agreed replacement: optional precondition
-
-Make snapshot optional for execution, batches, and receiver operation discovery.
+Snapshot is optional for execution, batches, and receiver operation discovery.
 The server publishes its current snapshot ID with document/operation responses.
 The client's choice is simply whether to echo an ID back:
 
@@ -231,16 +220,14 @@ type. Requested destination creators and custom list behavior remain in control.
 This refactor supplies no list/table commands and no general new type-level
 operation registry.
 
-Mark current implementation docs as describing the old model until their
-replacement lands. Then update root/core/server/CLI/basic-package READMEs,
-architecture, labeling/reference plans, protocol generation/fixtures, harness
-examples, and roadmap together. Historical T1-T8 completion notes remain history,
-with links to the replacement invocation/snapshot contract where relevant.
+Current package READMEs, architecture, protocol documentation, harness examples,
+and roadmap describe this contract. Historical T1-T8 and reference/labeling plans
+link here where their earlier invocation and snapshot rules have been superseded.
 
 ## Implementation milestones
 
-All milestones start **not implemented**. Each must leave a checked repository;
-update callers/examples affected by that step immediately, not only in SI4.
+**All four milestones are complete.** The acceptance checks below are covered
+by unit, HTTP, generated-protocol, Go, and real CLI integration tests.
 
 | ID  | Deliverable                                     | Acceptance checks                                                                                                                                                                                                                                                               |
 | --- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -263,5 +250,4 @@ generated output types incorrectly require omitted inputs. Apply normalization
 after input parsing and keep a required resolved receiver internally.
 
 For each code milestone pass `npm run check`, `npm run vet:go`, and `npm run build`.
-For this documentation-only change run formatting, local link/contract review,
-and `git diff --check`; no runtime tests are needed.
+Also run formatting and `git diff --check` for documentation changes.

@@ -1,109 +1,71 @@
 # @pmrest/server-vanilla
 
-Node HTTP adapter for `@pmrest/core`.
+A vanilla Node HTTP adapter around `@pmrest/core`. It installs no schema,
+operations, plugins, or persistence.
 
 ```ts
-const server = await startServer({ core, host: "localhost", port: 3000, basePath: "/pmrest" })
+import { startServer } from "@pmrest/server-vanilla"
+const server = await startServer({ core, host: "localhost", port: 3000, basePath: "/api/pmrest" })
 ```
 
-`GET /pmrest/document` returns `core.read()` as JSON. Defaults are shown above;
-trailing slashes in the prefix are normalized. Port 0 is supported for tests.
-The promise resolves after listening, rejects on startup errors, and returns the
-Node `http.Server`, which the caller owns and closes using `server.close()`.
+`host` defaults to `localhost`, `port` to 3000, and `basePath` to `/pmrest`.
+Prefixes must be absolute paths without dot segments, queries, or fragments.
+Trailing slashes are normalized. Port 0 is supported for tests; callers own
+server shutdown. All responses use JSON and `Cache-Control: no-store`.
 
-Document reads and successful tool execution both return `{ snapshot, document }`.
-The document contains `$ref` labels on every node and mark occurrence by default.
-The adapter forwards core's snapshot; it does not allocate its own labels or
-snapshot identifiers. A subsequent GET of an unchanged document returns the same
-snapshot scope. Single-tool execution accepts labels from that snapshot.
+## Routes
 
-Schema discovery uses the same prefix:
+| Method | Route beneath basePath                       | Result                                                            |
+| ------ | -------------------------------------------- | ----------------------------------------------------------------- |
+| GET    | `/document`                                  | Current `{ snapshot, document }` with embedded labels             |
+| GET    | `/schema`                                    | Top-node type and schema resource names                           |
+| GET    | `/schema/nodes`, `/schema/marks`             | Ordered type names                                                |
+| GET    | `/schema/nodes/:name`, `/schema/marks/:name` | Type/schema and effective tool descriptors                        |
+| GET    | `/operations`, `/operations/:target`         | Document/default or explicit receiver operation discovery         |
+| POST   | `/execute`                                   | One or more receiver operations, followed by actual host readback |
 
-- `GET /pmrest/schema`: top node type and discovery resources.
-- `GET /pmrest/schema/nodes` and `/pmrest/schema/marks`: ordered type names.
-- `GET /pmrest/schema/nodes/:name` and `/pmrest/schema/marks/:name`: one type's details.
+Type names and receiver path segments are URL-encoded. Operation discovery takes
+an optional `snapshot` query parameter. Repeating that parameter is invalid.
+The `/tools` resources and all named-tool routes have been removed (404).
 
-Encode type names as URL path segments. Missing types return 404 with
-`unknown_node_type` or `unknown_mark_type`; invalid encoded names return 400 with
-`invalid_type_name`. Unsupported methods return 405 with `Allow: GET`.
-Unexpected discovery failures return a generic 500 `schema_read_failed`.
-All responses use `Cache-Control: no-store`.
+## Execution
 
-Tool discovery also uses this prefix: `GET /pmrest/tools` lists registered tools
-with optional descriptions, and `GET /pmrest/tools/:name` returns one tool's
-description and informational `inputSchema`. Encode names as URL path segments.
-Missing tools return 404 `unknown_tool`; malformed names return 400
-`invalid_tool_name`; unexpected failures return 500 `tool_read_failed`. Both
-GET requests only describe tools. For an explicitly registered application tool,
-individual tool routes also accept POST:
-
-```http
-POST /pmrest/tools/app.greet
-Content-Type: application/json
-
-{"snapshot":"ID_FROM_DOCUMENT_GET","args":{"name":"Ada"}}
+```json
+{
+  "calls": [{ "operation": "appendChild", "args": { "type": "paragraph", "text": "Hello" } }]
+}
 ```
 
-The server validates the JSON envelope, forwards its snapshot and arguments to
-`core.dispatchTool`, then returns
-`core.read()` as document JSON. Configure core's `dispatchTransaction` callback
-to apply the transaction through the host. A read-only core returns 503
-`dispatch_not_configured` for execution. Lists remain GET-only; individual tool
-routes allow GET and POST.
+A call's omitted `target` is `@d1`; omitted `args` is `{}`. The envelope optionally
+contains a nonempty `snapshot`. Matching IDs proceed, omitted IDs proceed on the
+current document, and mismatches fail before execution. Core observes external
+host changes first; no initial document GET or session identity is required.
+A mismatch response includes the current snapshot ID.
 
-Execution requires `application/json` with valid UTF-8 and limits bodies to 1 MiB.
-Envelope validation preserves argument values, including reserved JSON keys.
-Bad JSON, envelopes, or tool arguments return 400; unknown tools return 404; inapplicable
-tool calls return 422; unsupported content types return 415; oversized bodies
-return 413. Missing/empty snapshot fields are invalid requests (400); unavailable
-or stale snapshots return 409 with `snapshot_unavailable` or `stale_snapshot`.
-Read the document before submitting a tool. Unknown labels and invalid edges are
-422 errors. Unexpected execution/readback errors return a generic 500
-`tool_execution_failed`.
-Only core argument-parsing failures map to `invalid_arguments`; Zod errors from
-handlers or dispatch callbacks are execution failures, including after mutation.
-Host plugin handling may reject or modify a transaction; the response contains
-the actual current document, not an acceptance guarantee.
-There is no rollback after host dispatch: if dispatch or readback fails after a
-change was applied, read the current document before deciding whether to retry.
+Require `Content-Type: application/json`, strict envelope fields, valid UTF-8,
+and at most 1 MiB. Validate original parsed data without adopting Zod's record
+clone so reserved JSON keys are retained. Deep JSON validation failures return
+400 and do not invoke handlers. Named call shapes are invalid input.
 
-The adapter does not create an editor or connect to a separate browser. The state
-provider runs in the same Node process. See the [root README](../../README.md).
+Single and multi-call requests use `core.dispatchOperations`. Staging is
+pluginless and metadata-free, labels track existing occurrences, and the host
+receives one combined transaction. Host plugins run once at publication. Success
+returns the current document from `core.read()`, including host filtering and
+appended changes. No automatic retries, inferred selections, or durable commits
+are performed.
 
-## Receiver discovery and execution
+## Errors
 
-GET `<basePath>/operations/:target?snapshot=ID` resolves an existing node/mark
-receiver against the supplied snapshot, returning its kind, type, and effective
-operations. URL-encode the target and snapshot. Missing/empty snapshots return
-400 `snapshot_required`, duplicate snapshot parameters return 400 `invalid_request`,
-and stale/unavailable snapshots return 409. Malformed encoded references return
-400 `invalid_reference`; malformed label syntax returns 400 `invalid_arguments`;
-unknown labels return 422 with reference details. GET never acquires a fresh
-snapshot for old labels. Unsupported methods return 405 (`Allow: GET`), and
-unexpected failures return 500 `operation_read_failed`.
+- 400: malformed JSON/envelope, invalid UTF-8, duplicate snapshot query, invalid arguments.
+- 404: unknown route or schema type; removed named-tool routes.
+- 405: unsupported method, with an `Allow` header.
+- 409: stale/incorrect snapshot, with its current ID.
+- 413/415: request too large/unsupported media type.
+- 422: unavailable operation/type, placement, attribute, or reference failure.
+- 503: host dispatcher not configured.
+- 500: private execution/transaction/host/read failures; details are not exposed.
 
-POST `<basePath>/execute` accepts
-`{ snapshot, calls: [{ target, operation, args }, ...] }` with a nonempty array,
-and calls `core.dispatchOperations`. A single receiver command is a one-element
-batch; it never uses local single-operation semantics. Handlers see pluginless
-staged state and cannot attach metadata. Validated original JSON preserves
-reserved keys. Success dispatches one combined transaction and returns the actual
-labeled host readback, including host filtering/appended changes.
-
-The endpoint also retains named batches
-`{ snapshot, calls: [{ name, args }, ...] }` through `core.dispatchTools`.
-Each request must use exactly one call shape; mixed node/mark receiver batches
-work, but mixing named and receiver forms or adding fields from both forms is
-invalid. There is no fallback from a malformed receiver call to a named tool.
-Explicit named single calls remain POST `/tools/:name`, using host plugin state
-and allowing metadata as before.
-
-All execution paths share UTF-8, JSON content type, 1 MiB body limits, and explicit
-snapshot requirements. GET `/execute` returns 405 (`Allow: POST`). Staging failures
-include zero-based `callIndex`, receiver `target`/`operation` or named `toolName`,
-and `ref`/`reason` where relevant. Status follows the cause: invalid arguments 400,
-unknown named tools 404, stale snapshots 409, reference/applicability failures 422,
-and unexpected failures 500 `tool_execution_failed`. Private exception messages
-are never serialized. Staging errors publish nothing. Host dispatch and readback
-remain outside rollback; a successful response reflects actual state rather than
-promising durable persistence or acceptance by host plugins.
+Execution errors include call index/target/operation and reference diagnostics
+where appropriate. A dispatch callback may fail after applying changes; a 500
+then cannot promise rollback. The module provides no authentication, HTTPS,
+rate limiting, storage, or multi-document routing. Those belong to the host.

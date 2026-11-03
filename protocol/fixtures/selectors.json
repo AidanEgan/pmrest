@@ -1,0 +1,44 @@
+{
+  "nodeSelector": {
+    "ref": "@n1"
+  },
+  "rootSelector": {
+    "ref": "@d1"
+  },
+  "operationCall": {
+    "target": "@d1",
+    "operation": "inspect",
+    "args": {
+      "nested": [
+        null,
+        true,
+        42,
+        {
+          "value": "text"
+        }
+      ]
+    }
+  },
+  "operationError": {
+    "error": "operation_not_available",
+    "callIndex": 0,
+    "target": "@n1",
+    "operation": "setAttrs"
+  },
+  "markSelector": {
+    "ref": "@m1"
+  },
+  "pointSelector": {
+    "ref": "@n1",
+    "edge": "end"
+  },
+  "textMatchSelector": {
+    "text": "approved \ud83d\ude00",
+    "occurrence": 2,
+    "before": "was ",
+    "after": " yesterday"
+  },
+  "firstTextMatchSelector": {
+    "text": "approved"
+  }
+}

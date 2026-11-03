@@ -6,10 +6,10 @@ This plan follows the completed [reference-targeting work](reference-targeting.m
 It changes tool registration, dispatch, discovery, and the basic tool collection;
 it does not install a new ProseMirror schema or introduce durable drafts.
 
-The planned [single invocation model](single-invocation-model.md) will replace
-the explicit-snapshot/named-tool coexistence described here. It is not implemented
-yet and is a prerequisite for the subsequent list/table work. T1-T8 completion
-notes describe the existing implementation, not that future invocation contract.
+The completed [single invocation model](single-invocation-model.md) supersedes
+this historical plan's explicit-snapshot/named-tool coexistence and positional
+CLI syntax. Current APIs and examples are in the package READMEs. T1-T8 remain
+complete; list/table work follows separately.
 
 ## Goal
 

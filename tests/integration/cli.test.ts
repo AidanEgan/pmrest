@@ -1,15 +1,16 @@
+import { documentOperation } from "../helpers/document-operations.js"
 import { mkdtemp, writeFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { onTestFinished } from "vitest"
-import { defineTool } from "@pmrest/core"
+
 import { NodeSelectorSchema } from "@pmrest/core/protocol"
 import { expectDocument } from "../helpers/labeled-document.js"
 import { expect } from "vitest"
 import { test } from "../helpers/integration.js"
 import { doc, p, markedDocument } from "../fixtures/documents.js"
 import { discoveryDocument } from "../fixtures/discovery.js"
-import { insertText } from "../fixtures/named-tools.js"
+import { insertText } from "../fixtures/document-operations.js"
 
 for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
   const scenario = test.extend({ basePath })
@@ -71,53 +72,31 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
 const marked = test.extend({ document: markedDocument() })
 
 for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
-  const discovery = test.extend({ basePath, tools: [insertText] })
+  const discovery = test.extend({ basePath, documentOperations: [insertText] })
   discovery(
     `CLI lists tools and their input schemas at ${basePath}`,
     async ({ harness, document }) => {
-      const list = await harness.cli(["get", "tools"])
+      const list = await harness.cli(["get", "operations"])
       expect(list.exitCode).toBe(0)
-      expect(list.stderr).toBe("")
-      expect(JSON.parse(list.stdout)).toEqual({
-        tools: [{ name: "text.insert", description: insertText.description }],
-      })
-      const detail = await harness.cli(["get", "tools", "text.insert"])
-      expect(detail.exitCode).toBe(0)
-      expect(detail.stderr).toBe("")
-      expect(JSON.parse(detail.stdout)).toMatchObject({
-        name: "text.insert",
-        inputSchema: {
-          required: ["at", "text"],
-          properties: {
-            at: {
-              type: "object",
-              required: ["ref", "edge"],
-              properties: {
-                ref: { type: "string" },
-                edge: { enum: ["before", "after", "start", "end"] },
-              },
-            },
-            text: { type: "string" },
-          },
-        },
-      })
-      const missing = await harness.cli(["get", "tools", "missing"])
-      expect(missing.exitCode).toBe(1)
-      expect(missing.stdout).toBe("")
-      expect(missing.stderr).toContain("404")
+      const operations = JSON.parse(list.stdout).tool.operations
+      expect(operations).toMatchObject([
+        { name: "text.insert", inputSchema: { required: ["at", "text"] } },
+      ])
+      const removed = await harness.cli(["get", "tools"])
+      expect(removed.exitCode).toBe(1)
       expectDocument(JSON.parse((await harness.cli(["get"])).stdout), document.toJSON())
     },
   )
 }
 
 test("CLI discovers an empty tool registry", async ({ harness }) => {
-  const result = await harness.cli(["get", "tools"])
+  const result = await harness.cli(["get", "operations"])
   expect(result.exitCode).toBe(0)
-  expect(JSON.parse(result.stdout)).toEqual({ tools: [] })
+  expect(JSON.parse(result.stdout).tool).toEqual({ status: "unregistered", operations: [] })
 })
 
 for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
-  const editing = test.extend({ basePath, tools: [insertText] })
+  const editing = test.extend({ basePath, documentOperations: [insertText] })
   editing(
     `CLI inserts text and subsequent reads observe the edit at ${basePath}`,
     async ({ harness }) => {
@@ -157,7 +136,7 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
       expect(stale.stderr).toContain("stale_snapshot")
       const missingSnapshot = await harness.cli(["run", "text.insert", "--args", "{}"])
       expect(missingSnapshot.exitCode).toBe(1)
-      expect(missingSnapshot.stderr).toContain("--snapshot")
+      expect(missingSnapshot.stderr).toContain("invalid_arguments")
       const read = await harness.cli(["get"])
       expect(read.exitCode).toBe(0)
       expectDocument(JSON.parse(read.stdout), doc(p("New Hello Ada!")).toJSON())
@@ -165,7 +144,7 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
       expect(JSON.parse(second.stdout).snapshot).not.toBe(JSON.parse(first.stdout).snapshot)
       expect(JSON.parse(read.stdout)).toEqual(JSON.parse(second.stdout))
       for (const [name, args, error] of [
-        ["missing", "{}", "unknown_tool"],
+        ["missing", "{}", "operation_not_available"],
         ["text.insert", '{"at":{"ref":"@n1","edge":"start"},"text":42}', "invalid_arguments"],
         ["text.insert", '{"at":{"ref":"@d1","edge":"start"},"text":"x"}', "not_applicable"],
         ["text.insert", "{broken", "valid JSON"],
@@ -224,7 +203,7 @@ async function batchFile(body: unknown) {
   return path
 }
 
-const removeNode = defineTool({
+const removeNode = documentOperation({
   name: "test.remove",
   input: NodeSelectorSchema,
   execute({ state, refs }, target) {
@@ -235,19 +214,22 @@ const removeNode = defineTool({
 for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
   const batches = test.extend({
     basePath,
-    tools: [insertText, removeNode],
+    documentOperations: [insertText, removeNode],
     document: markedDocument(),
   })
   batches(
     `CLI batches preserve refs and roll back failures at ${basePath}`,
     async ({ harness, document }) => {
       const initial = JSON.parse((await harness.cli(["get"])).stdout)
-      const append = { name: "text.insert", args: { at: { ref: "@n1", edge: "end" }, text: "!" } }
+      const append = {
+        operation: "text.insert",
+        args: { at: { ref: "@n1", edge: "end" }, text: "!" },
+      }
       const invalidated = await batchFile({
         snapshot: initial.snapshot,
         calls: [
-          { name: "test.remove", args: { ref: "@n3" } },
-          { name: "text.insert", args: { at: { ref: "@n3", edge: "before" }, text: "bad" } },
+          { operation: "test.remove", args: { ref: "@n3" } },
+          { operation: "text.insert", args: { at: { ref: "@n3", edge: "before" }, text: "bad" } },
         ],
       })
       const failure = await harness.cli(["run-batch", "--file", invalidated])
@@ -256,7 +238,7 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
       for (const text of [
         "reference_invalidated",
         "callIndex=1",
-        "toolName=text.insert",
+        "operation=text.insert",
         "ref=@n3",
         "reason=target_deleted",
       ])
@@ -265,7 +247,7 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
       const path = await batchFile({
         snapshot: initial.snapshot,
         calls: [
-          { name: "text.insert", args: { at: { ref: "@n3", edge: "before" }, text: "New " } },
+          { operation: "text.insert", args: { at: { ref: "@n3", edge: "before" }, text: "New " } },
           append,
           append,
         ],

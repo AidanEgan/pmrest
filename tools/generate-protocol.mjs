@@ -97,10 +97,22 @@ try {
     ],
     { cwd: temporary, stdio: ["ignore", "pipe", "inherit"] },
   )
-  const go = execFileSync("gofmt", [], {
+  const emittedGo = execFileSync("gofmt", [], {
     input: header + (await readFile(output, "utf8")),
     encoding: "utf8",
   })
+  // Quicktype conflates omitted optional JSON with explicit null; raw bytes retain both.
+  let adaptedGo = emittedGo
+  for (const name of ["OperationCall", "Call"]) {
+    const pattern = new RegExp(String.raw`(type ${name} struct \{\n)\s*Args[^\n]*\n`)
+    const replaced = adaptedGo.replace(
+      pattern,
+      '$1\tArgs json.RawMessage `json:"args,omitempty"`\n',
+    )
+    if (replaced === adaptedGo) throw new Error(`Expected ${name} JSON argument field`)
+    adaptedGo = replaced
+  }
+  const go = execFileSync("gofmt", [], { input: adaptedGo, encoding: "utf8" })
 
   for (const [relative, content] of [
     ["protocol/types.generated.ts", typescript],

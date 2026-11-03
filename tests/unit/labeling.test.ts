@@ -1,9 +1,10 @@
+import { createCore } from "@pmrest/core"
 import { readFile } from "node:fs/promises"
 import { runInNewContext } from "node:vm"
 import { Schema } from "prosemirror-model"
 import { EditorState, Plugin, TextSelection } from "prosemirror-state"
 import { expect, test } from "vitest"
-import { createCore } from "@pmrest/core"
+
 import type { LabeledNode } from "@pmrest/core/protocol"
 import { labelDocument } from "../../packages/core/src/labeling.js"
 import { doc, p, markedDocument } from "../fixtures/documents.js"

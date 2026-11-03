@@ -1,10 +1,10 @@
+import { createCore } from "@pmrest/core"
 import { EditorState } from "prosemirror-state"
 import { Schema } from "prosemirror-model"
 import type { Node } from "prosemirror-model"
 import { expect, test, vi } from "vitest"
 import * as z from "zod"
 import {
-  createCore,
   defineNodeTool,
   defineMarkTool,
   defineNodeOperation,

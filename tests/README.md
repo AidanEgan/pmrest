@@ -89,10 +89,10 @@ expect(result.stderr).toContain("404")
 ```
 
 Integration fixtures accept `nodeTools`, `markTools`, and optional host `plugins`,
-alongside explicitly registered named `tools`. The default registries are empty.
-Use `get operations REF --snapshot ID` for receiver discovery and `get tools` for
-application-wide named discovery. `fixtures/named-tools.ts` contains a test-only
-named text tool for compatibility coverage; it is not exported by the library.
+with empty registries by default. Use `get operations [--ref REF]` for discovery.
+Test-only `documentOperations` fixtures are composed onto the actual root
+definition by `helpers/document-operations.ts`; they exercise the same receiver
+execution path and are not exported by the library.
 
 Normal nonzero CLI exits are returned for assertions. Missing executables,
 signals, output-buffer overflow, and timeouts are harness errors. Commands use
@@ -142,7 +142,7 @@ Prefer explicit expected documents for edit scenarios. Snapshots are available
 through Vitest, but aren't automatically generated or updated by the harness.
 Keep HTTP-specific assertions in unit tests and user-visible CLI behavior in
 integration tests. The harness applies tool transactions to its state. A test
-can read the document, then call `harness.cli(["run", "@n1", "insertText", "--snapshot",
+can read the document, then call `harness.cli(["run", "insertText", "--ref", "@n1", "--snapshot",
 snapshot, "--args", JSON.stringify({ edge: "start", text: "New " })])`
 then `harness.cli(["get"])` to assert the changed document. Rejected calls leave
 the harness document unchanged. Core batch reference tracking is covered by `unit/reference-tracking.test.ts`.
@@ -152,7 +152,7 @@ tests cover file/stdin input, unchanged JSON numbers, and failure diagnostics.
 
 `integration/receiver-cli.test.ts` exercises discovery, first/Nth text marks,
 marked atoms, relative creation, custom approval, mixed node/mark batches,
-rollback, host plugins, and named single-call compatibility at real CLI boundaries.
+rollback and host plugins at real CLI boundaries.
 Use `harness.cli(["run-batch", "--file", "-"], JSON.stringify({ snapshot, calls }))`
 for stdin batches. All receiver single calls use the same staged HTTP contract.
 
@@ -169,3 +169,9 @@ checks exact wrap/lift/conversion, destination creators, preservation, boundary
 rejection, and reference rollback. `integration/structural-cli.test.ts` runs the
 same operations/discovery through the real CLI with alternate names and route
 prefixes, including custom creators and failed-batch readback.
+
+`integration/single-invocation.test.ts` covers command-first execution with a
+custom root, omitted ref/snapshot, hoisted type, stale IDs, invalid flag sources,
+and removed legacy commands. `unit/optional-snapshots.test.ts` additionally checks
+first use, external host edits, custom inputs, and single-baseline batches.
+Snapshots are optional preconditions, not mandatory initial-read tokens.

@@ -5,6 +5,10 @@ Status: implemented. Stage 1 adds labels and CLI visualization.
 tracking within submissions; this milestone does not resolve labels for editing
 or change the position-based tool arguments.
 
+The completed [single invocation model](single-invocation-model.md) supersedes
+earlier position-based commands and mandatory snapshot submission. The labeled
+read projection and occurrence scope described here remain in use.
+
 ## Default read contract
 
 Labeled snapshots become the ordinary document representation:

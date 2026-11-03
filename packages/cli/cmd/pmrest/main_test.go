@@ -98,9 +98,6 @@ func TestSchemaDiscoveryRequests(t *testing.T) {
 		{[]string{"schema", "marks", "link"}, "/schema/marks/link"},
 		{[]string{"schema", "marks", "custom/name?#%"}, "/schema/marks/custom%2Fname%3F%23%25"},
 		{[]string{"schema", "nodes", "--", "-custom"}, "/schema/nodes/-custom"},
-		{[]string{"tools"}, "/tools"},
-		{[]string{"tools", "text.insert"}, "/tools/text.insert"},
-		{[]string{"tools", "custom/name?#%"}, "/tools/custom%2Fname%3F%23%25"},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -151,9 +148,9 @@ func TestDiscoveryHelp(t *testing.T) {
 	}
 }
 
-func TestRunTool(t *testing.T) {
+func TestRunDocumentOperation(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.EscapedPath() != "/api/pmrest/tools/custom%2Fname" {
+		if r.Method != http.MethodPost || r.URL.EscapedPath() != "/api/pmrest/execute" {
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.EscapedPath())
 		}
 		if r.Header.Get("Content-Type") != "application/json" {
@@ -163,7 +160,7 @@ func TestRunTool(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(body) != `{"snapshot":"s1","args":{"text":"Hi","number":9007199254740993}}` {
+		if string(body) != `{"snapshot":"s1","calls":[{"target":"@d1","operation":"custom/name","args":{"text":"Hi","number":9007199254740993}}]}` {
 			t.Errorf("unexpected body %s", body)
 		}
 		_, _ = w.Write([]byte(`{"snapshot":"fixture","document":{"$ref":"@d1","type":"doc"}}`))
@@ -184,7 +181,7 @@ func TestRunTool(t *testing.T) {
 }
 
 func TestRunBatch(t *testing.T) {
-	body := `{"snapshot":"s1","calls":[{"name":"custom/name","args":{"number":9007199254740993,"__proto__":{"safe":true}}}]}`
+	body := `{"snapshot":"s1","calls":[{"operation":"custom/name","args":{"number":9007199254740993,"__proto__":{"safe":true}}}]}`
 	for _, source := range []string{"file", "stdin"} {
 		for _, reject := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/reject=%v", source, reject), func(t *testing.T) {
@@ -203,7 +200,7 @@ func TestRunBatch(t *testing.T) {
 					}
 					if reject {
 						w.WriteHeader(422)
-						_, _ = w.Write([]byte(`{"error":"reference_invalidated","callIndex":0,"toolName":"custom/name","ref":"@n2","reason":"target_deleted"}`))
+						_, _ = w.Write([]byte(`{"error":"reference_invalidated","callIndex":0,"target":"@d1","operation":"custom/name","ref":"@n2","reason":"target_deleted"}`))
 					} else {
 						_, _ = w.Write([]byte(`{"snapshot":"s2","document":{"$ref":"@d1","type":"doc"}}`))
 					}
@@ -223,7 +220,7 @@ func TestRunBatch(t *testing.T) {
 					if err == nil || stdout.Len() != 0 {
 						t.Fatalf("expected rejection, got %v %s", err, &stdout)
 					}
-					for _, text := range []string{"reference_invalidated", "callIndex=0", "toolName=custom/name", "ref=@n2", "reason=target_deleted"} {
+					for _, text := range []string{"reference_invalidated", "callIndex=0", "operation=custom/name", "ref=@n2", "reason=target_deleted"} {
 						if !strings.Contains(err.Error(), text) {
 							t.Errorf("missing %s in %v", text, err)
 						}
@@ -282,7 +279,7 @@ func TestRunReceiver(t *testing.T) {
 				defer server.Close()
 				host, port, _ := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
 				var stdout, stderr bytes.Buffer
-				err := run([]string{"run", target, "custom", "--snapshot", "s1", "--args", `{"number":9007199254740993,"__proto__":{"safe":true}}`, "--host", host, "--port", port, "--base-path", "/api/pmrest/"}, &stdout, &stderr)
+				err := run([]string{"run", "custom", "--ref", target, "--snapshot", "s1", "--args", `{"number":9007199254740993,"__proto__":{"safe":true}}`, "--host", host, "--port", port, "--base-path", "/api/pmrest/"}, &stdout, &stderr)
 				if reject {
 					if err == nil || stdout.Len() != 0 {
 						t.Fatalf("expected failure: %v %s", err, &stdout)
@@ -316,7 +313,7 @@ func TestReceiverDiscovery(t *testing.T) {
 	defer server.Close()
 	host, port, _ := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
 	var stdout, stderr bytes.Buffer
-	if err := run([]string{"get", "operations", "@m3", "--snapshot", snapshot, "--host", host, "--port", port, "--base-path", "/"}, &stdout, &stderr); err != nil {
+	if err := run([]string{"get", "operations", "--ref", "@m3", "--snapshot", snapshot, "--host", host, "--port", port, "--base-path", "/"}, &stdout, &stderr); err != nil {
 		t.Fatal(err)
 	}
 	if requests != 1 || !strings.Contains(stdout.String(), `"type": "link"`) {
@@ -334,7 +331,6 @@ func TestMalformedReceiversNeverFallBackToNamedCalls(t *testing.T) {
 		{"run", "@n1", "remove"},
 		{"get", "operations", "@n1"},
 		{"get", "operations", "@n0", "--snapshot", "s1"},
-		{"get", "operations", "--snapshot", "s1"},
 	} {
 		var stdout, stderr bytes.Buffer
 		if err := run(args, &stdout, &stderr); err == nil {
@@ -343,5 +339,50 @@ func TestMalformedReceiversNeverFallBackToNamedCalls(t *testing.T) {
 		if stdout.Len() != 0 {
 			t.Fatalf("failure wrote stdout: %s", &stdout)
 		}
+	}
+}
+
+func TestHoistedTypeAndImplicitSnapshot(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := string(body)
+		for _, fragment := range []string{`"target":"@d1"`, `"operation":"appendChild"`, `"type":"paragraph"`, `9007199254740993`, `"__proto__":{"safe":true}`, `"type":"nested-data"`} {
+			if !strings.Contains(got, fragment) {
+				t.Errorf("missing %s in %s", fragment, got)
+			}
+		}
+		if strings.Contains(got, `"snapshot"`) {
+			t.Error("implicit request supplies no snapshot")
+		}
+		fmt.Fprint(w, `{"snapshot":"new","document":{"$ref":"@d1","type":"doc"}}`)
+	}))
+	defer server.Close()
+	host, port, _ := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
+	connection := []string{"--host", host, "--port", port}
+	var stdout, stderr bytes.Buffer
+	args := append([]string{"run", "appendChild", "--type", "paragraph", "--args", `{"number":9007199254740993,"__proto__":{"safe":true},"data":{"type":"nested-data"}}`}, connection...)
+	if err := run(args, &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range [][]string{
+		{"run", "appendChild", "--type", ""},
+		{"run", "appendChild", "--type", "paragraph", "--args", `{"type":"paragraph"}`},
+		{"run", "appendChild", "--type", "paragraph", "--args", `null`},
+		{"run", "appendChild", "--type", "paragraph", "--args", `[1]`},
+		{"run", "appendChild", "--ref", ""},
+		{"run", "appendChild", "--snapshot", ""},
+		{"run", "@d1", "appendChild"},
+	} {
+		if err := run(append(invalid, connection...), &stdout, &stderr); err == nil {
+			t.Fatalf("accepted %v", invalid)
+		}
+	}
+	if requests != 1 {
+		t.Fatalf("invalid calls reached server: %d requests", requests)
 	}
 }

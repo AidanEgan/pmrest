@@ -1,7 +1,8 @@
+import { createTestCore as createCore, documentOperation } from "../helpers/document-operations.js"
 import { EditorState } from "prosemirror-state"
 import { expect, onTestFinished, test, vi } from "vitest"
 import * as z from "zod"
-import { createCore, defineTool, defineNodeTool, defineNodeOperation } from "@pmrest/core"
+import { defineNodeTool, defineNodeOperation } from "@pmrest/core"
 import { startServer } from "@pmrest/server-vanilla"
 import { closeServer } from "../helpers/harness.js"
 import {
@@ -25,7 +26,9 @@ async function setup() {
     dispatchTransaction: dispatch,
     nodeTools: receiverNodeTools,
     markTools: receiverMarkTools,
-    tools: [defineTool({ name: "approve", input: z.unknown(), execute: named })],
+    documentOperations: [
+      documentOperation({ name: "approve", input: z.unknown(), execute: named }),
+    ],
   })
   const server = await startServer({ core, host: "127.0.0.1", port: 0 })
   onTestFinished(() => closeServer(server))
@@ -50,7 +53,7 @@ async function setup() {
   }
 }
 
-test("HTTP receiver discovery requires the supplied snapshot and reports safe route/errors", async () => {
+test("HTTP receiver discovery checks optional snapshots and reports safe route/errors", async () => {
   const h = await setup()
   expect((await fetch(`${h.base}/operations/@n1?snapshot=unknown`)).status).toBe(409)
   const initial = await (await fetch(`${h.base}/document`)).json()
@@ -66,7 +69,6 @@ test("HTTP receiver discovery requires the supplied snapshot and reports safe ro
     expect(await response.json()).toMatchObject({ snapshot: initial.snapshot, target, kind, type })
   }
   for (const [path, status, error] of [
-    ["@n1", 400, "snapshot_required"],
     ["@n1?snapshot=old", 409, "stale_snapshot"],
     [`@n1${suffix}&snapshot=other`, 400, "invalid_request"],
     [`%ZZ${suffix}`, 400, "invalid_reference"],
@@ -88,7 +90,7 @@ test("HTTP receiver discovery requires the supplied snapshot and reports safe ro
   expect(await failed.json()).toEqual({ error: "operation_read_failed" })
 })
 
-test("HTTP receiver and named envelopes stay distinct and malformed receiver calls never fall through", async () => {
+test("HTTP accepts only receiver envelopes and malformed calls never fall through", async () => {
   const h = await setup()
   const { snapshot } = h.core.read()
   const call = { target: "@n6", operation: "approve", args: {} }
@@ -98,7 +100,7 @@ test("HTTP receiver and named envelopes stay distinct and malformed receiver cal
     [{ ...call, name: "approve" }],
     [{ name: "approve", operation: "approve", args: {} }],
     [{ ...call, operation: "" }],
-    [{ target: "@n1", operation: "remove" }],
+    [{ target: "@n1", operation: "remove", extra: true }],
     [call, { name: "approve", args: {} }],
   ]) {
     const response = await h.post({ snapshot, calls })
@@ -116,8 +118,8 @@ test("HTTP receiver and named envelopes stay distinct and malformed receiver cal
     snapshot: h.core.read().snapshot,
     calls: [{ name: "approve", args: {} }],
   })
-  expect(named.status).toBe(200)
-  expect(h.named).toHaveBeenCalledOnce()
+  expect(named.status).toBe(400)
+  expect(h.named).not.toHaveBeenCalled()
 })
 
 test("HTTP receiver execution retains reserved JSON keys and reports indexed failures without publishing", async () => {

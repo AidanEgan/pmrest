@@ -1,16 +1,17 @@
+import { createTestCore as createCore, documentOperation } from "../helpers/document-operations.js"
 import { Schema } from "prosemirror-model"
 import type { Node } from "prosemirror-model"
 import { EditorState, TextSelection } from "prosemirror-state"
 import { expect, test, vi } from "vitest"
 import * as z from "zod"
-import { createCore, defineTool } from "@pmrest/core"
+
 import type { ReferenceResolver } from "@pmrest/core"
 import { NodeSelectorSchema, MarkSelectorSchema, PointSelectorSchema } from "@pmrest/core/protocol"
-import { insertText } from "../fixtures/named-tools.js"
+import { insertText } from "../fixtures/document-operations.js"
 import { doc, p, markedDocument } from "../fixtures/documents.js"
 
 function inspectReferences(document: Node, inspect: (refs: ReferenceResolver) => void) {
-  const tool = defineTool({
+  const tool = documentOperation({
     name: "inspect",
     input: z.strictObject({}),
     execute({ state, refs }) {
@@ -18,8 +19,14 @@ function inspectReferences(document: Node, inspect: (refs: ReferenceResolver) =>
       return state.tr
     },
   })
-  const core = createCore({ getState: () => EditorState.create({ doc: document }), tools: [tool] })
-  core.createTransaction("inspect", {}, { snapshot: core.read().snapshot })
+  const core = createCore({
+    getState: () => EditorState.create({ doc: document }),
+    documentOperations: [tool],
+  })
+  core.createOperationTransaction(
+    { operation: "inspect", args: {} },
+    { snapshot: core.read().snapshot },
+  )
 }
 
 test("node and mark resolution agrees with ProseMirror positions for shared occurrences", () => {
@@ -140,28 +147,32 @@ test("snapshot checks reject execution before handlers or host dispatch", () => 
   let state = EditorState.create({ doc: doc(p("Hello")) })
   const execute = vi.fn(({ state }) => state.tr)
   const dispatchTransaction = vi.fn()
-  const tool = defineTool({ name: "inspect", input: z.strictObject({}), execute })
-  const core = createCore({ getState: () => state, tools: [tool], dispatchTransaction })
-  expect(() => core.dispatchTool("inspect", {}, { snapshot: "unknown" })).toThrow(
-    expect.objectContaining({ code: "snapshot_unavailable" }),
-  )
+  const tool = documentOperation({ name: "inspect", input: z.strictObject({}), execute })
+  const core = createCore({
+    getState: () => state,
+    documentOperations: [tool],
+    dispatchTransaction,
+  })
+  expect(() =>
+    core.dispatchOperation({ operation: "inspect", args: {} }, { snapshot: "unknown" }),
+  ).toThrow(expect.objectContaining({ code: "stale_snapshot" }))
   const initial = core.read()
-  expect(() => Reflect.apply(core.createTransaction, core, ["inspect", {}])).toThrow(
-    expect.objectContaining({ code: "snapshot_required" }),
-  )
-  expect(() => core.dispatchTool("inspect", {}, { snapshot: "other-core" })).toThrow(
-    expect.objectContaining({ code: "stale_snapshot" }),
-  )
+  expect(() =>
+    core.dispatchOperation({ operation: "inspect", args: {} }, { snapshot: "other-core" }),
+  ).toThrow(expect.objectContaining({ code: "stale_snapshot" }))
   state = state.apply(state.tr.insertText("New ", 1))
-  expect(() => core.dispatchTool("inspect", {}, initial)).toThrow(
+  expect(() => core.dispatchOperation({ operation: "inspect", args: {} }, initial)).toThrow(
     expect.objectContaining({ code: "stale_snapshot" }),
   )
-  expect(() => core.dispatchTools([], initial)).toThrow(
-    expect.objectContaining({ code: "stale_snapshot" }),
-  )
+  expect(() =>
+    core.dispatchOperations(
+      [].map(({ name, args }) => ({ operation: name, args })),
+      initial,
+    ),
+  ).toThrow(expect.objectContaining({ code: "stale_snapshot" }))
   const updated = core.read()
   expect(updated.snapshot).not.toBe(initial.snapshot)
-  expect(() => core.dispatchTool("inspect", {}, initial)).toThrow(
+  expect(() => core.dispatchOperation({ operation: "inspect", args: {} }, initial)).toThrow(
     expect.objectContaining({ code: "stale_snapshot" }),
   )
   expect(execute).not.toHaveBeenCalled()
@@ -172,15 +183,14 @@ test("snapshot checks reject execution before handlers or host dispatch", () => 
 test("execution captures fresh state once and allows selection changes and equal document copies", () => {
   let state = EditorState.create({ doc: doc(p("Hello")) })
   const getState = vi.fn(() => state)
-  const core = createCore({ getState, tools: [insertText] })
+  const core = createCore({ getState, documentOperations: [insertText] })
   const initial = core.read()
   state = state.apply(state.tr.setSelection(TextSelection.create(state.doc, 3)))
   const copy = doc(p("Hello"))
   state = EditorState.create({ doc: copy, selection: TextSelection.create(copy, 3) })
   getState.mockClear()
-  const transaction = core.createTransaction(
-    "text.insert",
-    { at: { ref: "@n1", edge: "end" }, text: "!" },
+  const transaction = core.createOperationTransaction(
+    { operation: "text.insert", args: { at: { ref: "@n1", edge: "end" }, text: "!" } },
     initial,
   )
   expect(transaction.before).toBe(state.doc)
@@ -190,13 +200,12 @@ test("execution captures fresh state once and allows selection changes and equal
 
 test("returned projection mutation cannot change the retained reference index", () => {
   const state = EditorState.create({ doc: doc(p("Hello")) })
-  const core = createCore({ getState: () => state, tools: [insertText] })
+  const core = createCore({ getState: () => state, documentOperations: [insertText] })
   const view = core.read()
   view.document.content![0]!.$ref = "@n999"
   view.document.content = []
-  const transaction = core.createTransaction(
-    "text.insert",
-    { at: { ref: "@n1", edge: "start" }, text: "@n999" },
+  const transaction = core.createOperationTransaction(
+    { operation: "text.insert", args: { at: { ref: "@n1", edge: "start" }, text: "@n999" } },
     view,
   )
   expect(transaction.doc.textContent).toBe("@n999Hello")
@@ -208,9 +217,16 @@ test("batches resolve repeated edges against the current candidate", () => {
   const dispatchTransaction = vi.fn((transaction) => {
     state = state.apply(transaction)
   })
-  const core = createCore({ getState: () => state, tools: [insertText], dispatchTransaction })
+  const core = createCore({
+    getState: () => state,
+    documentOperations: [insertText],
+    dispatchTransaction,
+  })
   const call = { name: "text.insert", args: { at: { ref: "@n1", edge: "end" }, text: "!" } }
-  core.dispatchTools([call, call], core.read())
+  core.dispatchOperations(
+    [call, call].map(({ name, args }) => ({ operation: name, args })),
+    core.read(),
+  )
   expect(state.doc.textContent).toBe("Hello!!")
   expect(dispatchTransaction).toHaveBeenCalledTimes(1)
 })
@@ -223,14 +239,20 @@ test("a custom inline root supports insertion at its content edges and empty tex
   let state = EditorState.create({ schema })
   const core = createCore({
     getState: () => state,
-    tools: [insertText],
+    documentOperations: [insertText],
     dispatchTransaction: (transaction) => {
       state = state.apply(transaction)
     },
   })
   const initial = core.read()
-  core.dispatchTool("text.insert", { at: { ref: "@d1", edge: "start" }, text: "" }, initial)
+  core.dispatchOperation(
+    { operation: "text.insert", args: { at: { ref: "@d1", edge: "start" }, text: "" } },
+    initial,
+  )
   expect(core.read()).toEqual(initial)
-  core.dispatchTool("text.insert", { at: { ref: "@d1", edge: "end" }, text: "Root" }, initial)
+  core.dispatchOperation(
+    { operation: "text.insert", args: { at: { ref: "@d1", edge: "end" }, text: "Root" } },
+    initial,
+  )
   expect(state.doc.textContent).toBe("Root")
 })

@@ -1,16 +1,15 @@
+import { createTestCore as createCore, documentOperation } from "../helpers/document-operations.js"
 import { Schema } from "prosemirror-model"
 import { EditorState } from "prosemirror-state"
 import { expect, test, vi } from "vitest"
 import * as z from "zod"
 import {
-  createCore,
   defineNodeTool,
   defineMarkTool,
   defineNodeOperation,
   defineMarkOperation,
   defineNodeCreation,
   defineMarkApplication,
-  defineTool,
   UnknownSchemaTypeError,
 } from "@pmrest/core"
 import type { NodeToolDefinition, MarkToolDefinition, NodeOperation } from "@pmrest/core"
@@ -53,7 +52,9 @@ function setup(
     dispatchTransaction: dispatch,
     nodeTools,
     markTools,
-    tools: [defineTool({ name: "named", input: empty, execute: ({ state }) => state.tr })],
+    documentOperations: [
+      documentOperation({ name: "named", input: empty, execute: ({ state }) => state.tr }),
+    ],
   })
   return {
     core,
@@ -206,7 +207,12 @@ test("unregistered types and registered empty definitions stay distinct and sche
     status: "unregistered",
     operations: [],
   })
-  expect(core.listTools()).toEqual({ tools: [{ name: "named" }] })
+  expect({
+    documentOperations: core.readOperations().tool.operations.map(({ name, description }) => ({
+      name,
+      ...(description === undefined ? {} : { description }),
+    })),
+  }).toEqual({ documentOperations: [{ name: "named" }] })
   for (const name of ["missing", "toString", "__proto__", ""]) {
     expect(() => core.readNodeType(name)).toThrow(UnknownSchemaTypeError)
     expect(() => core.readMarkType(name)).toThrow(UnknownSchemaTypeError)
@@ -240,11 +246,11 @@ test("receiver discovery identifies the real root, text, atom, and mark types wi
 test("receiver discovery enforces snapshots and rejects malformed and missing labels", () => {
   const h = setup()
   expect(() => h.core.readOperations("@n1", { snapshot: "unknown" })).toThrow(
-    expect.objectContaining({ code: "snapshot_unavailable" }),
+    expect.objectContaining({ code: "stale_snapshot" }),
   )
   const read = h.core.read()
   expect(() => h.core.readOperations("@n1", { snapshot: "" })).toThrow(
-    expect.objectContaining({ code: "snapshot_required" }),
+    expect.objectContaining({ code: "invalid_request" }),
   )
   expect(() => h.core.readOperations("@n1", { snapshot: "old" })).toThrow(
     expect.objectContaining({ code: "stale_snapshot" }),

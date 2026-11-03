@@ -1,28 +1,32 @@
+import {
+  createTestCore as createCore,
+  documentOperation,
+  type DocumentOperationDefinition,
+} from "../helpers/document-operations.js"
 import { EditorState } from "prosemirror-state"
 import { Step, StepResult } from "prosemirror-transform"
 import { expect, test, vi } from "vitest"
 import * as z from "zod"
-import { createCore, defineTool } from "@pmrest/core"
-import type { ToolDefinition } from "@pmrest/core"
-import { insertText } from "../fixtures/named-tools.js"
+
+import { insertText } from "../fixtures/document-operations.js"
 import { doc, p, strong, markedDocument } from "../fixtures/documents.js"
 import type { Node } from "prosemirror-model"
 
-function setup(document: Node, tools: readonly ToolDefinition[]) {
+function setup(document: Node, documentOperations: readonly DocumentOperationDefinition[]) {
   let state = EditorState.create({ doc: document })
   const dispatch = vi.fn((transaction) => {
     state = state.apply(transaction)
   })
   const core = createCore({
     getState: () => state,
-    tools: [insertText, ...tools],
+    documentOperations: [insertText, ...documentOperations],
     dispatchTransaction: dispatch,
   })
   return { core, dispatch, state: () => state }
 }
 const empty = z.strictObject({})
-const removeFirst = defineTool({
-  name: "remove",
+const removeFirst = documentOperation({
+  name: "removeFirst",
   input: empty,
   execute: ({ state }) => state.tr.delete(0, state.doc.child(0).nodeSize),
 })
@@ -33,7 +37,7 @@ const append = (ref: string, text = "!") => ({
 
 test("bulk insertion serializes its step once regardless of tracked node count", () => {
   const serialize = vi.fn()
-  const bulk = defineTool({
+  const bulk = documentOperation({
     name: "bulk",
     input: empty,
     execute: ({ state }) => {
@@ -51,7 +55,13 @@ test("bulk insertion serializes its step once regardless of tracked node count",
     },
   })
   const h = setup(doc(...Array.from({ length: 100 }, () => p("Original"))), [bulk])
-  h.core.dispatchTools([{ name: "bulk", args: {} }, append("@n3")], h.core.read())
+  h.core.dispatchOperations(
+    [{ name: "bulk", args: {} }, append("@n3")].map(({ name, args }) => ({
+      operation: name,
+      args,
+    })),
+    h.core.read(),
+  )
   expect(serialize).toHaveBeenCalledTimes(1)
   expect(h.state().doc.childCount).toBe(200)
   expect(h.state().doc.child(101).textContent).toBe("Original!")
@@ -59,14 +69,16 @@ test("bulk insertion serializes its step once regardless of tracked node count",
 
 test("sibling insertion/deletion shifts surviving occurrences without relabeling", () => {
   const shared = p("A")
-  const insert = defineTool({
+  const insert = documentOperation({
     name: "insert",
     input: empty,
     execute: ({ state }) => state.tr.insert(0, p("New")),
   })
   const h = setup(doc(shared, shared), [insert, removeFirst])
-  h.core.dispatchTools(
-    [{ name: "insert", args: {} }, { name: "remove", args: {} }, append("@n3")],
+  h.core.dispatchOperations(
+    [{ name: "insert", args: {} }, { name: "removeFirst", args: {} }, append("@n3")].map(
+      ({ name, args }) => ({ operation: name, args }),
+    ),
     h.core.read(),
   )
   expect(h.state().doc.toJSON()).toEqual(doc(p("A"), p("A!")).toJSON())
@@ -74,7 +86,7 @@ test("sibling insertion/deletion shifts surviving occurrences without relabeling
 })
 
 test("deleted references and descendants never bind to replacement content; failures roll back", () => {
-  const replace = defineTool({
+  const replace = documentOperation({
     name: "replace",
     input: empty,
     execute: ({ state }) => state.tr.delete(0, state.doc.child(0).nodeSize).insert(0, p("A")),
@@ -83,7 +95,13 @@ test("deleted references and descendants never bind to replacement content; fail
   const initial = h.core.read()
   for (const ref of ["@n1", "@n2"]) {
     expect(() =>
-      h.core.dispatchTools([{ name: "replace", args: {} }, append(ref)], initial),
+      h.core.dispatchOperations(
+        [{ name: "replace", args: {} }, append(ref)].map(({ name, args }) => ({
+          operation: name,
+          args,
+        })),
+        initial,
+      ),
     ).toThrow(
       expect.objectContaining({
         index: 1,
@@ -97,17 +115,23 @@ test("deleted references and descendants never bind to replacement content; fail
     expect(h.core.read()).toEqual(initial)
     expect(h.dispatch).not.toHaveBeenCalled()
   }
-  h.core.dispatchTools([{ name: "replace", args: {} }, append("@n3")], initial)
+  h.core.dispatchOperations(
+    [{ name: "replace", args: {} }, append("@n3")].map(({ name, args }) => ({
+      operation: name,
+      args,
+    })),
+    initial,
+  )
   expect(h.state().doc.toJSON()).toEqual(doc(p("A"), p("B!")).toJSON())
 })
 
 test("mark-only text splitting invalidates ambiguous descendants but preserves the paragraph", () => {
-  const format = defineTool({
+  const format = documentOperation({
     name: "format",
     input: empty,
     execute: ({ state }) => state.tr.removeMark(2, 4, state.schema.marks.strong),
   })
-  const inspect = defineTool({
+  const inspect = documentOperation({
     name: "inspect",
     input: z.strictObject({ ref: z.string() }),
     execute: ({ state, refs }, { ref }) => {
@@ -118,7 +142,12 @@ test("mark-only text splitting invalidates ambiguous descendants but preserves t
   const h = setup(doc(p(strong("Hello"))), [format, inspect])
   const initial = h.core.read()
   for (const call of [append("@n2"), { name: "inspect", args: { ref: "@m1" } }]) {
-    expect(() => h.core.dispatchTools([{ name: "format", args: {} }, call], initial)).toThrow(
+    expect(() =>
+      h.core.dispatchOperations(
+        [{ name: "format", args: {} }, call].map(({ name, args }) => ({ operation: name, args })),
+        initial,
+      ),
+    ).toThrow(
       expect.objectContaining({
         index: 1,
         cause: expect.objectContaining({
@@ -128,12 +157,18 @@ test("mark-only text splitting invalidates ambiguous descendants but preserves t
       }),
     )
   }
-  h.core.dispatchTools([{ name: "format", args: {} }, append("@n1")], initial)
+  h.core.dispatchOperations(
+    [{ name: "format", args: {} }, append("@n1")].map(({ name, args }) => ({
+      operation: name,
+      args,
+    })),
+    initial,
+  )
   expect(h.state().doc.textContent).toBe("Hello!")
 })
 
 test("mark removal preserves other marks on atoms despite shifted mark indexes", () => {
-  const unbold = defineTool({
+  const unbold = documentOperation({
     name: "unbold",
     input: empty,
     execute: ({ state, refs }) => {
@@ -141,7 +176,7 @@ test("mark removal preserves other marks on atoms despite shifted mark indexes",
       return state.tr.removeNodeMark(target.owner.position!, target.mark)
     },
   })
-  const unlink = defineTool({
+  const unlink = documentOperation({
     name: "unlink",
     input: empty,
     execute: ({ state, refs }) => {
@@ -151,11 +186,11 @@ test("mark removal preserves other marks on atoms despite shifted mark indexes",
     },
   })
   const h = setup(markedDocument(), [unbold, unlink])
-  h.core.dispatchTools(
+  h.core.dispatchOperations(
     [
       { name: "unbold", args: {} },
       { name: "unlink", args: {} },
-    ],
+    ].map(({ name, args }) => ({ operation: name, args })),
     h.core.read(),
   )
   expect(h.state().doc.child(0).child(1).marks).toEqual([])
@@ -163,7 +198,7 @@ test("mark removal preserves other marks on atoms despite shifted mark indexes",
 })
 
 test("text merging invalidates both old occurrences", () => {
-  const merge = defineTool({
+  const merge = documentOperation({
     name: "merge",
     input: empty,
     execute: ({ state }) => state.tr.removeMark(1, 3),
@@ -171,7 +206,13 @@ test("text merging invalidates both old occurrences", () => {
   const h = setup(doc(p(strong("A"), "B")), [merge])
   for (const ref of ["@n2", "@n3"]) {
     expect(() =>
-      h.core.dispatchTools([{ name: "merge", args: {} }, append(ref)], h.core.read()),
+      h.core.dispatchOperations(
+        [{ name: "merge", args: {} }, append(ref)].map(({ name, args }) => ({
+          operation: name,
+          args,
+        })),
+        h.core.read(),
+      ),
     ).toThrow(
       expect.objectContaining({
         cause: expect.objectContaining({ ref, reason: "target_ambiguous" }),
@@ -181,21 +222,27 @@ test("text merging invalidates both old occurrences", () => {
 })
 
 test("attribute updates and text extension preserve unambiguous labels", () => {
-  const attr = defineTool({
+  const attr = documentOperation({
     name: "attr",
     input: empty,
     execute: ({ state, refs }) =>
       state.tr.setNodeAttribute(refs.node({ ref: "@n1" }).position!, "note", "updated"),
   })
   const h = setup(doc(p("Hello")), [attr])
-  h.core.dispatchTools([{ name: "attr", args: {} }, append("@n2"), append("@n2")], h.core.read())
+  h.core.dispatchOperations(
+    [{ name: "attr", args: {} }, append("@n2"), append("@n2")].map(({ name, args }) => ({
+      operation: name,
+      args,
+    })),
+    h.core.read(),
+  )
   expect(h.state().doc.child(0).attrs.note).toBe("updated")
   expect(h.state().doc.textContent).toBe("Hello!!")
 })
 
 test("explicit continuity preserves intentional replacement; malformed declarations fail", () => {
   for (const position of [0, 1]) {
-    const replace = defineTool({
+    const replace = documentOperation({
       name: "replace",
       input: empty,
       execute: ({ state }) => ({
@@ -205,10 +252,21 @@ test("explicit continuity preserves intentional replacement; malformed declarati
     })
     const h = setup(doc(p("A")), [replace])
     if (position === 0) {
-      h.core.dispatchTools([{ name: "replace", args: {} }, append("@n1")], h.core.read())
+      h.core.dispatchOperations(
+        [{ name: "replace", args: {} }, append("@n1")].map(({ name, args }) => ({
+          operation: name,
+          args,
+        })),
+        h.core.read(),
+      )
       expect(h.state().doc.textContent).toBe("Replaced!")
     } else {
-      expect(() => h.core.dispatchTools([{ name: "replace", args: {} }], h.core.read())).toThrow(
+      expect(() =>
+        h.core.dispatchOperations(
+          [{ name: "replace", args: {} }].map(({ name, args }) => ({ operation: name, args })),
+          h.core.read(),
+        ),
+      ).toThrow(
         expect.objectContaining({
           cause: expect.objectContaining({ code: "invalid_reference_effect" }),
         }),
@@ -233,13 +291,18 @@ test("unsupported custom steps fail staging even when they return a valid docume
       return { stepType: "custom" }
     }
   }
-  const custom = defineTool({
+  const custom = documentOperation({
     name: "custom",
     input: empty,
     execute: ({ state }) => state.tr.step(new CustomStep()),
   })
   const h = setup(doc(p("A")), [custom])
-  expect(() => h.core.dispatchTools([{ name: "custom", args: {} }], h.core.read())).toThrow(
+  expect(() =>
+    h.core.dispatchOperations(
+      [{ name: "custom", args: {} }].map(({ name, args }) => ({ operation: name, args })),
+      h.core.read(),
+    ),
+  ).toThrow(
     expect.objectContaining({
       cause: expect.objectContaining({ code: "unsupported_reference_tracking" }),
     }),
@@ -248,7 +311,7 @@ test("unsupported custom steps fail staging even when they return a valid docume
 })
 
 test("explicit mark continuity supports attribute changes without confusing neighboring marks", () => {
-  const update = defineTool({
+  const update = documentOperation({
     name: "update",
     input: empty,
     execute: ({ state, refs }) => {
@@ -264,7 +327,7 @@ test("explicit mark continuity supports attribute changes without confusing neig
       }
     },
   })
-  const inspect = defineTool({
+  const inspect = documentOperation({
     name: "inspect",
     input: empty,
     execute: ({ state, refs }) => {
@@ -274,18 +337,18 @@ test("explicit mark continuity supports attribute changes without confusing neig
     },
   })
   const h = setup(markedDocument(), [update, inspect])
-  h.core.dispatchTools(
+  h.core.dispatchOperations(
     [
       { name: "update", args: {} },
       { name: "inspect", args: {} },
-    ],
+    ].map(({ name, args }) => ({ operation: name, args })),
     h.core.read(),
   )
   expect(h.dispatch).toHaveBeenCalledTimes(1)
 })
 
 test("mark removal/re-addition does not resurrect a reference without explicit continuity", () => {
-  const recreate = defineTool({
+  const recreate = documentOperation({
     name: "recreate",
     input: empty,
     execute: ({ state, refs }) => {
@@ -295,7 +358,7 @@ test("mark removal/re-addition does not resurrect a reference without explicit c
         .addNodeMark(old.owner.position!, old.mark)
     },
   })
-  const inspect = defineTool({
+  const inspect = documentOperation({
     name: "inspect",
     input: empty,
     execute: ({ state, refs }) => {
@@ -305,11 +368,11 @@ test("mark removal/re-addition does not resurrect a reference without explicit c
   })
   const h = setup(markedDocument(), [recreate, inspect])
   expect(() =>
-    h.core.dispatchTools(
+    h.core.dispatchOperations(
       [
         { name: "recreate", args: {} },
         { name: "inspect", args: {} },
-      ],
+      ].map(({ name, args }) => ({ operation: name, args })),
       h.core.read(),
     ),
   ).toThrow(
@@ -322,7 +385,7 @@ test("mark removal/re-addition does not resurrect a reference without explicit c
 })
 
 test("continuity cannot resurrect a target invalidated by an earlier call", () => {
-  const preserve = defineTool({
+  const preserve = documentOperation({
     name: "preserve",
     input: empty,
     execute: ({ state }) => ({
@@ -332,11 +395,11 @@ test("continuity cannot resurrect a target invalidated by an earlier call", () =
   })
   const h = setup(doc(p("A"), p("B")), [removeFirst, preserve])
   expect(() =>
-    h.core.dispatchTools(
+    h.core.dispatchOperations(
       [
-        { name: "remove", args: {} },
+        { name: "removeFirst", args: {} },
         { name: "preserve", args: {} },
-      ],
+      ].map(({ name, args }) => ({ operation: name, args })),
       h.core.read(),
     ),
   ).toThrow(
@@ -349,19 +412,29 @@ test("continuity cannot resurrect a target invalidated by an earlier call", () =
 })
 
 test("structural splits and joins invalidate affected container references", () => {
-  const split = defineTool({
+  const split = documentOperation({
     name: "split",
     input: empty,
     execute: ({ state }) => state.tr.split(2),
   })
-  const join = defineTool({ name: "join", input: empty, execute: ({ state }) => state.tr.join(3) })
+  const join = documentOperation({
+    name: "join",
+    input: empty,
+    execute: ({ state }) => state.tr.join(3),
+  })
   for (const [document, tool] of [
     [doc(p("AB")), split],
     [doc(p("A"), p("B")), join],
   ] as const) {
     const h = setup(document, [tool])
     expect(() =>
-      h.core.dispatchTools([{ name: tool.name, args: {} }, append("@n1")], h.core.read()),
+      h.core.dispatchOperations(
+        [{ name: tool.name, args: {} }, append("@n1")].map(({ name, args }) => ({
+          operation: name,
+          args,
+        })),
+        h.core.read(),
+      ),
     ).toThrow(
       expect.objectContaining({
         cause: expect.objectContaining({ code: "reference_invalidated", ref: "@n1" }),
@@ -372,7 +445,7 @@ test("structural splits and joins invalidate affected container references", () 
 })
 
 test("container markup updates preserve the container and its carried descendants", () => {
-  const markup = defineTool({
+  const markup = documentOperation({
     name: "markup",
     input: empty,
     execute: ({ state, refs }) => {
@@ -381,7 +454,13 @@ test("container markup updates preserve the container and its carried descendant
     },
   })
   const h = setup(doc(p("Hello")), [markup])
-  h.core.dispatchTools([{ name: "markup", args: {} }, append("@n1"), append("@n2")], h.core.read())
+  h.core.dispatchOperations(
+    [{ name: "markup", args: {} }, append("@n1"), append("@n2")].map(({ name, args }) => ({
+      operation: name,
+      args,
+    })),
+    h.core.read(),
+  )
   expect(h.state().doc.textContent).toBe("Hello!!")
   expect(h.state().doc.child(0).attrs.note).toBe("updated")
 })

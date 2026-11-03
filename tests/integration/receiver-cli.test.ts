@@ -1,6 +1,7 @@
+import { documentOperation } from "../helpers/document-operations.js"
 import { expect } from "vitest"
 import { Plugin } from "prosemirror-state"
-import { defineTool, defineNodeOperation, defineNodeTool } from "@pmrest/core"
+import { defineNodeOperation, defineNodeTool } from "@pmrest/core"
 import type { ReadDocumentResponse, LabeledNode } from "@pmrest/core/protocol"
 import type { Harness } from "../helpers/harness.js"
 import * as z from "zod"
@@ -39,8 +40,9 @@ async function run(
 ): Promise<ReadDocumentResponse> {
   const result = await harness.cli([
     "run",
-    node(view, type).$ref,
     operation,
+    "--ref",
+    node(view, type).$ref,
     "--snapshot",
     view.snapshot,
     "--args",
@@ -64,6 +66,7 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
       const discovery = await harness.cli([
         "get",
         "operations",
+        "--ref",
         "@n1",
         "--snapshot",
         initial.snapshot,
@@ -78,6 +81,7 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
       const card = await harness.cli([
         "get",
         "operations",
+        "--ref",
         node(initial, "approval_card").$ref,
         "--snapshot",
         initial.snapshot,
@@ -117,6 +121,7 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
       const markDiscovery = await harness.cli([
         "get",
         "operations",
+        "--ref",
         link.$ref,
         "--snapshot",
         view.snapshot,
@@ -124,8 +129,9 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
       expect(JSON.parse(markDiscovery.stdout)).toMatchObject({ kind: "mark", type: "link" })
       const patch = await harness.cli([
         "run",
-        link.$ref,
         "setAttrs",
+        "--ref",
+        link.$ref,
         "--snapshot",
         view.snapshot,
         "--args",
@@ -150,7 +156,7 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
         const malformed = await harness.cli(["run", ...resources, "--snapshot", view.snapshot])
         expect(malformed.exitCode).toBe(1)
         expect(malformed.stdout).toBe("")
-        expect(malformed.stderr).toContain("valid receiver reference and operation")
+        expect(malformed.stderr).toContain("run requires one operation name")
       }
       for (const [operation, args, code] of [
         ["setAttrs", { status: "pending" }, "operation_not_available"],
@@ -158,8 +164,9 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
       ] as const) {
         const failure = await harness.cli([
           "run",
-          node(view, "approval_card").$ref,
           operation,
+          "--ref",
+          node(view, "approval_card").$ref,
           "--snapshot",
           view.snapshot,
           "--args",
@@ -175,8 +182,8 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
           expect(failure.stderr).toContain(message)
       }
       for (const command of [
-        ["get", "operations", "@n1"],
-        ["run", "@n1", "insertText", "--args", '{"edge":"end","text":"bad"}'],
+        ["get", "operations", "--ref", "@n1"],
+        ["run", "insertText", "--ref", "@n1", "--args", '{"edge":"end","text":"bad"}'],
       ]) {
         const stale = await harness.cli([...command, "--snapshot", initial.snapshot])
         expect(stale.exitCode).toBe(1)
@@ -278,12 +285,12 @@ for (const reject of [false, true]) {
   })
   let namedCalls = 0
   let receiverCalls = 0
-  const named = defineTool({
+  const named = documentOperation({
     name: "app.plugin",
     input: z.strictObject({}),
     execute: ({ state }) => {
       namedCalls++
-      expect(state.plugins).toHaveLength(1)
+      expect(state.plugins).toEqual([])
       return state.tr.setMeta("app", true)
     },
   })
@@ -303,11 +310,11 @@ for (const reject of [false, true]) {
   })
   const scenario = receiver.extend({
     plugins: [plugin],
-    tools: [named],
+    documentOperations: [named],
     nodeTools: [receiverNodeTools[0]!, paragraph, ...receiverNodeTools.slice(2)],
   })
   scenario(
-    `receiver CLI reads actual host plugin results and keeps named single semantics (reject=${reject})`,
+    `receiver CLI reads actual host plugin results and stages document operations (reject=${reject})`,
     async ({ harness }) => {
       const initial = await get(harness)
       const view = await run(harness, initial, "paragraph", "insertText", {
@@ -317,14 +324,22 @@ for (const reject of [false, true]) {
       expect(node(view, "paragraph").content![0]!.text).toBe(
         reject ? "hello hello" : "Host CLI hello hello",
       )
-      const failed = await harness.cli(["run", "@n1", "metadata", "--snapshot", view.snapshot])
+      const failed = await harness.cli([
+        "run",
+        "metadata",
+        "--ref",
+        "@n1",
+        "--snapshot",
+        view.snapshot,
+      ])
       expect(failed.exitCode).toBe(1)
       expect(failed.stderr).toContain("unsupported_batch_metadata")
       expect(failed.stderr).toContain("callIndex=0")
       expect(receiverCalls).toBe(1)
       expect(await get(harness)).toEqual(view)
       const result = await harness.cli(["run", "app.plugin", "--snapshot", view.snapshot])
-      expect(result.exitCode).toBe(0)
+      expect(result.exitCode).toBe(1)
+      expect(result.stderr).toContain("unsupported_batch_metadata")
       expect(namedCalls).toBe(1)
     },
   )

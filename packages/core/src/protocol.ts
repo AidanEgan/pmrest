@@ -1,14 +1,5 @@
 import * as z from "zod"
 
-// Provisional wire envelope; concrete command arguments belong to their handlers.
-export const CommandEnvelopeSchema = z.strictObject({
-  name: z.string().min(1),
-  target: z.string().min(1).optional(),
-  args: z.record(z.string(), z.json()),
-})
-
-export type CommandEnvelope = z.infer<typeof CommandEnvelopeSchema>
-
 export const NodeSelectorSchema = z.strictObject({
   ref: z
     .string()
@@ -162,41 +153,21 @@ export type ListMarkTypesResponse = z.infer<typeof ListMarkTypesResponseSchema>
 export type ReadNodeTypeResponse = z.infer<typeof ReadNodeTypeResponseSchema>
 export type ReadMarkTypeResponse = z.infer<typeof ReadMarkTypeResponseSchema>
 
-export const ToolSummarySchema = z.strictObject({
-  name: z.string(),
-  description: z.string().optional(),
-})
-export const ListToolsResponseSchema = z.strictObject({ tools: z.array(ToolSummarySchema) })
-export const ReadToolResponseSchema = ToolSummarySchema.extend({
-  inputSchema: z.record(z.string(), z.json()).nullable(),
-})
-export type ListToolsResponse = z.infer<typeof ListToolsResponseSchema>
-export type ReadToolResponse = z.infer<typeof ReadToolResponseSchema>
-
-export const ExecuteToolRequestSchema = z.strictObject({
-  snapshot: z.string().min(1),
-  args: z.json(),
-})
-export type ExecuteToolRequest = z.infer<typeof ExecuteToolRequestSchema>
-
-export const ExecuteToolsRequestSchema = z.strictObject({
-  snapshot: z.string().min(1),
-  calls: z.array(z.strictObject({ name: z.string().min(1), args: z.json() })).min(1),
-})
-export type ExecuteToolsRequest = z.infer<typeof ExecuteToolsRequestSchema>
-
 export const OperationCallSchema = z.strictObject({
-  target: z.string().regex(/^(?:@d1|@[nm][1-9]\d*)$/),
+  target: z
+    .string()
+    .regex(/^(?:@d1|@[nm][1-9]\d*)$/)
+    .optional(),
   operation: z
     .string()
     .min(1)
     .refine((name) => Boolean(name.trim()), "Operation names must not be empty"),
-  args: z.json(),
+  args: z.json().optional(),
 })
 export type OperationCall = z.infer<typeof OperationCallSchema>
 
 export const ExecuteOperationsRequestSchema = z.strictObject({
-  snapshot: z.string().min(1),
+  snapshot: z.string().min(1).optional(),
   calls: z.array(OperationCallSchema).min(1),
 })
 export type ExecuteOperationsRequest = z.infer<typeof ExecuteOperationsRequestSchema>
@@ -204,7 +175,7 @@ export type ExecuteOperationsRequest = z.infer<typeof ExecuteOperationsRequestSc
 export const ExecutionErrorSchema = z.strictObject({
   error: z.string(),
   callIndex: z.number().int().min(0).optional(),
-  toolName: z.string().optional(),
+  snapshot: z.string().optional(),
   target: z.string().optional(),
   operation: z.string().optional(),
   ref: z.string().optional(),
@@ -213,7 +184,6 @@ export const ExecutionErrorSchema = z.strictObject({
 export type ExecutionError = z.infer<typeof ExecutionErrorSchema>
 
 export const protocolSchemas = {
-  CommandEnvelope: CommandEnvelopeSchema,
   NodeSelector: NodeSelectorSchema,
   MarkSelector: MarkSelectorSchema,
   PointSelector: PointSelectorSchema,
@@ -226,10 +196,6 @@ export const protocolSchemas = {
   ReadNodeTypeResponse: ReadNodeTypeResponseSchema,
   ReadMarkTypeResponse: ReadMarkTypeResponseSchema,
   ReadOperationsResponse: ReadOperationsResponseSchema,
-  ListToolsResponse: ListToolsResponseSchema,
-  ReadToolResponse: ReadToolResponseSchema,
-  ExecuteToolRequest: ExecuteToolRequestSchema,
-  ExecuteToolsRequest: ExecuteToolsRequestSchema,
   ExecuteOperationsRequest: ExecuteOperationsRequestSchema,
   ExecutionError: ExecutionErrorSchema,
 }

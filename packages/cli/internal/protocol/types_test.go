@@ -7,41 +7,6 @@ import (
 	"testing"
 )
 
-func TestCommandEnvelopeJSONRoundTrip(t *testing.T) {
-	data, err := os.ReadFile("../../../../protocol/fixtures/command.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, omitTarget := range []bool{false, true} {
-		var expected map[string]any
-		if err := json.Unmarshal(data, &expected); err != nil {
-			t.Fatal(err)
-		}
-		if omitTarget {
-			delete(expected, "target")
-		}
-		input, err := json.Marshal(expected)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var command CommandEnvelope
-		if err := json.Unmarshal(input, &command); err != nil {
-			t.Fatal(err)
-		}
-		output, err := json.Marshal(command)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var actual map[string]any
-		if err := json.Unmarshal(output, &actual); err != nil {
-			t.Fatal(err)
-		}
-		if !reflect.DeepEqual(expected, actual) {
-			t.Fatalf("wire data changed (omitTarget=%v):\nwant %s\ngot  %s", omitTarget, input, output)
-		}
-	}
-}
-
 func TestSchemaDiscoveryJSONRoundTrip(t *testing.T) {
 	data, err := os.ReadFile("../../../../protocol/fixtures/schema-discovery.json")
 	if err != nil {
@@ -80,8 +45,8 @@ func TestSchemaDiscoveryJSONRoundTrip(t *testing.T) {
 	}
 }
 
-func TestToolDiscoveryJSONRoundTrip(t *testing.T) {
-	data, err := os.ReadFile("../../../../protocol/fixtures/tool-discovery.json")
+func TestSelectorJSONRoundTrip(t *testing.T) {
+	data, err := os.ReadFile("../../../../protocol/fixtures/selectors.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,9 +55,6 @@ func TestToolDiscoveryJSONRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, target := range map[string]any{
-		"list": &ListToolsResponse{}, "detail": &ReadToolResponse{}, "opaque": &ReadToolResponse{},
-		"request":      &ExecuteToolRequest{},
-		"batchRequest": &ExecuteToolsRequest{}, "batchError": &ExecutionError{},
 		"nodeSelector": &NodeSelector{}, "markSelector": &MarkSelector{}, "pointSelector": &PointSelector{},
 		"textMatchSelector": &TextMatchSelector{}, "firstTextMatchSelector": &TextMatchSelector{},
 		"rootSelector": &NodeSelector{}, "operationCall": &OperationCall{}, "operationError": &ExecutionError{},
@@ -206,5 +168,52 @@ func TestOperationExecutionJSONRoundTrip(t *testing.T) {
 				t.Fatalf("wire data changed:\nwant %s\ngot %s", fixtures[name], output)
 			}
 		})
+	}
+}
+
+func TestOptionalInvocationArguments(t *testing.T) {
+	for _, input := range []string{`{"operation":"inspect"}`, `{"operation":"inspect","args":null}`, `{"operation":"inspect","args":false}`, `{"operation":"inspect","args":{}}`} {
+		var call OperationCall
+		if err := json.Unmarshal([]byte(input), &call); err != nil {
+			t.Fatal(err)
+		}
+		output, err := json.Marshal(call)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var before, after any
+		if err := json.Unmarshal([]byte(input), &before); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(output, &after); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(before, after) {
+			t.Fatalf("optional argument changed: %s -> %s", input, output)
+		}
+	}
+}
+
+func TestOptionalBatchArguments(t *testing.T) {
+	for _, args := range []string{"", `,"args":null`, `,"args":false`, `,"args":{}`} {
+		input := `{"calls":[{"operation":"inspect"` + args + `}]}`
+		var request ExecuteOperationsRequest
+		if err := json.Unmarshal([]byte(input), &request); err != nil {
+			t.Fatal(err)
+		}
+		output, err := json.Marshal(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var before, after any
+		if err := json.Unmarshal([]byte(input), &before); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(output, &after); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(before, after) {
+			t.Fatalf("batch arguments changed: %s -> %s", input, output)
+		}
 	}
 }

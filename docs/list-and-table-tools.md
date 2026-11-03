@@ -2,7 +2,7 @@
 
 Status: **planned; no runtime implementation in this change**. This follows
 [T1-T8](tool-extensions.md#implementation-milestones), which are complete.
-First complete [single invocation model SI1-SI4](single-invocation-model.md).
+Prerequisite complete: [single invocation model SI1-SI4](single-invocation-model.md).
 Then implement lists and tables as separate increments with the contracts below.
 
 ## Decisions and compatibility

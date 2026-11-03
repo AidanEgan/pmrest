@@ -6,8 +6,6 @@ import {
   ListMarkTypesResponseSchema,
   ListNodeTypesResponseSchema,
   ReadDocumentResponseSchema,
-  ListToolsResponseSchema,
-  ReadToolResponseSchema,
   ReadMarkTypeResponseSchema,
   ReadNodeTypeResponseSchema,
   ReadSchemaOverviewResponseSchema,
@@ -17,8 +15,6 @@ import type {
   ListMarkTypesResponse,
   ListNodeTypesResponse,
   ReadDocumentResponse,
-  ListToolsResponse,
-  ReadToolResponse,
   ReadMarkTypeResponse,
   ReadNodeTypeResponse,
   ReadSchemaOverviewResponse,
@@ -30,23 +26,8 @@ import {
   nodeTypeNames,
   UnknownSchemaTypeError,
 } from "./schema.js"
-import {
-  defineTool,
-  describeTool,
-  parseToolInput,
-  summarizeTool,
-  ToolBatchError,
-  ToolError,
-  OperationBatchError,
-  ToolInputError,
-} from "./tools.js"
-import type {
-  OperationCall,
-  ToolCall,
-  ToolDefinition,
-  ToolExecutionOptions,
-  ToolResult,
-} from "./tools.js"
+import { parseToolInput, ToolError, OperationBatchError, ToolInputError } from "./tools.js"
+import type { OperationCall, ToolExecutionOptions, ToolResult } from "./tools.js"
 import { labelDocument } from "./labeling.js"
 import type { LabelTarget } from "./labeling.js"
 import { createReferenceTracker } from "./reference-tracker.js"
@@ -97,17 +78,13 @@ export type {
 export { UnknownSchemaTypeError } from "./schema.js"
 export { assertKnownNodeAttributes, assertKnownMarkAttributes } from "./schema.js"
 export {
-  defineTool,
-  ToolBatchError,
   ToolError,
   ToolInputError,
   ToolReferenceError,
   OperationBatchError,
 } from "./tools.js"
 export type {
-  ToolCall,
   ToolContext,
-  ToolDefinition,
   ToolExecutionOptions,
   ToolResult,
   OperationCall,
@@ -126,18 +103,19 @@ export interface Core {
   listMarkTypes(): ListMarkTypesResponse
   readNodeType(name: string): ReadNodeTypeResponse
   readMarkType(name: string): ReadMarkTypeResponse
-  readOperations(target: string, options: ToolExecutionOptions): ReadOperationsResponse
-  createTransaction(name: string, args: unknown, options: ToolExecutionOptions): Transaction
-  dispatchTool(name: string, args: unknown, options: ToolExecutionOptions): void
-  dispatchTools(calls: readonly ToolCall[], options: ToolExecutionOptions): void
-  createOperationTransaction(call: OperationCall, options: ToolExecutionOptions): Transaction
-  dispatchOperation(call: OperationCall, options: ToolExecutionOptions): void
-  dispatchOperations(calls: readonly OperationCall[], options: ToolExecutionOptions): void
-  listTools(): ListToolsResponse
-  readTool(name: string): ReadToolResponse
+  readOperations(target?: string, options?: ToolExecutionOptions): ReadOperationsResponse
+  createOperationTransaction(call: OperationCall, options?: ToolExecutionOptions): Transaction
+  dispatchOperation(call: OperationCall, options?: ToolExecutionOptions): void
+  dispatchOperations(calls: readonly OperationCall[], options?: ToolExecutionOptions): void
 }
 
-const localOperationCallSchema = OperationCallSchema.extend({ args: z.unknown() })
+const localOperationCallSchema = OperationCallSchema.extend({
+  args: z.unknown().optional(),
+}).transform((call) => ({
+  ...call,
+  target: call.target ?? "@d1",
+  args: Object.hasOwn(call, "args") ? call.args : {},
+}))
 const rootUnavailableOperations = new Set([
   "remove",
   "insertBefore",
@@ -147,19 +125,18 @@ const rootUnavailableOperations = new Set([
   "convertTo",
 ])
 
-export function createCore({
-  getState,
-  dispatchTransaction,
-  tools = [],
-  nodeTools = [],
-  markTools = [],
-}: {
+export function createCore(options: {
   getState: () => EditorState
   dispatchTransaction?: (transaction: Transaction) => void
-  tools?: readonly ToolDefinition[]
   nodeTools?: readonly NodeToolDefinition[]
   markTools?: readonly MarkToolDefinition[]
 }): Core {
+  if ("tools" in options)
+    throw new ToolError(
+      "invalid_core_options",
+      "Register document operations with nodeTools instead of tools",
+    )
+  const { getState, dispatchTransaction, nodeTools = [], markTools = [] } = options
   if (!Array.isArray(nodeTools) || !Array.isArray(markTools)) {
     throw new ToolError("invalid_type_tool", "nodeTools and markTools must be arrays")
   }
@@ -170,43 +147,32 @@ export function createCore({
   let observed:
     | { document: Node; snapshot: string; references: ReadonlyMap<string, LabelTarget> }
     | undefined
-  const registry = new Map<string, ToolDefinition>()
-  for (const definition of tools) {
-    const tool = defineTool(definition)
-    if (registry.has(tool.name))
-      throw new ToolError("duplicate_tool", `Duplicate tool: ${tool.name}`)
-    registry.set(tool.name, tool)
+  function observe(source: Node) {
+    const { document, references } = labelDocument(source)
+    const unchanged = observed?.document.eq(source)
+    const response = { snapshot: unchanged ? observed!.snapshot : crypto.randomUUID(), document }
+    // Validate without using Zod's clone, which drops reserved JSON keys.
+    ReadDocumentResponseSchema.parse(response)
+    observed = { document: source, snapshot: response.snapshot, references }
+    return response
   }
-  function beginExecution(options: ToolExecutionOptions) {
-    if (!options?.snapshot)
-      throw new ToolError(
-        "snapshot_required",
-        "Provide the snapshot associated with the tool arguments",
-      )
-    if (!observed)
-      throw new ToolError("snapshot_unavailable", "Read the document before executing tools")
+  function beginExecution(options: ToolExecutionOptions = {}) {
+    if (!options || typeof options !== "object" || Array.isArray(options))
+      throw new ToolError("invalid_request", "Execution options must be an object")
     const state = getState()
     typeRegistry?.assertSchema(state.schema)
-    if (options.snapshot !== observed.snapshot || !state.doc.eq(observed.document)) {
-      throw new ToolError(
-        "stale_snapshot",
-        "The document snapshot is no longer current; read the document again",
-      )
+    if (!observed?.document.eq(state.doc)) {
+      observe(state.doc)
     }
-    return { state, references: observed.references }
-  }
-  function executeTool(
-    name: string,
-    args: unknown,
-    state: EditorState,
-    tracker: ReturnType<typeof createReferenceTracker>,
-  ): Transaction {
-    const tool = registry.get(name)
-    if (!tool) throw new ToolError("unknown_tool", `Unknown tool: ${name}`)
-    const input = parseToolInput(tool, args)
-    const refs = tracker.resolver(state.doc)
-    const result = tool.execute({ state, refs }, input)
-    return validateTransaction(result, state, tracker)
+    if (options.snapshot !== undefined) {
+      if (typeof options.snapshot !== "string" || !options.snapshot.trim())
+        throw new ToolError("invalid_request", "Snapshot must be a nonempty string")
+      if (options.snapshot !== observed!.snapshot)
+        throw new ToolError("stale_snapshot", "The document snapshot is no longer current", {
+          cause: { snapshot: observed!.snapshot },
+        })
+    }
+    return { state, references: observed!.references, snapshot: observed!.snapshot }
   }
   function executeOperation(
     call: OperationCall,
@@ -363,7 +329,7 @@ export function createCore({
   }
   function dispatchBatch<Call>(
     calls: readonly Call[],
-    options: ToolExecutionOptions,
+    options: ToolExecutionOptions | undefined,
     execute: (
       call: Call,
       state: EditorState,
@@ -401,35 +367,9 @@ export function createCore({
     }
     combined.doc.check()
     dispatch(combined)
+    observe(getState().doc)
   }
   return {
-    listTools() {
-      return ListToolsResponseSchema.parse({ tools: [...registry.values()].map(summarizeTool) })
-    },
-    readTool(name) {
-      const tool = registry.get(name)
-      if (!tool) throw new ToolError("unknown_tool", `Unknown tool: ${name}`)
-      const description = describeTool(tool)
-      ReadToolResponseSchema.parse(description)
-      return structuredClone(description)
-    },
-    createTransaction(name, args, options) {
-      const { state, references } = beginExecution(options)
-      return executeTool(name, args, state, createReferenceTracker(state.doc, references))
-    },
-    dispatchTool(name, args, options) {
-      const dispatch = requireDispatcher()
-      const { state, references } = beginExecution(options)
-      dispatch(executeTool(name, args, state, createReferenceTracker(state.doc, references)))
-    },
-    dispatchTools(calls, options) {
-      dispatchBatch(
-        calls,
-        options,
-        (call, state, tracker) => executeTool(call.name, call.args, state, tracker),
-        (index, call, cause) => new ToolBatchError(index, call.name, cause),
-      )
-    },
     createOperationTransaction(call, options) {
       const { state, references } = beginExecution(options)
       return executeOperation(call, state, createReferenceTracker(state.doc, references))
@@ -438,6 +378,7 @@ export function createCore({
       const dispatch = requireDispatcher()
       const { state, references } = beginExecution(options)
       dispatch(executeOperation(call, state, createReferenceTracker(state.doc, references)))
+      observe(getState().doc)
     },
     dispatchOperations(calls, options) {
       dispatchBatch(
@@ -447,21 +388,18 @@ export function createCore({
         (index, call, cause) =>
           new OperationBatchError(
             index,
-            typeof call?.target === "string" ? call.target : undefined,
+            call?.target === undefined
+              ? "@d1"
+              : typeof call.target === "string"
+                ? call.target
+                : undefined,
             typeof call?.operation === "string" ? call.operation : undefined,
             cause,
           ),
       )
     },
     read() {
-      const source = getState().doc
-      const { document, references } = labelDocument(source)
-      const unchanged = observed?.document.eq(source)
-      const response = { snapshot: unchanged ? observed!.snapshot : crypto.randomUUID(), document }
-      // Validate without using Zod's clone, which drops reserved JSON keys.
-      ReadDocumentResponseSchema.parse(response)
-      observed = { document: source, snapshot: response.snapshot, references }
-      return response
+      return observe(getState().doc)
     },
     readSchemaOverview() {
       return ReadSchemaOverviewResponseSchema.parse({
@@ -469,9 +407,9 @@ export function createCore({
         resources: ["nodes", "marks"],
       })
     },
-    readOperations(target, options) {
-      const { state, references } = beginExecution(options)
-      const parsed = OperationCallSchema.shape.target.safeParse(target)
+    readOperations(target = "@d1", options) {
+      const { state, references, snapshot } = beginExecution(options)
+      const parsed = OperationCallSchema.shape.target.unwrap().safeParse(target)
       if (!parsed.success) throw new ToolInputError(parsed.error)
       const refs = createReferenceResolver(state.doc, references)
       const kind = parsed.data.startsWith("@m") ? "mark" : "node"
@@ -485,7 +423,7 @@ export function createCore({
       }
       if (parsed.data === "@d1")
         tool.operations = tool.operations.filter(({ name }) => !rootUnavailableOperations.has(name))
-      return { snapshot: options.snapshot, target: parsed.data, kind, type, tool }
+      return { snapshot, target: parsed.data, kind, type, tool }
     },
     listNodeTypes() {
       return ListNodeTypesResponseSchema.parse({ nodes: nodeTypeNames(getState().schema) })

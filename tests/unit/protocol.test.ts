@@ -2,13 +2,8 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { test } from "vitest"
 import {
-  CommandEnvelopeSchema,
   ListMarkTypesResponseSchema,
   ListNodeTypesResponseSchema,
-  ListToolsResponseSchema,
-  ReadToolResponseSchema,
-  ExecuteToolRequestSchema,
-  ExecuteToolsRequestSchema,
   ExecuteOperationsRequestSchema,
   ExecutionErrorSchema,
   NodeSelectorSchema,
@@ -22,10 +17,6 @@ import {
   OperationCallSchema,
   ReadOperationsResponseSchema,
 } from "@pmrest/core/protocol"
-
-const fixture = JSON.parse(
-  await readFile(new URL("../../protocol/fixtures/command.json", import.meta.url), "utf8"),
-)
 
 test("operation discovery fixtures preserve status, descriptions, null schemas, and reserved JSON keys", async () => {
   const fixture = JSON.parse(
@@ -49,10 +40,6 @@ test("operation discovery fixtures preserve status, descriptions, null schemas, 
       false,
     )
   }
-})
-
-test("the shared wire fixture preserves nested JSON and null values", () => {
-  assert.deepEqual(CommandEnvelopeSchema.parse(fixture), fixture)
 })
 
 test("schema discovery fixtures preserve descriptor variants and optional fields", async () => {
@@ -82,21 +69,10 @@ test("schema discovery fixtures preserve descriptor variants and optional fields
   )
 })
 
-test("a command can omit its target for document-level operations", () => {
-  const { target, ...withoutTarget } = fixture
-  assert.deepEqual(CommandEnvelopeSchema.parse(withoutTarget), withoutTarget)
-})
-
-test("tool discovery fixtures preserve optional descriptions and nullable input schemas", async () => {
+test("selector fixtures preserve optional descriptions and nullable input schemas", async () => {
   const fixture = JSON.parse(
-    await readFile(new URL("../../protocol/fixtures/tool-discovery.json", import.meta.url), "utf8"),
+    await readFile(new URL("../../protocol/fixtures/selectors.json", import.meta.url), "utf8"),
   )
-  assert.deepEqual(ListToolsResponseSchema.parse(fixture.list), fixture.list)
-  assert.deepEqual(ReadToolResponseSchema.parse(fixture.detail), fixture.detail)
-  assert.deepEqual(ReadToolResponseSchema.parse(fixture.opaque), fixture.opaque)
-  assert.deepEqual(ExecuteToolRequestSchema.parse(fixture.request), fixture.request)
-  assert.deepEqual(ExecuteToolsRequestSchema.parse(fixture.batchRequest), fixture.batchRequest)
-  assert.deepEqual(ExecutionErrorSchema.parse(fixture.batchError), fixture.batchError)
   assert.deepEqual(NodeSelectorSchema.parse(fixture.nodeSelector), fixture.nodeSelector)
   assert.deepEqual(MarkSelectorSchema.parse(fixture.markSelector), fixture.markSelector)
   assert.deepEqual(PointSelectorSchema.parse(fixture.pointSelector), fixture.pointSelector)
@@ -111,18 +87,6 @@ test("tool discovery fixtures preserve optional descriptions and nullable input 
   assert.deepEqual(NodeSelectorSchema.parse(fixture.rootSelector), fixture.rootSelector)
   assert.deepEqual(OperationCallSchema.parse(fixture.operationCall), fixture.operationCall)
   assert.deepEqual(ExecutionErrorSchema.parse(fixture.operationError), fixture.operationError)
-})
-
-test("the envelope rejects malformed input and non-JSON arguments", () => {
-  for (const invalid of [
-    { ...fixture, name: "" },
-    { ...fixture, target: 42 },
-    { ...fixture, extra: true },
-    { ...fixture, args: { callback() {} } },
-    { ...fixture, args: { missing: undefined } },
-  ]) {
-    assert.equal(CommandEnvelopeSchema.safeParse(invalid).success, false)
-  }
 })
 
 test("the labeled document fixture validates node and mark labels recursively", async () => {
@@ -141,12 +105,6 @@ test("the labeled document fixture validates node and mark labels recursively", 
   assert.equal(ReadDocumentResponseSchema.safeParse(fixture.document).success, false)
 })
 
-test("execution requests require an explicit nonempty snapshot", () => {
-  for (const invalid of [{ args: {} }, { snapshot: "", args: {} }, { snapshot: 42, args: {} }]) {
-    assert.equal(ExecuteToolRequestSchema.safeParse(invalid).success, false)
-  }
-})
-
 test("operation calls are strict, JSON-only, and distinct from named calls", () => {
   const call = { target: "@d1", operation: "inspect", args: {} }
   for (const invalid of [
@@ -155,13 +113,8 @@ test("operation calls are strict, JSON-only, and distinct from named calls", () 
     { ...call, operation: " " },
     { ...call, name: "inspect" },
     { ...call, args: new Date(0) },
-    { target: "@n1", operation: "inspect" },
   ])
     assert.equal(OperationCallSchema.safeParse(invalid).success, false)
-  assert.equal(
-    ExecuteToolsRequestSchema.safeParse({ snapshot: "s1", calls: [call] }).success,
-    false,
-  )
 })
 
 test("only the root can carry @d1 in a labeled document", () => {
@@ -202,5 +155,43 @@ test("receiver execution contracts preserve their namespace and require explicit
   ]) {
     assert.equal(ExecuteOperationsRequestSchema.safeParse({ snapshot: "s1", calls }).success, false)
   }
-  assert.equal(ExecuteToolsRequestSchema.safeParse(fixture.request).success, false)
+})
+
+test("invocations allow omitted fields but reject invalid explicit snapshots and legacy envelopes", () => {
+  assert.deepEqual(ExecuteOperationsRequestSchema.parse({ calls: [{ operation: "inspect" }] }), {
+    calls: [{ operation: "inspect" }],
+  })
+  for (const snapshot of [null, "", 42])
+    assert.equal(
+      ExecuteOperationsRequestSchema.safeParse({ snapshot, calls: [{ operation: "inspect" }] })
+        .success,
+      false,
+    )
+  for (const call of [
+    { name: "inspect", args: {} },
+    { operation: "inspect", target: null },
+    { operation: "inspect", target: "" },
+  ])
+    assert.equal(OperationCallSchema.safeParse(call).success, false)
+})
+
+test("invocation values preserve nested JSON through the shared transport fixture", async () => {
+  const fixture = JSON.parse(
+    await readFile(
+      new URL("../../protocol/fixtures/invocation-values.json", import.meta.url),
+      "utf8",
+    ),
+  )
+  assert.deepEqual(OperationCallSchema.parse(fixture), fixture)
+})
+
+test("operation discovery responses require a resolved target", () => {
+  const response = {
+    snapshot: "s1",
+    kind: "node",
+    type: "doc",
+    tool: { status: "unregistered", operations: [] },
+  }
+  assert.equal(ReadOperationsResponseSchema.safeParse(response).success, false)
+  assert.equal(ReadOperationsResponseSchema.safeParse({ ...response, target: "@d1" }).success, true)
 })

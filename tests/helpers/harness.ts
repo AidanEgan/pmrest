@@ -1,9 +1,13 @@
+import {
+  createTestCore as createCore,
+  type DocumentOperationDefinition,
+} from "./document-operations.js"
 import type { Server } from "node:http"
 import { EditorState } from "prosemirror-state"
 import type { Plugin } from "prosemirror-state"
 import type { Node } from "prosemirror-model"
-import { createCore } from "@pmrest/core"
-import type { ToolDefinition, NodeToolDefinition, MarkToolDefinition } from "@pmrest/core"
+
+import type { NodeToolDefinition, MarkToolDefinition } from "@pmrest/core"
 import { startServer } from "@pmrest/server-vanilla"
 import { runProcess } from "./process.js"
 
@@ -19,7 +23,7 @@ export async function startHarness({
   document,
   binary,
   basePath = "/pmrest",
-  tools = [],
+  documentOperations = [],
   nodeTools = [],
   markTools = [],
   plugins = [],
@@ -27,7 +31,7 @@ export async function startHarness({
   document: Node
   binary: string
   basePath?: string
-  tools?: readonly ToolDefinition[]
+  documentOperations?: readonly DocumentOperationDefinition[]
   nodeTools?: readonly NodeToolDefinition[]
   markTools?: readonly MarkToolDefinition[]
   plugins?: readonly Plugin[]
@@ -36,7 +40,7 @@ export async function startHarness({
   let state = EditorState.create({ doc: document, plugins })
   const core = createCore({
     getState: () => state,
-    tools,
+    documentOperations,
     nodeTools,
     markTools,
     dispatchTransaction: (transaction) => {

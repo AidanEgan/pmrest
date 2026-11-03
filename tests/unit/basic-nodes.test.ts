@@ -1,3 +1,4 @@
+import { createTestCore as createCore } from "../helpers/document-operations.js"
 import { createRequire } from "node:module"
 import { Schema } from "prosemirror-model"
 import type { Node } from "prosemirror-model"
@@ -5,7 +6,7 @@ import { EditorState } from "prosemirror-state"
 import type { Transaction } from "prosemirror-state"
 import { expect, test, vi } from "vitest"
 import * as z from "zod"
-import { createCore, defineNodeTool, defineNodeCreation, defineNodeOperation } from "@pmrest/core"
+import { defineNodeTool, defineNodeCreation, defineNodeOperation } from "@pmrest/core"
 import type { NodeToolDefinition, OperationCall } from "@pmrest/core"
 import {
   createDocumentTool,
@@ -59,7 +60,7 @@ const schema = new Schema({
 })
 const body = (text = "") => schema.node("body", null, text ? schema.text(text) : undefined)
 const article = (...children: Node[]) => schema.node("article", null, children)
-const tools = [
+const documentOperations = [
   createDocumentTool("article"),
   createParagraphTool("body"),
   createTextTool(),
@@ -74,7 +75,7 @@ const tools = [
 
 function setup(
   document = article(body("Hello")),
-  nodeTools: readonly NodeToolDefinition[] = tools,
+  nodeTools: readonly NodeToolDefinition[] = documentOperations,
 ) {
   let state = EditorState.create({ doc: document })
   const dispatch = vi.fn((transaction: Transaction) => {
@@ -87,7 +88,7 @@ function setup(
 }
 
 test("basic factories are opt-in and suppress root/text operations that cannot apply", () => {
-  const registry = createTypeToolRegistry(schema, tools, [])
+  const registry = createTypeToolRegistry(schema, documentOperations, [])
   for (const name of ["remove", "insertBefore", "insertAfter"])
     expect(registry.node("article")!.operations[name]).toBeUndefined()
   for (const name of ["setAttrs", "prependChild", "appendChild"])
@@ -95,7 +96,12 @@ test("basic factories are opt-in and suppress root/text operations that cannot a
   expect(registry.node("article")!.create).toBeUndefined()
   const state = EditorState.create({ doc: article(body()) })
   const core = createCore({ getState: () => state })
-  expect(core.listTools()).toEqual({ tools: [] })
+  expect({
+    documentOperations: core.readOperations().tool.operations.map(({ name, description }) => ({
+      name,
+      ...(description === undefined ? {} : { description }),
+    })),
+  }).toEqual({ documentOperations: [] })
   expect(() =>
     core.createOperationTransaction(
       { target: "@n1", operation: "setAttrs", args: {} },
@@ -295,7 +301,7 @@ test("receiver permission is checked before creation and requested-type permissi
   )
   const disabled = setup(
     undefined,
-    tools.map((tool) =>
+    documentOperations.map((tool) =>
       tool.type === "body" ? defineNodeTool({ type: "body", extends: tool, create: false }) : tool,
     ),
   )
@@ -309,7 +315,7 @@ test("receiver permission is checked before creation and requested-type permissi
 test("nested descriptors and text shorthand both honor disabled child creators", () => {
   const h = setup(
     undefined,
-    tools.map((tool) =>
+    documentOperations.map((tool) =>
       tool.type === "text" ? defineNodeTool({ type: "text", extends: tool, create: false }) : tool,
     ),
   )
@@ -344,7 +350,7 @@ test("custom child creators receive the immediate parent and transform nested te
   })
   const h = setup(
     undefined,
-    tools.map((tool) => (tool.type === "text" ? text : tool)),
+    documentOperations.map((tool) => (tool.type === "text" ? text : tool)),
   )
   h.run("@d1", "appendChild", {
     type: "section",
@@ -378,7 +384,7 @@ test("specialized nodes can require custom creation and actions while removing a
     create,
     operations: { setAttrs: false, approve },
   })
-  const h = setup(undefined, [...tools, card])
+  const h = setup(undefined, [...documentOperations, card])
   h.run("@d1", "appendChild", { type: "approval_card", owner: "Ada" })
   const ref = h.core.read().document.content![1]!.$ref
   expect(() => h.run(ref, "setAttrs", { status: "approved" })).toThrow(
@@ -415,7 +421,7 @@ test("edge text insertion uses text creation, inherits marks, and keeps empty ed
   })
   const custom = setup(
     undefined,
-    tools.map((tool) => (tool.type === "text" ? customText : tool)),
+    documentOperations.map((tool) => (tool.type === "text" ? customText : tool)),
   )
   custom.run("@n1", "insertText", { edge: "end", text: "Ada" })
   expect(custom.state().doc.firstChild!.lastChild!.text).toBe("ADA")
@@ -456,7 +462,7 @@ test("atoms keep marks and references on attribute edits, while generic interior
   })
   const custom = setup(
     article(schema.node("body", null, [box])),
-    tools.map((tool) =>
+    documentOperations.map((tool) =>
       tool.type === "box"
         ? defineNodeTool({ type: "box", extends: tool, operations: { appendChild: customAppend } })
         : tool,
@@ -473,7 +479,7 @@ test.each(["mention", "box"])(
       type === "mention"
         ? schema.node("mention", { id: "u1", label: "Ada" })
         : schema.node("box", null, schema.text("inside"))
-    const nodeTools = tools.map((tool) =>
+    const nodeTools = documentOperations.map((tool) =>
       tool.type === type ? defineNodeTool({ type, extends: genericNode }) : tool,
     )
     const h = setup(article(schema.node("body", null, [atom])), nodeTools)
@@ -500,7 +506,7 @@ test.each(["mention", "box"])(
 
 test("atom exterior text insertion still rejects block-only parent positions", () => {
   const h = setup(article(schema.node("approval_card")), [
-    ...tools,
+    ...documentOperations,
     defineNodeTool({ type: "approval_card", extends: genericNode }),
   ])
   for (const edge of ["before", "after"]) {
@@ -537,7 +543,7 @@ test("creators must return the requested type and cannot use a foreign parent", 
   })
   const h = setup(
     undefined,
-    tools.map((tool) => (tool.type === "section" ? wrong : tool)),
+    documentOperations.map((tool) => (tool.type === "section" ? wrong : tool)),
   )
   expect(() => h.run("@d1", "appendChild", { type: "section" })).toThrow(
     expect.objectContaining({ code: "invalid_node_creation" }),
@@ -558,7 +564,7 @@ test("creators must return the requested type and cannot use a foreign parent", 
   })
   const locations = setup(
     undefined,
-    tools.map((tool) =>
+    documentOperations.map((tool) =>
       tool.type === "body"
         ? defineNodeTool({ type: "body", extends: tool, operations: { badLocation } })
         : tool,
