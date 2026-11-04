@@ -159,7 +159,14 @@ const create = defineNodeCreation({
         "Structural creation cannot supply replacement text or content",
       )
     // Supplied names are checked above; the runtime type drops source-only conversion fields.
-    const ownAttrs = { ...(source?.kind === "convert" ? source.node.attrs : {}), ...attrs }
+    const ownAttrs = {
+      ...(source?.kind === "convert"
+        ? source.node.attrs
+        : source?.kind === "restructure" && source.operation === "list.convert"
+          ? source.originals[0]?.attrs
+          : {}),
+      ...attrs,
+    }
     Object.setPrototypeOf(ownAttrs, null)
     if (type.isText)
       throw new ToolError("not_applicable", "Use the text tool's specialized creator")
@@ -183,9 +190,14 @@ const create = defineNodeCreation({
         : (content ?? []).map(({ type: childType, ...args }) =>
             createNode(childType, args, location),
           )
+    // Let the host's node type construct its own Fragment (ESM/CommonJS constructors differ).
+    const preserved =
+      source && source.kind !== "convert"
+        ? typeof source.nodes === "function"
+          ? source.nodes(shell)
+          : source.nodes
+        : source?.node.content
     try {
-      // Let the host's node type construct its own Fragment (ESM/CommonJS constructors differ).
-      const preserved = source?.kind === "wrap" ? source.nodes : source?.node.content
       const node = type.create(
         ownAttrs,
         preserved ?? children,

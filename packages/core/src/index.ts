@@ -218,6 +218,22 @@ export function createCore(options: {
           "Creation requires a parent from this schema and an exact insertion point",
         )
       }
+      let expectedChildren: readonly Node[] | undefined
+      if (source?.kind === "restructure" && typeof source.nodes === "function") {
+        const build = source.nodes
+        source = {
+          ...source,
+          nodes(shell) {
+            if (shell.type !== type || expectedChildren !== undefined)
+              throw new ToolError(
+                "invalid_node_creation",
+                "Build structural children once with the requested parent type",
+              )
+            expectedChildren = build(shell)
+            return expectedChildren
+          },
+        }
+      }
       const node = tool.create.execute(
         { state, refs, type, parent, position, ...(source ? { source } : {}), createNode },
         parseToolInput(tool.create, args),
@@ -230,8 +246,18 @@ export function createCore(options: {
       }
       node.check()
       if (source) {
+        if (
+          source.kind === "restructure" &&
+          typeof source.nodes === "function" &&
+          expectedChildren === undefined
+        )
+          throw new ToolError("invalid_node_creation", "The creator must build structural children")
         const content =
-          source.kind === "wrap" ? Fragment.fromArray([...source.nodes]) : source.node.content
+          source.kind === "convert"
+            ? source.node.content
+            : Fragment.fromArray([
+                ...(typeof source.nodes === "function" ? expectedChildren! : source.nodes),
+              ])
         if (
           !node.content.eq(content) ||
           (source.kind === "convert" && !Mark.sameSet(node.marks, source.node.marks))

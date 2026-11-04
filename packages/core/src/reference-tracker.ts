@@ -211,7 +211,7 @@ export function createReferenceTracker(document: Node, index: ReadonlyMap<string
       }
       if (!effects.length) return
       const seen = new Set<string>()
-      const final = occurrences(transaction.doc)
+      const final = new Map(occurrences(transaction.doc).map((node) => [node.position, node]))
       for (const effect of effects) {
         const entry = entries.get(effect.ref)
         if (
@@ -226,7 +226,7 @@ export function createReferenceTracker(document: Node, index: ReadonlyMap<string
           )
         }
         seen.add(effect.ref)
-        const target = final.find((node) => node.position === effect.position)
+        const target = final.get(effect.position)
         if (!target)
           throw new ToolError(
             "invalid_reference_effect",
@@ -245,9 +245,7 @@ export function createReferenceTracker(document: Node, index: ReadonlyMap<string
         const entry = entries.get(effect.ref)
         if (entry?.kind !== "mark") throw new ToolError("invalid_reference_effect", "Expected mark")
         const owner = entries.get(entry.owner)
-        const mark = final.find((node) => node.position === effect.position)?.node.marks[
-          effect.markIndex
-        ]
+        const mark = final.get(effect.position)?.node.marks[effect.markIndex]
         if (
           owner?.kind !== "node" ||
           owner.reason ||

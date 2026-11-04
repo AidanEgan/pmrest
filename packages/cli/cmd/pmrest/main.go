@@ -24,13 +24,15 @@ func main() {
 	}
 }
 
-const usage = "Usage: pmrest get [schema [nodes|marks [name]] | operations] [--ref REF] [--snapshot ID] [connection flags]\n       pmrest run OPERATION [--ref REF] [--type TYPE] [--snapshot ID] [--args JSON] [connection flags]\n       pmrest run-batch --file PATH|- [connection flags]\nConnection flags: --host localhost --port 3000 --base-path /pmrest"
+const usage = "Usage: pmrest get [schema [nodes|marks [name]] | operations] [--ref REF] [--snapshot ID] [connection flags]\n       pmrest run OPERATION [--ref REF] [--type TYPE] [--range FROM..TO] [--snapshot ID] [--args JSON] [connection flags]\n       pmrest run-batch --file PATH|- [connection flags]\nConnection flags: --host localhost --port 3000 --base-path /pmrest"
 
 type operationCall struct {
 	Target    string          `json:"target"`
 	Operation string          `json:"operation"`
 	Args      json.RawMessage `json:"args"`
 }
+
+var nodeReferencePattern = regexp.MustCompile(`^@n[1-9][0-9]*$`)
 
 var referencePattern = regexp.MustCompile(`^(?:@d1|@[nm][1-9][0-9]*)$`)
 
@@ -61,6 +63,7 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 	var batchFile *string
 	var receiverRef *string
 	var typeName *string
+	var nodeRange *string
 	if command == "run-batch" {
 		batchFile = flags.String("file", "", "Batch JSON file, or - to read from stdin (includes snapshot and calls)")
 	}
@@ -71,6 +74,7 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 	if command == "run" {
 		toolArgs = flags.String("args", "{}", "Operation arguments as JSON")
 		typeName = flags.String("type", "", "Requested node or mark type")
+		nodeRange = flags.String("range", "", "Operation range endpoints, e.g. @n1..@n3")
 	}
 	// Parse flags between resource names too, keeping the last supplied value.
 	var resources []string
@@ -107,10 +111,13 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 		if !json.Valid([]byte(*toolArgs)) {
 			return errors.New("args must be valid JSON")
 		}
-		typeProvided, snapshotProvided := false, false
+		typeProvided, snapshotProvided, rangeProvided := false, false, false
 		flags.Visit(func(f *flag.Flag) {
 			if f.Name == "type" {
 				typeProvided = true
+			}
+			if f.Name == "range" {
+				rangeProvided = true
 			}
 			if f.Name == "snapshot" {
 				snapshotProvided = true
@@ -141,6 +148,33 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 			}
 			*toolArgs = string(encoded)
 		}
+		if rangeProvided {
+			endpoints := strings.Split(*nodeRange, "..")
+			if len(endpoints) != 2 || !nodeReferencePattern.MatchString(endpoints[0]) || !nodeReferencePattern.MatchString(endpoints[1]) {
+				return errors.New("range requires two node references: @n1..@n3")
+			}
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal([]byte(*toolArgs), &fields); err != nil || fields == nil {
+				return errors.New("--range requires object args")
+			}
+			if _, found := fields["range"]; found {
+				return errors.New("range supplied in both --range and --args")
+			}
+			encoded, err := json.Marshal(struct {
+				From map[string]string `json:"from"`
+				To   map[string]string `json:"to"`
+			}{map[string]string{"ref": endpoints[0]}, map[string]string{"ref": endpoints[1]}})
+			if err != nil {
+				return err
+			}
+			fields["range"] = encoded
+			encoded, err = json.Marshal(fields)
+			if err != nil {
+				return err
+			}
+			*toolArgs = string(encoded)
+		}
+
 		payload := struct {
 			Snapshot string          `json:"snapshot,omitempty"`
 			Calls    []operationCall `json:"calls"`

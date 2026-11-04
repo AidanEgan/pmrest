@@ -55,7 +55,8 @@ func TestSelectorJSONRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, target := range map[string]any{
-		"nodeSelector": &NodeSelector{}, "markSelector": &MarkSelector{}, "pointSelector": &PointSelector{},
+		"siblingRangeSelector": &SiblingRangeSelector{},
+		"nodeSelector":         &NodeSelector{}, "markSelector": &MarkSelector{}, "pointSelector": &PointSelector{},
 		"textMatchSelector": &TextMatchSelector{}, "firstTextMatchSelector": &TextMatchSelector{},
 		"rootSelector": &NodeSelector{}, "operationCall": &OperationCall{}, "operationError": &ExecutionError{},
 	} {

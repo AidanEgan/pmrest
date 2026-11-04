@@ -7,6 +7,7 @@ import {
   ExecuteOperationsRequestSchema,
   ExecutionErrorSchema,
   NodeSelectorSchema,
+  SiblingRangeSelectorSchema,
   MarkSelectorSchema,
   PointSelectorSchema,
   TextMatchSelectorSchema,
@@ -74,6 +75,10 @@ test("selector fixtures preserve optional descriptions and nullable input schema
     await readFile(new URL("../../protocol/fixtures/selectors.json", import.meta.url), "utf8"),
   )
   assert.deepEqual(NodeSelectorSchema.parse(fixture.nodeSelector), fixture.nodeSelector)
+  assert.deepEqual(
+    SiblingRangeSelectorSchema.parse(fixture.siblingRangeSelector),
+    fixture.siblingRangeSelector,
+  )
   assert.deepEqual(MarkSelectorSchema.parse(fixture.markSelector), fixture.markSelector)
   assert.deepEqual(PointSelectorSchema.parse(fixture.pointSelector), fixture.pointSelector)
   assert.deepEqual(

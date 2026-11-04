@@ -36,6 +36,12 @@ export interface NodeCreationContext extends ToolContext {
 export type NodeCreationSource =
   | { readonly kind: "wrap"; readonly nodes: readonly Node[] }
   | { readonly kind: "convert"; readonly node: Node }
+  | {
+      readonly kind: "restructure"
+      readonly operation: string
+      readonly originals: readonly Node[]
+      readonly nodes: readonly Node[] | ((parent: Node) => readonly Node[])
+    }
 
 export interface NodeCreationLocation {
   readonly parent: Node

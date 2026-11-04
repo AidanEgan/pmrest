@@ -36,7 +36,7 @@ CLI transport without Go floating-point conversion.
 ## Single invocation model
 
 ```text
-pmrest run OPERATION [--ref REF] [--type TYPE] [--snapshot ID] [--args JSON]
+pmrest run OPERATION [--ref REF] [--type TYPE] [--range FROM..TO] [--snapshot ID] [--args JSON]
 pmrest run-batch --file PATH|-
 ```
 
@@ -120,8 +120,9 @@ names and leave validation/mark permissions to that schema.
 
 There is no OpenAPI/generated HTTP client. The packages are private at version
 0.0.0. Persistence, durable drafts, authentication, HTTPS hosting, browser bridges,
-and list/table-specific operations are not implemented. List/table work follows
-its [separate plan](docs/list-and-table-tools.md).
+and table-specific operations remain future work. Standard nested list operations
+and optional task bindings are implemented in `@pmrest/tools-basic/lists`; see
+[the list guide](packages/tools-basic/LISTS.md) and [plan](docs/list-and-table-tools.md).
 
 ## Development
 

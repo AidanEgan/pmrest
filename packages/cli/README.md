@@ -5,7 +5,7 @@ repo root; the executable is `bin/pmrest`.
 
 ```text
 pmrest get [schema [nodes|marks [name]] | operations] [--ref REF] [--snapshot ID]
-pmrest run OPERATION [--ref REF] [--type TYPE] [--snapshot ID] [--args JSON]
+pmrest run OPERATION [--ref REF] [--type TYPE] [--range FROM..TO] [--snapshot ID] [--args JSON]
 pmrest run-batch --file PATH|-
 ```
 
@@ -50,6 +50,15 @@ to `{}`. A missing operation fails without searching other definitions.
 Without the flag, arbitrary JSON arguments remain available for custom schemas.
 Nested descriptors/data retain their original type fields. The runner's Zod
 schema still validates required inputs and requested creators/applications.
+
+`--range '@n1..@n3'` supplies top-level `args.range` as
+`{ "from": { "ref": "@n1" }, "to": { "ref": "@n3" } }`. It requires object
+arguments and rejects collisions with an own `range` field. The CLI checks syntax;
+the operation checks existence, scope, roles, and endpoint geometry. List
+operations require inclusive ordered siblings; planned table merging interprets
+endpoints as opposite corners and accepts either order.
+Endpoints must be node references below the root. Batches use `args.range`
+directly. This flag does not select text matches. Table operations remain planned.
 
 A snapshot may be supplied to editing or operation discovery:
 

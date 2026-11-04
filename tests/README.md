@@ -175,3 +175,9 @@ custom root, omitted ref/snapshot, hoisted type, stale IDs, invalid flag sources
 and removed legacy commands. `unit/optional-snapshots.test.ts` additionally checks
 first use, external host edits, custom inputs, and single-baseline batches.
 Snapshots are optional preconditions, not mandatory initial-read tokens.
+
+`fixtures/lists.ts` uses stock schema-list specs with default and renamed role
+bindings. `unit/lists.test.ts` covers list creation, ranges, wrapping, conversion,
+nesting, splitting, task state, creator overrides, marked atoms, conservative
+continuity, CJS hosts, and rollback. `integration/lists-cli.test.ts` exercises
+these commands with the real Go CLI, including `--range` and alternate prefixes.

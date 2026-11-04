@@ -1,6 +1,5 @@
 import {
   createTestCore as createCore,
-  documentOperation,
   type DocumentOperationDefinition,
 } from "../helpers/document-operations.js"
 import { Schema } from "prosemirror-model"

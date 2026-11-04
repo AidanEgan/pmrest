@@ -1,9 +1,12 @@
 # List and table tools
 
-Status: **planned; no runtime implementation in this change**. This follows
-[T1-T8](tool-extensions.md#implementation-milestones), which are complete.
-Prerequisite complete: [single invocation model SI1-SI4](single-invocation-model.md).
-Then implement lists and tables as separate increments with the contracts below.
+Status: **L1-L3 implemented; TB1-TB3 planned**. This follows completed
+[T1-T8](tool-extensions.md#implementation-milestones) and
+[single invocation model SI1-SI4](single-invocation-model.md).
+Standard list factories, optional task bindings, inclusive sibling ranges,
+`--range`, and list operations are implemented. See the
+[list guide](../packages/tools-basic/LISTS.md) for the public API and examples.
+The table sections below remain a plan, not runtime functionality.
 
 ## Decisions and compatibility
 
@@ -57,26 +60,32 @@ not priority-based overriding or automatic detection.
 
 - Use the single invocation contract: operation-first CLI, `--ref` defaulting to
   `@d1`, hoisted `--type`, optional snapshot preconditions (matching or omitted
-  IDs proceed; incorrect IDs fail), and normalized `{ target, operation, args }` calls. Retain labelled
+  IDs proceed; incorrect IDs fail). Public calls are `{ operation, target?, args? }`;
+  core normalizes omitted target/args to `@d1`/`{}`. Explicit null arguments stay
+  null for custom handlers. Retain labelled
   references, ordered staging, one host dispatch, and actual host readback.
-  New command arguments belong to
+  Use only POST `/execute` for remote calls, including single-call batches.
+  There is no named-tool registry, `/tools` route, or fallback. New arguments belong to
   their Zod handlers; add wire contracts only if a new shared resource is needed.
 - Users target nodes and semantic edges, never ProseMirror character positions,
   row/column offsets, or indexes. Counts such as a new table's dimensions are
   allowed. Resolve every selector against the current staged document.
-- Multi-node inputs are explicit `{ ref }` selectors. Reject duplicates, wrong
-  kinds, unrelated parents/tables, unavailable references, and incompatible roles.
+- Contiguous sibling selections use inclusive node-reference ranges, not arrays
+  enumerating each selected node. Resolve endpoints and intervening siblings on
+  the current staged document. Reject wrong kinds, unrelated parents/tables,
+  reversed or unavailable endpoints, and incompatible roles. Table rectangles use the same endpoint shape and
+  `--range` shorthand, with operation-specific geometry validation.
 - Every newly constructed node must use its registered creator, including list
   items, split containers, table rows, cells, and required empty paragraphs.
   Disabled creators and custom argument schemas must apply to generated nodes.
   Use explicit host-provided descriptors/creation arguments for required content;
   do not rely on `createAndFill`, inferred filler, or built-in paragraph names.
 - Moving existing content preserves text, marks, atoms, and block attributes
-  without rerunning its creators. Splitting or merging requires a narrowly
-  specified extension to the current `NodeCreationContext.source` contract:
-  `wrap`/`convert` alone do not describe all partitions or concatenations. Add
-  that extension in the first milestone that needs it, with creator-policy and
-  preservation tests before handlers depend on it. Do not bypass creators by
+  without rerunning its creators. List operations extend `NodeCreationContext.source` with `restructure`, carrying
+  operation names, originals, and exact children or a parent-aware child builder.
+  Core checks content preservation and one-time builder use; the generic creator
+  delegates generated children after choosing the actual parent attributes.
+  Future table splitting/merging must use an equally explicit preservation contract. Do not bypass creators by
   wrapping an upstream command that constructs nodes directly.
 - Prefer exact, gap-preserving steps to whole-subtree replacement. Keep supported
   step tracking and validated continuity effects. A true surviving occurrence
@@ -137,48 +146,90 @@ convert it first where appropriate; wrapping does not silently change its type.
 
 ### Operations
 
-All names below are proposed public names to finalize in L1. Example argument
+The following list operations are implemented. Example argument
 objects are JSON-shaped handler inputs; they are not shell parsing syntax.
 
-| Receiver                         | Operation                                        | Contract                                                                                                                                                                                                                                                                          |
-| -------------------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Document or configured container | `wrapInList { type, args?, itemArgs?, targets }` | Require explicit contiguous sibling blocks within the receiver's scope. Create one item per block and one requested list; preserve each original block. No implicit neighboring-list join.                                                                                        |
-| List container                   | `setKind { type, args?, itemArgs? }`             | Convert the whole list to another bound list kind through destination creators. Preserve item content and compatible attributes. Task conversion requires the optional task bindings.                                                                                             |
-| List container                   | `unwrap {}`                                      | Remove that container and its item wrappers; retain all contained blocks in order, including nested lists. Do not recursively flatten nested lists. Container/item attributes cease to apply; content-block attributes remain. Fail if the outer parent cannot accept the result. |
-| List item                        | `indent { targets?, listArgs? }`                 | Move contiguous sibling items beneath their preceding sibling, retaining their contents and nested descendants. First-item indentation fails. Reuse a compatible nested list only when its type/attributes permit it; otherwise construct one through its creator.                |
-| Nested list item                 | `outdent { targets?, listArgs?, itemArgs? }`     | Move selected items out exactly one list level. Preserve reading order: an unselected trailing nested tail follows beneath the last outdented item when required. A top-level item fails; explicit `unwrap` handles leaving a top-level list.                                     |
-| List item                        | `split { at, itemArgs?, paragraphArgs? }`        | Split at a semantic point in its first paragraph. Preserve marks on copied text and retain trailing blocks/nested lists on the right. Empty-item splitting fails rather than implying an editor Enter-key action.                                                                 |
-| Optional task item               | `setChecked { checked }`                         | Explicitly set the bound boolean attribute; validate the full resulting attributes. No implicit toggles.                                                                                                                                                                          |
+| Receiver                         | Operation                                      | Contract                                                                                                                                                                                                                                                                          |
+| -------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Document or configured container | `wrapInList { type, args?, itemArgs?, range }` | Require explicit contiguous sibling blocks within the receiver's scope. Create one item per block and one requested list; preserve each original block. No implicit neighboring-list join.                                                                                        |
+| List container                   | `setKind { type, args?, itemArgs? }`           | Convert the whole list to another bound list kind through destination creators. Preserve item content and compatible attributes. Task conversion requires the optional task bindings.                                                                                             |
+| List container                   | `unwrap {}`                                    | Remove that container and its item wrappers; retain all contained blocks in order, including nested lists. Do not recursively flatten nested lists. Container/item attributes cease to apply; content-block attributes remain. Fail if the outer parent cannot accept the result. |
+| List item                        | `indent { range?, listArgs? }`                 | Move contiguous sibling items beneath their preceding sibling, retaining their contents and nested descendants. First-item indentation fails. Reuse a compatible nested list only when its type/attributes permit it; otherwise construct one through its creator.                |
+| Nested list item                 | `outdent { range?, listArgs? }`                | Move selected items out exactly one list level. Preserve reading order: an unselected trailing nested tail follows beneath the last outdented item when required. A top-level item fails; explicit `unwrap` handles leaving a top-level list.                                     |
+| List item                        | `split { at, itemArgs?, paragraphArgs? }`      | Split at a semantic point in its first paragraph. Preserve marks on copied text and retain trailing blocks/nested lists on the right. Empty-item splitting fails rather than implying an editor Enter-key action.                                                                 |
+| Optional task item               | `setChecked { checked }`                       | Explicitly set the bound boolean attribute; validate the full resulting attributes. No implicit toggles.                                                                                                                                                                          |
 
-`targets` uses node selectors. For item operations, an explicit selection begins
-with the item receiver; omitting it selects that receiver alone. For document or
-container `wrapInList`, selection is required, all blocks share one immediate
-parent within the receiver's scope, and the receiver is not a selected item.
+`range` is `{ from: { ref }, to: { ref } }`, with inclusive endpoints that
+must identify existing sibling nodes in document order. Include every sibling
+between them, with each selected node's descendants carried as its content;
+never interpret label numbers as positions or expand a numeric label interval.
+Equal endpoints select one node. Reject reversed endpoints, marks, the document
+root, unrelated parents, and missing/invalidated references. Each operation
+validates every selected node's role and applicability.
+
+For item operations, an explicit range begins with the item receiver; omission
+selects that receiver alone. For document/container `wrapInList`, a range is
+required, all selected blocks share one immediate parent within the receiver's
+scope, and the receiver is not itself selected. `--ref` selects the definition
+that owns the operation; the range selects the nodes it acts on.
+
 `type` must be one of the bound destination kinds; it is not an arbitrary schema node name.
 `args`, `itemArgs`, and required-content arguments go to their registered creators
-and may have custom schemas. Finalize how generated-node arguments are supplied
-per role in L1; do not hard-code a generic `attrs` input into custom creators.
-Allow distinct creation arguments for generated nodes when the host requires
-them. Never duplicate identity attributes across newly created split parts by
+and may have custom schemas. For wrapping and cross-family conversion, `itemArgs` is an optional array with
+one input per source block/item, allowing distinct required identities. Conversion
+that reuses existing item types rejects `itemArgs`. For splitting, `itemArgs` and
+`paragraphArgs` are optional `{ left?, right? }` creation inputs. No generic
+`attrs` format is imposed on custom creators. Never duplicate identity attributes across newly created split parts by
 blindly cloning all source attributes.
 
-Under the proposed CLI contract, a document-level wrapper is invoked as:
+A registered document-level wrapper is invoked as:
 
 ```sh
-pmrest run wrapInList --type bullet_list \
-  --args '{"targets":[{"ref":"@n1"},{"ref":"@n3"}]}'
+pmrest run wrapInList --type bullet_list --range '@n1..@n3'
 ```
 
 The host opts its document into that operation; omission of `--ref` chooses
-`@d1`. No operation is injected into every paragraph definition.
+`@d1`. No operation is injected into every paragraph definition. `--type` supplies
+`args.type`; batch/API clients supply that field directly. Supplying both
+`--type` and a top-level `type` in `--args` is rejected. The host must register the operation and list definitions before this command
+is available.
+
+### `--range` shorthand
+
+The CLI provides the generic execution flag `--range '@n1..@n3'`. The CLI parses exactly
+two node-reference endpoints and supplies the own top-level `args.range` field:
+
+```json
+{
+  "operation": "wrapInList",
+  "args": {
+    "type": "bullet_list",
+    "range": { "from": { "ref": "@n1" }, "to": { "ref": "@n3" } }
+  }
+}
+```
+
+The CLI validates endpoint syntax only. Each handler chooses range semantics:
+list operations use core's sibling resolver to validate order and parent identity;
+planned table operations resolve opposite cell corners using table geometry.
+Both resolve against the current staged document and enforce scope and roles. Labels can be
+nonconsecutive because descendants also receive labels.
+
+Mirror `--type` normalization: require object arguments, reject empty/malformed
+flag values and collisions with an own top-level `args.range` even when equal,
+and preserve other JSON values losslessly. Nested fields are untouched. Raw
+`--args` and batch/API clients can supply `range` directly. The flag neither
+changes the receiver nor installs operations; unfamiliar operations remain
+validated by their registered handlers. The syntax supplies endpoints, not a universal sibling interpretation. Planned
+table rectangles share it; text-match selection remains a separate argument.
 
 For `split`, `at` is either an existing node/edge selector within that first
 paragraph or `{ match: { text, occurrence?, before?, after? }, edge: "before" | "after" }`.
 Reuse exact text matching; refuse cross-atom matches and points outside the
-receiver. Define start/end splitting explicitly: new required empty content
-uses its creator. Left/right parts preserve source attributes where appropriate,
-but new identities and a new task item's checked state come from the relevant
-creator. A split item/text occurrence has no assumed unique surviving label.
+receiver. Start/end splitting creates required empty content through its creator.
+Left/right attributes come from per-part inputs and creator defaults; custom
+creators may preserve selected original attributes from `source.originals`.
+Generic splitting does not clone identity attributes or task checked states. A split item/text occurrence has no assumed unique surviving label.
 
 List containers/items suppress raw generic structural operations where those
 would bypass these contracts. Ordinary content blocks inside items keep their
@@ -232,8 +283,8 @@ hole that a missing plugin is expected to repair.
 
 Rows are targeted by row references. Columns use a cell reference as an anchor;
 before/after means before its left edge or after its right edge. A rectangular
-selection is `{ anchor: { ref }, head: { ref } }`, with both cells in the receiver's
-table. Compute geometry on the current staged table, accept either corner order,
+selection is `range: { from: { ref }, to: { ref } }`, with both endpoint
+cells in the receiver's table. Compute geometry on the current staged table, accept either corner order,
 and reject a boundary that cuts another merged cell. Do not silently widen the
 selection or use the editor's current cell selection.
 
@@ -247,8 +298,23 @@ selection or use the editor's current cell selection.
 | Cell                        | `deleteColumn {}`                          | Delete the anchored logical column band. For a spanning anchor, the band is its full horizontal footprint. Deleting the last columns fails.                                                                                               |
 | Cell                        | `setHeader { enabled, args? }`             | Convert between configured ordinary/header cell types through destination creation, retaining exact content and compatible attributes. No toggle ambiguity or implicit header inference.                                                  |
 | Cell                        | `clear { contentArgs? }`                   | Explicitly delete its content and construct valid empty block content through the bound creator; retain cell type, geometry, and ordinary attributes.                                                                                     |
-| Table                       | `mergeCells { anchor, head, args? }`       | Merge the exact selected rectangle using its destination cell creator; preserve every selected cell's block content in row-major order.                                                                                                   |
+| Table                       | `mergeCells { range, args? }`              | Merge the exact selected rectangle using its destination cell creator; preserve every selected cell's block content in row-major order.                                                                                                   |
 | Spanning cell               | `splitCell { cellArgs?, contentArgs? }`    | Keep all original content in the top-left cell and construct valid empty cells for remaining slots. This is not an inverse that recovers pre-merge content boundaries.                                                                    |
+
+The planned merge invocation uses the existing endpoint shorthand:
+
+```sh
+pmrest run mergeCells --ref '@n8' --range '@n12..@n24'
+```
+
+The CLI supplies `args.range` as `{ "from": { "ref": "@n12" }, "to": { "ref": "@n24" } }`.
+The receiver is the table; endpoints are opposite cell corners, not sibling
+nodes or numeric row/column indexes. Either endpoint order selects the same
+inclusive rectangle. Raw JSON/API/batch calls use that same range object; there
+are no separate `anchor`/`head` arguments. Equal endpoints fail merge's requirement
+for at least two cells. The list sibling resolver must not be used for table
+rectangles. Discovery must describe these table-specific endpoint semantics.
+This command becomes available in TB3; table operations remain unimplemented.
 
 TB1-TB2 structural operations reject tables containing spans anywhere in that
 table. Existing content inside a valid merged cell remains editable with ordinary
@@ -273,26 +339,29 @@ that cannot prove continuity must fail later references conservatively.
 
 ## Implementation milestones
 
-These IDs are separate from the completed T1-T8 series. All start **not implemented**.
+These IDs are separate from completed T1-T8 and SI1-SI4. **L1-L3 are complete;
+TB1-TB3 remain unimplemented.** The list tests cover default/renamed schemas,
+stock schema-list specs, ESM/CommonJS hosts, custom/disabled creators, marked
+atoms, ranges, task state, continuity, and real CLI rollback.
 
-| ID  | Deliverable                                                               | Done when                                                                                                                                                                                                                                                            |
-| --- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| L1  | Standard list bindings, factories, creation, and `wrapInList` composition | SI1-SI4 complete. Bullet/ordered/item roles, renamed schemas, incompatible-model rejection, custom/disabled creators, document/container operation composition, and single/batch wrapping pass discovery and real CLI tests. No implicit registry changes.           |
-| L2  | List kind conversion, unwrap, indent, and outdent                         | Whole/subset/nested cases preserve reading order, marks, attributes, and surviving references; ordered starts, new/split container creators, schema boundaries, invalid references, and rollback are covered.                                                        |
-| L3  | Item splitting and optional task bindings                                 | Semantic split points, marked text, atoms, required empty content, checked-state policy, and type-owned split construction are specified/tested. A custom single-node list definition works without registering any standard list tools or changing core/server/CLI. |
-| TB1 | Table family, complete creation, geometry checks, cell/header editing     | Registered table/row/cell/header creators, renamed roles, restrictive cell content, protected geometry fields, malformed/bounded geometry, ordinary content editing, and custom validators work without plugins.                                                     |
-| TB2 | Unit-cell row and column editing                                          | Relative insertion/removal works through the real CLI; survivors retain references, explicit deletions remove only selected content, final-row/column and spanning-table rejections roll back atomically.                                                            |
-| TB3 | Merged cells and span-aware row/column editing                            | Closed rectangles, content-preserving merge, explicit split semantics, width updates, crossing-span insertion/deletion, moved anchors, custom creators, and reference continuity/ambiguity all pass multi-command rollback tests.                                    |
+| ID  | Deliverable                                                               | Done when                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| --- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| L1  | Standard list bindings, factories, creation, and `wrapInList` composition | SI1-SI4 complete. Bullet/ordered/item roles, renamed schemas, incompatible-model rejection, custom/disabled creators, document/container operation composition, inclusive sibling-range resolution, generic `--range` normalization, and single/batch wrapping pass discovery and real CLI tests. Cover equal/reversed/nonconsecutive endpoints, intervening incompatible siblings, wrong parents/kinds, staged endpoint invalidation, collisions, and lossless JSON. No implicit registry changes. |
+| L2  | List kind conversion, unwrap, indent, and outdent                         | Whole/subset/nested cases preserve reading order, marks, attributes, and surviving references; ordered starts, new/split container creators, schema boundaries, invalid references, and rollback are covered.                                                                                                                                                                                                                                                                                       |
+| L3  | Item splitting and optional task bindings                                 | Semantic split points, marked text, atoms, required empty content, checked-state policy, and type-owned split construction are specified/tested. A custom single-node list definition works without registering any standard list tools or changing core/server/CLI.                                                                                                                                                                                                                                |
+| TB1 | Table family, complete creation, geometry checks, cell/header editing     | Registered table/row/cell/header creators, renamed roles, restrictive cell content, protected geometry fields, malformed/bounded geometry, ordinary content editing, and custom validators work without plugins.                                                                                                                                                                                                                                                                                    |
+| TB2 | Unit-cell row and column editing                                          | Relative insertion/removal works through the real CLI; survivors retain references, explicit deletions remove only selected content, final-row/column and spanning-table rejections roll back atomically.                                                                                                                                                                                                                                                                                           |
+| TB3 | Merged cells and span-aware row/column editing                            | Shared `--range`/`args.range` syntax, either corner order, wrong-table/role and equal-endpoint rejection, closed rectangles, content-preserving merge, explicit split semantics, width updates, crossing-span insertion/deletion, moved anchors, custom creators, and reference continuity/ambiguity all pass multi-command rollback tests.                                                                                                                                                         |
 
 L2/L3 depend on L1 and proceed in order. TB2/TB3 depend on TB1 and proceed in
-order. The table series can proceed independently of list implementation; finish
-L1-L3 first as the proposed working order. Each milestone must be useful on its
+order. The table series can proceed independently of list implementation; L1-L3 are complete, so TB1 is the next implementation milestone. Each milestone must be useful on its
 own and report its remaining limitations in discovery/docs.
 
 For every milestone, reuse Vitest, ProseMirror test-builder, and the existing
 real-server/Go-CLI harness. Cover default/alternate names, custom attributes,
 reserved JSON keys, disabled lifecycle/operation overrides, ESM/CommonJS hosts,
-snapshot rejection, prefixes, surviving/deleted/ambiguous references, and a later
+matching/omitted/stale snapshot behavior (including first use without GET and
+external host edits), default/explicit receivers, hoisted type inputs, prefixes, surviving/deleted/ambiguous references, and a later
 batch failure with no host dispatch. Verify exact expected documents, not just
 that `doc.check()` succeeds. Test any supported upstream library steps against
 the reference tracker before relying on them.

@@ -15,14 +15,21 @@ core, vanilla server, Go CLI, protocol generation, fixtures, and documentation.
 - `--type` supplies top-level `args.type` without bypassing registered creators
   or application handlers. Custom inputs and raw JSON remain supported.
 
-## Next: list and table tools — planned
+## Complete: standard lists — L1-L3
 
-The [list/table plan](list-and-table-tools.md) remains unimplemented. L1-L3 cover
-standard ProseMirror list containers/items, semantic operations, splitting, and
-optional task bindings. TB1-TB3 cover tables/rows/cells/headers, geometry,
-row/column edits, and merged cells. Consumers may omit supplied families and
-register custom schema-specific behavior, including ProseKit's flat list model.
-The SI1-SI4 prerequisite is complete.
+Standard list containers/items, optional task bindings, creation, wrapping,
+conversion, unwrap, indent/outdent, and semantic splitting are implemented.
+The CLI adds inclusive `--range`; core resolves ranges and validates trusted
+continuity for structural edits. Custom creators control generated parts,
+including distinct item/split inputs and parent-aware child construction.
+See the [list guide](../packages/tools-basic/LISTS.md).
+
+## Next: tables — TB1-TB3 planned
+
+The [list/table plan](list-and-table-tools.md) defines table/row/cell/header
+factories, geometry, row/column edits, and merged cells. All table milestones
+remain unimplemented. Consumers can omit supplied list families and register
+schema-specific behavior, including single-node lists, through existing core APIs.
 
 ## Earlier completed work
 

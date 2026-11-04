@@ -464,3 +464,25 @@ test("container markup updates preserve the container and its carried descendant
   expect(h.state().doc.textContent).toBe("Hello!!")
   expect(h.state().doc.child(0).attrs.note).toBe("updated")
 })
+
+test("document-wide continuity resolves destinations with linear lookup work", async () => {
+  const { labelDocument } = await import("../../packages/core/src/labeling.js")
+  const { createReferenceTracker } = await import("../../packages/core/src/reference-tracker.js")
+  const document = doc(...Array.from({ length: 200 }, (_, index) => p(strong(String(index)))))
+  const { references } = labelDocument(document)
+  const tracker = createReferenceTracker(document, references)
+  const effects = tracker.resolver(document).preserve(document)
+  let positionReads = 0
+  const measured = effects.map((effect) => ({
+    ...effect,
+    get position() {
+      positionReads++
+      return effect.position
+    },
+  }))
+  tracker.advance(EditorState.create({ doc: document }).tr, measured)
+  expect(positionReads).toBeLessThan(effects.length * 10)
+  const lastRef = `@n${document.childCount * 2}`
+  expect(tracker.resolver(document).node({ ref: lastRef }).node.text).toBe("199")
+  expect(tracker.resolver(document).mark({ ref: "@m200" }).mark.type.name).toBe("strong")
+})

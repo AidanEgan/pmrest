@@ -6,6 +6,12 @@ export const NodeSelectorSchema = z.strictObject({
     .regex(/^(?:@d1|@n[1-9]\d*)$/)
     .describe("Node occurrence or document root label from the supplied snapshot."),
 })
+export const SiblingRangeSelectorSchema = z.strictObject({
+  from: NodeSelectorSchema,
+  to: NodeSelectorSchema,
+})
+export type SiblingRangeSelector = z.infer<typeof SiblingRangeSelectorSchema>
+
 export const MarkSelectorSchema = z.strictObject({
   ref: z
     .string()
@@ -185,6 +191,7 @@ export type ExecutionError = z.infer<typeof ExecutionErrorSchema>
 
 export const protocolSchemas = {
   NodeSelector: NodeSelectorSchema,
+  SiblingRangeSelector: SiblingRangeSelectorSchema,
   MarkSelector: MarkSelectorSchema,
   PointSelector: PointSelectorSchema,
   TextMatchSelector: TextMatchSelectorSchema,

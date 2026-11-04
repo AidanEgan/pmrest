@@ -102,6 +102,14 @@ Preserved children are not recreated. `applyMark(type, args, range)` similarly
 delegates through the requested registered mark application, then the usual
 transaction/tracking boundary validates its result.
 
+List restructuring also uses `NodeCreationSource` kind `restructure`, carrying
+`operation`, `originals`, and `nodes`. The latter is prescribed child nodes or a
+trusted callback that builds them from the creator's chosen parent shell. Invoke
+callbacks exactly once with the requested parent type and retain the generated
+content exactly; core validates that contract. The generic basic creator handles
+it, including parent attributes transformed by custom creators. See the
+[list guide](../tools-basic/LISTS.md) for per-operation creation semantics.
+
 ## Invocation and snapshots
 
 An invocation is `{ operation, target?, args? }`. Missing target means `@d1` and
@@ -138,6 +146,14 @@ invalidate them. New occurrences get labels only on readback, with no aliases
 inside the creating batch. `refs.node`, `refs.mark`, and `refs.point` resolve
 internal nodes, owners, and semantic before/after/start/end positions. Marks
 identify one occurrence on one owner, including atoms, rather than a visual range.
+
+`refs.siblings({ from: { ref }, to: { ref } })` resolves an inclusive ordered
+sibling range against the current staged document. Root, wrong-kind, unrelated,
+and reversed endpoints fail. `refs.preserve(nextDocument, replacements?)`
+produces trusted continuity effects for unique unchanged node occurrences or
+explicit same-type replacements. Equal marks follow their preserved owners;
+ambiguous/shared occurrences are not guessed. These are handler helpers, not
+client-provided continuity declarations.
 
 `resolveTextMatch`, `resolveTextRange`, `resolveMarkRange`, and
 `resolveMarkTargets` support exact first/Nth matches and safe whole-node ranges.

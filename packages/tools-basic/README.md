@@ -286,3 +286,9 @@ for creation, conversion, wrapping, and mark application. The example registers 
 heading, blockquote, text, mention, strong, and link definitions. The former named `insertText` export
 and shipped `text.insert` tool have been removed. Custom application-wide behavior is registered as an operation on the actual
 document definition. There is no named-tool fallback.
+
+## Lists
+
+Standard nested lists and optional task bindings are available from
+`@pmrest/tools-basic/lists`. See [list definitions and commands](LISTS.md) for
+registration, `--range`, creator inputs, splitting, and reference semantics.

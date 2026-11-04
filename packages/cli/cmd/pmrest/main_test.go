@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -384,5 +385,47 @@ func TestHoistedTypeAndImplicitSnapshot(t *testing.T) {
 	}
 	if requests != 1 {
 		t.Fatalf("invalid calls reached server: %d requests", requests)
+	}
+}
+
+func TestRangeShorthand(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		data, _ := io.ReadAll(r.Body)
+		var envelope struct {
+			Calls []struct {
+				Args map[string]json.RawMessage `json:"args"`
+			} `json:"calls"`
+		}
+		if err := json.Unmarshal(data, &envelope); err != nil {
+			t.Fatal(err)
+		}
+		args := envelope.Calls[0].Args
+		if string(args["range"]) != `{"from":{"ref":"@n2"},"to":{"ref":"@n9"}}` || string(args["number"]) != "9007199254740993" || string(args["type"]) != `"list"` {
+			t.Errorf("bad normalized args: %s", data)
+		}
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer server.Close()
+	host, port, _ := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
+	connection := []string{"--host", host, "--port", port}
+	for _, args := range [][]string{
+		{"run", "custom", "--range", "@n2..@n9", "--type", "list", "--args", `{"number":9007199254740993}`},
+		{"run", "custom", "--range", ""}, {"run", "custom", "--range", "@m1..@n2"}, {"run", "custom", "--range", "@n1"}, {"run", "custom", "--range", "@n1..@n2..@n3"},
+		{"run", "custom", "--range", "@n1..@n2", "--args", `{"range":null}`}, {"run", "custom", "--range", "@n1..@n2", "--args", "[]"},
+	} {
+		var stdout, stderr bytes.Buffer
+		err := run(append(args, connection...), &stdout, &stderr)
+		if args[3] == "@n2..@n9" {
+			if err != nil {
+				t.Fatal(err)
+			}
+		} else if err == nil {
+			t.Errorf("accepted invalid args %v", args)
+		}
+	}
+	if requests != 1 {
+		t.Errorf("invalid args reached server: %d requests", requests)
 	}
 }

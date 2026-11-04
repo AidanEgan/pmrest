@@ -46,7 +46,9 @@ selects a receiver. Snapshot query parameters are optional. Type drilldowns
 include effective operations and nullable creation/application descriptors.
 Unregistered, registered, and schema-mismatch statuses remain distinct.
 
-Node/mark/point selectors and text-match selectors are shared wire contracts.
+Node/mark/point selectors, inclusive `SiblingRangeSelector` endpoints, and
+text-match selectors are shared wire contracts. Sibling ranges resolve against
+the staged document and do not use numeric label order.
 Point edges are semantic; text matches default to the first occurrence and may
 select an explicit positive occurrence. Generated Go types do not resolve labels,
 match text, or reproduce runtime refinements.

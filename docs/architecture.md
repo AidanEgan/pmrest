@@ -85,7 +85,8 @@ text matching/marks, and block structure. SI1-SI4 unify invocation, optional
 snapshot preconditions, CLI flags, and documentation. See the
 [roadmap](roadmap.md) and [single invocation contract](single-invocation-model.md).
 
-[List/table tools](list-and-table-tools.md) remain planned. Durable draft/commit
+Standard list operations L1-L3 and inclusive sibling ranges are implemented.
+[Table milestones TB1-TB3](list-and-table-tools.md) remain planned. Durable draft/commit
 lifecycle, browser bridges, collaboration rebasing, history, persistence, and
 application-wide policy are separate future work. Earlier speculative draft
 lifecycle descriptions are not implemented server contracts.

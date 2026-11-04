@@ -40,5 +40,13 @@
   },
   "firstTextMatchSelector": {
     "text": "approved"
+  },
+  "siblingRangeSelector": {
+    "from": {
+      "ref": "@n1"
+    },
+    "to": {
+      "ref": "@n5"
+    }
   }
 }
