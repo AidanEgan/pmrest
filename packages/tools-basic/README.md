@@ -292,3 +292,10 @@ document definition. There is no named-tool fallback.
 Standard nested lists and optional task bindings are available from
 `@pmrest/tools-basic/lists`. See [list definitions and commands](LISTS.md) for
 registration, `--range`, creator inputs, splitting, and reference semantics.
+
+## Tables
+
+TB1 foundations are available from `@pmrest/tools-basic/tables`: explicit role
+bindings, registered creation, bounded unit-cell geometry, clearing, and header
+conversion. See [table definitions and commands](TABLES.md). Row/column and
+merged-cell operations remain planned.

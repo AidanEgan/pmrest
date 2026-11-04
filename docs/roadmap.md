@@ -24,10 +24,17 @@ continuity for structural edits. Custom creators control generated parts,
 including distinct item/split inputs and parent-aware child construction.
 See the [list guide](../packages/tools-basic/LISTS.md).
 
-## Next: tables — TB1-TB3 planned
+## Complete: table foundations — TB1
+
+TB1 adds opt-in table/row/cell/header factories, bounded complete creation,
+unit-cell geometry validation, clearing, header conversion, protected attributes,
+creator customization, and real CLI integration tests. See the
+[table guide](../packages/tools-basic/TABLES.md).
+
+## Next: table structure — TB2-TB3 planned
 
 The [list/table plan](list-and-table-tools.md) defines table/row/cell/header
-factories, geometry, row/column edits, and merged cells. All table milestones
+factories, geometry, row/column edits, and merged cells. Row/column edits and merged-cell operations
 remain unimplemented. Consumers can omit supplied list families and register
 schema-specific behavior, including single-node lists, through existing core APIs.
 

@@ -1,12 +1,14 @@
 # List and table tools
 
-Status: **L1-L3 implemented; TB1-TB3 planned**. This follows completed
+Status: **L1-L3 and TB1 implemented; TB2-TB3 planned**. This follows completed
 [T1-T8](tool-extensions.md#implementation-milestones) and
 [single invocation model SI1-SI4](single-invocation-model.md).
 Standard list factories, optional task bindings, inclusive sibling ranges,
 `--range`, and list operations are implemented. See the
 [list guide](../packages/tools-basic/LISTS.md) for the public API and examples.
-The table sections below remain a plan, not runtime functionality.
+Table foundations TB1 are implemented in `@pmrest/tools-basic/tables`; see the
+[table guide](../packages/tools-basic/TABLES.md). Row/column editing (TB2) and
+merged cells (TB3) remain planned.
 
 ## Decisions and compatibility
 
@@ -243,7 +245,7 @@ empty item or drop an outer list.
 
 Provide table, row, cell, and optional header-cell factories. Bind actual type
 names and require the configured roles to agree with `tableRole`. Cell content
-must use explicitly bound registered block creators; initially support nonempty
+must use explicitly bound registered block creators; TB1 supports nonempty
 block content and unit cells, expanding to spans in TB3. Header support is
 available only when the compatible header role is registered.
 
@@ -264,7 +266,8 @@ creation/structural operation, even during pluginless staging:
   logical row widths, and a valid width vector for each cell's colspan.
 - Finite nonnegative width entries under the selected upstream-compatible policy.
 - Bounded dimensions and total logical slots, including spans in existing input,
-  before allocating a table map. Finalize concrete limits in TB1.
+  before allocating a table map. TB1 limits are 1,000 rows, 1,000 columns, and
+  10,000 total logical slots; these are exported as immutable `tableLimits`.
 - Runtime attribute/content validators and requested destination creator rules.
 
 Malformed table JSON remains inspectable through the existing read API. Supplied
@@ -278,6 +281,25 @@ remain editable using their own definitions. Generic cell attribute patches
 exclude geometry fields (`colspan`, `rowspan`, `colwidth`); expose those only via
 validated specialized operations. An ordinary attribute patch cannot create a
 hole that a missing plugin is expected to repair.
+
+### Implemented TB1 inputs
+
+Table creation uses required `rows` and `columns`, optional `attrs`, optional
+`headerRow` (first row uses header cells), and optional role-specific inputs:
+`rowArgs` has one input per row; `cellArgs` and `contentArgs` are exact rectangular
+matrices matching the dimensions. Missing inputs default to `{}`; explicit null
+and primitives are preserved for custom creators. The bound `content` creator
+constructs one initial block per cell. `clear { contentArgs? }` uses that same
+creator. Row/cell factories expose registered creation and validated ordinary
+attribute patches; structural mutation is disabled until specialized operations
+exist. Table `remove` remains available, including on malformed input.
+
+Generated rows and cells use parent-aware `restructure` sources
+`table.create.row` and `table.create.cell`, so children see the actual parent
+attributes chosen by custom creators. Header conversion uses the existing
+`convert` source contract and preserves geometry/content/marks. Custom schema
+validators, disabled lifecycle overrides, exact expected documents, ESM/CommonJS
+hosts, and real CLI failures/rollback are covered by the TB1 tests.
 
 ### Reference selections and operations
 
@@ -314,7 +336,8 @@ inclusive rectangle. Raw JSON/API/batch calls use that same range object; there
 are no separate `anchor`/`head` arguments. Equal endpoints fail merge's requirement
 for at least two cells. The list sibling resolver must not be used for table
 rectangles. Discovery must describe these table-specific endpoint semantics.
-This command becomes available in TB3; table operations remain unimplemented.
+This command becomes available in TB3; TB1 creation and cell operations are
+already implemented.
 
 TB1-TB2 structural operations reject tables containing spans anywhere in that
 table. Existing content inside a valid merged cell remains editable with ordinary
@@ -339,8 +362,8 @@ that cannot prove continuity must fail later references conservatively.
 
 ## Implementation milestones
 
-These IDs are separate from completed T1-T8 and SI1-SI4. **L1-L3 are complete;
-TB1-TB3 remain unimplemented.** The list tests cover default/renamed schemas,
+These IDs are separate from completed T1-T8 and SI1-SI4. **L1-L3 and TB1 are complete;
+TB2-TB3 remain unimplemented.** The list tests cover default/renamed schemas,
 stock schema-list specs, ESM/CommonJS hosts, custom/disabled creators, marked
 atoms, ranges, task state, continuity, and real CLI rollback.
 
@@ -354,7 +377,7 @@ atoms, ranges, task state, continuity, and real CLI rollback.
 | TB3 | Merged cells and span-aware row/column editing                            | Shared `--range`/`args.range` syntax, either corner order, wrong-table/role and equal-endpoint rejection, closed rectangles, content-preserving merge, explicit split semantics, width updates, crossing-span insertion/deletion, moved anchors, custom creators, and reference continuity/ambiguity all pass multi-command rollback tests.                                                                                                                                                         |
 
 L2/L3 depend on L1 and proceed in order. TB2/TB3 depend on TB1 and proceed in
-order. The table series can proceed independently of list implementation; L1-L3 are complete, so TB1 is the next implementation milestone. Each milestone must be useful on its
+order. The table series can proceed independently of list implementation; L1-L3 and TB1 are complete, so TB2 is the next implementation milestone. Each milestone must be useful on its
 own and report its remaining limitations in discovery/docs.
 
 For every milestone, reuse Vitest, ProseMirror test-builder, and the existing

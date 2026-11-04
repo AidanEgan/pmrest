@@ -16,6 +16,10 @@
     "./lists": {
       "types": "./dist/lists.d.ts",
       "import": "./dist/lists.js"
+    },
+    "./tables": {
+      "types": "./dist/tables.d.ts",
+      "import": "./dist/tables.js"
     }
   },
   "files": [
@@ -23,6 +27,7 @@
   ],
   "dependencies": {
     "@pmrest/core": "0.0.0",
+    "prosemirror-tables": "1.8.5",
     "zod": "4.6.7"
   },
   "peerDependencies": {

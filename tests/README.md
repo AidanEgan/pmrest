@@ -181,3 +181,10 @@ bindings. `unit/lists.test.ts` covers list creation, ranges, wrapping, conversio
 nesting, splitting, task state, creator overrides, marked atoms, conservative
 continuity, CJS hosts, and rollback. `integration/lists-cli.test.ts` exercises
 these commands with the real Go CLI, including `--range` and alternate prefixes.
+
+`fixtures/tables.ts` uses upstream table specs with default/renamed roles and
+restrictive cell content. `unit/tables.test.ts` and `unit/table-geometry.test.ts`
+cover TB1 creators, bounds before logical-grid allocation, malformed input,
+protected geometry, header conversion, content references, CJS hosts, and
+rollback. `integration/tables-cli.test.ts` exercises discovery and cell commands
+through the real CLI/server with alternate names and route prefixes.

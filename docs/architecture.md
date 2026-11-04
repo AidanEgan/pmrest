@@ -86,7 +86,9 @@ snapshot preconditions, CLI flags, and documentation. See the
 [roadmap](roadmap.md) and [single invocation contract](single-invocation-model.md).
 
 Standard list operations L1-L3 and inclusive sibling ranges are implemented.
-[Table milestones TB1-TB3](list-and-table-tools.md) remain planned. Durable draft/commit
+Table foundations TB1 are implemented, including creator-directed construction,
+bounded unit-cell validation, clearing, and header conversion.
+[Table milestones TB2-TB3](list-and-table-tools.md) remain planned. Durable draft/commit
 lifecycle, browser bridges, collaboration rebasing, history, persistence, and
 application-wide policy are separate future work. Earlier speculative draft
 lifecycle descriptions are not implemented server contracts.

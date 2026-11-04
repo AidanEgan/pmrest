@@ -119,10 +119,13 @@ names and leave validation/mark permissions to that schema.
   [single invocation contract](docs/single-invocation-model.md).
 
 There is no OpenAPI/generated HTTP client. The packages are private at version
-0.0.0. Persistence, durable drafts, authentication, HTTPS hosting, browser bridges,
-and table-specific operations remain future work. Standard nested list operations
+0.0.0. Persistence, durable drafts, authentication, HTTPS hosting, and browser bridges
+remain future work. Standard nested list operations
 and optional task bindings are implemented in `@pmrest/tools-basic/lists`; see
-[the list guide](packages/tools-basic/LISTS.md) and [plan](docs/list-and-table-tools.md).
+[the list guide](packages/tools-basic/LISTS.md). Table foundations (creation,
+validation, clearing, and header conversion) are implemented in
+`@pmrest/tools-basic/tables`; see [the table guide](packages/tools-basic/TABLES.md).
+Row/column and merged-cell operations remain in the [plan](docs/list-and-table-tools.md).
 
 ## Development
 

@@ -5,6 +5,12 @@ export default defineConfig({
   resolve: {
     alias: [
       {
+        find: "@pmrest/tools-basic/tables",
+        replacement: fileURLToPath(
+          new URL("./packages/tools-basic/src/tables.ts", import.meta.url),
+        ),
+      },
+      {
         find: "@pmrest/tools-basic/lists",
         replacement: fileURLToPath(new URL("./packages/tools-basic/src/lists.ts", import.meta.url)),
       },

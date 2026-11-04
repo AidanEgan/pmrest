@@ -15,7 +15,8 @@
       "@pmrest/core": ["./packages/core/src/index.ts"],
       "@pmrest/core/protocol": ["./packages/core/src/protocol.ts"],
       "@pmrest/server-vanilla": ["./packages/server-vanilla/src/index.ts"],
-      "@pmrest/tools-basic/lists": ["./packages/tools-basic/src/lists.ts"]
+      "@pmrest/tools-basic/lists": ["./packages/tools-basic/src/lists.ts"],
+      "@pmrest/tools-basic/tables": ["./packages/tools-basic/src/tables.ts"]
     }
   },
   "include": ["tests/**/*.ts", "vitest.config.ts"]
