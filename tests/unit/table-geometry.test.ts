@@ -84,3 +84,15 @@ test("geometry rejects invalid spans/widths and bounded dimensions before TableM
     lookup.mockRestore()
   }
 })
+
+test("validates merged geometry including rows fully covered by earlier spans", () => {
+  const merged = schema.node("table_cell", { colspan: 2, rowspan: 2 }, schema.node("paragraph"))
+  const table = schema.node("table", null, [schema.node("table_row", null, merged), row(0)])
+  const map = validateTable(table, bindings)
+  expect([map.width, map.height]).toEqual([2, 2])
+  expect(new Set(map.map).size).toBe(1)
+  const collision = schema.node("table", null, [schema.node("table_row", null, merged), row(1)])
+  expect(() => validateTable(collision, bindings)).toThrow(
+    expect.objectContaining({ code: "invalid_table" }),
+  )
+})

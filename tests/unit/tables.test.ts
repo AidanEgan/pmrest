@@ -581,3 +581,72 @@ test("unit rows and columns can be inserted and deleted", () => {
   h.run({ target: "@n2", operation: "remove" })
   expect(h.state().doc.firstChild!.childCount).toBe(1)
 })
+
+test.each([false, true])(
+  "unit-cell construction rejects explicit and custom-creator spans (custom=%s)",
+  (custom) => {
+    const f = tableFixture()
+    for (const type of [f.b.cell, f.b.header!]) {
+      for (const span of ["colspan", "rowspan"]) {
+        const tools = f.nodeTools.map((tool) => {
+          if (!custom || tool.type !== type || !tool.create) return tool
+          const base = tool.create
+          return defineNodeTool({
+            type,
+            extends: tool,
+            create: defineNodeCreation({
+              input: z.strictObject({}),
+              execute(context) {
+                return base.execute(context, { attrs: { [span]: 2 } })
+              },
+            }),
+          })
+        })
+        const args = custom ? {} : { attrs: { [span]: 2 } }
+        const h = setup(f, undefined, tools)
+        const initial = h.core.read()
+        expect(() =>
+          h.run({
+            operation: "appendChild",
+            args: {
+              type: f.b.table,
+              rows: 1,
+              columns: 1,
+              headerRow: type === f.b.header,
+              cellArgs: [[args]],
+            },
+          }),
+        ).toThrow(expect.objectContaining({ code: "invalid_table" }))
+        expect(h.core.read()).toEqual(initial)
+        expect(h.dispatches()).toBe(0)
+
+        const editing = setup(f, f.doc(f.table(f.row(f.cell(f.p("Keep"))))), tools)
+        const before = editing.core.read()
+        for (const operation of [
+          "insertColumnBefore",
+          "insertColumnAfter",
+          "insertRowBefore",
+          "insertRowAfter",
+        ]) {
+          expect(() =>
+            editing.core.dispatchOperations([
+              { target: "@n2", operation: "setAttrs", args: { note: "discard" } },
+              {
+                target: operation.startsWith("insertColumn") ? "@n3" : "@n2",
+                operation,
+                args: { cellTypes: [type], cellArgs: [args] },
+              },
+            ]),
+          ).toThrow(
+            expect.objectContaining({
+              index: 1,
+              cause: expect.objectContaining({ code: "invalid_table" }),
+            }),
+          )
+          expect(editing.core.read()).toEqual(before)
+          expect(editing.dispatches()).toBe(0)
+        }
+      }
+    }
+  },
+)

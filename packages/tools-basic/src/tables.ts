@@ -185,7 +185,7 @@ function createCell(
   row: Node,
   peer?: Node,
 ) {
-  return context.createNode(name, args === undefined ? {} : args, {
+  const cell = context.createNode(name, args === undefined ? {} : args, {
     parent: row,
     position: null,
     source: {
@@ -195,6 +195,9 @@ function createCell(
       nodes: (cell) => createCellContent(context, b, contentArgs, cell),
     },
   })
+  if (cell.attrs.colspan !== 1 || cell.attrs.rowspan !== 1)
+    fail("invalid_table", "Table construction and row/column insertion require unit cells")
+  return cell
 }
 
 function createCells(
@@ -443,6 +446,12 @@ function structuralEdit(
   update: (table: Node, replacements: Map<Node, Node>) => readonly Node[],
 ) {
   const table = containingTable(context, b)
+  table.forEach((row) => {
+    row.forEach((cell) => {
+      if (cell.attrs.colspan !== 1 || cell.attrs.rowspan !== 1)
+        fail("invalid_table", "Span-aware structural editing is not yet available")
+    })
+  })
   const point = context.state.doc.resolve(context.receiver.from)
   let depth = point.depth
   while (depth > 0 && point.node(depth) !== table) depth--
