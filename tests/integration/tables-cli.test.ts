@@ -54,6 +54,7 @@ for (const renamed of [false, true]) {
         "insertColumnBefore",
         "setAttrs",
         "setHeader",
+        "splitCell",
       ])
       view = await run("insertText", "--ref", paragraph.$ref, "--args", '{"edge":"end","text":"!"}')
       const beforeHeader = view.snapshot

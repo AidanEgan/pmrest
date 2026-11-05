@@ -90,7 +90,7 @@ Table foundations TB1 are implemented, including creator-directed construction,
 bounded unit-cell validation, clearing, and header conversion.
 Unit-cell row/column editing TB2 is implemented with explicit creator inputs,
 geometry bounds, and reference continuity.
-[Table milestone TB3](list-and-table-tools.md) remains planned. Durable draft/commit
+[Table milestone TB3](list-and-table-tools.md) adds merged cells, splitting, and span-aware row/column edits. Durable draft/commit
 lifecycle, browser bridges, collaboration rebasing, history, persistence, and
 application-wide policy are separate future work. Earlier speculative draft
 lifecycle descriptions are not implemented server contracts.

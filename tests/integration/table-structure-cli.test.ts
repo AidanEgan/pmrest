@@ -145,7 +145,7 @@ for (const renamed of [false, true]) {
     document: f.doc(f.table(f.row(f.schema.node(f.b.cell, { colspan: 2 }, f.p("Spanning"))))),
   })
   spanning(
-    `CLI structural commands reject spanning tables (renamed=${renamed})`,
+    `CLI structural commands edit spanning tables (renamed=${renamed})`,
     async ({ harness }) => {
       const initial = JSON.parse((await harness.cli(["get"])).stdout),
         row = initial.document.content![0]!.content![0]
@@ -154,10 +154,8 @@ for (const renamed of [false, true]) {
         ["deleteColumn", row.content![0]!.$ref],
       ]) {
         const result = await harness.cli(["run", operation, "--ref", ref])
-        expect(result.exitCode).toBe(1)
-        expect(result.stderr).toContain("invalid_table")
+        expect(result.exitCode, result.stderr).toBe(0)
       }
-      expect(JSON.parse((await harness.cli(["get"])).stdout)).toEqual(initial)
     },
   )
 }

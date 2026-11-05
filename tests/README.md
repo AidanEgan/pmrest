@@ -195,3 +195,8 @@ limits, CJS/custom-root hosts, shared occurrences, surviving/removed references,
 and rollback. `integration/table-structure-cli.test.ts` exercises the six
 operations and failed batches through the real CLI with renamed schemas, route
 prefixes, snapshots, and custom row creators.
+
+`unit/table-spans.test.ts` and `integration/table-spans-cli.test.ts` cover TB3
+merge/split, reversed/invalid rectangles, crossing spans, moved anchors, widths,
+custom/disabled creators, marked atoms, ambiguous references, CommonJS/root-table
+hosts, real CLI range syntax, snapshots, and failed-batch rollback.

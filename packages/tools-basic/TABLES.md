@@ -1,4 +1,4 @@
-# Table tools (TB1–TB2)
+# Table tools (TB1–TB3)
 
 Import the opt-in family from `@pmrest/tools-basic/tables`. It targets the
 `prosemirror-tables` schema model without installing schemas, selections, or
@@ -112,8 +112,8 @@ transactions or indirect ancestor edits.
 
 Rows are targeted by their own references. Columns use a cell reference as an
 anchor: insertion is before its left edge or after its right edge; deletion
-removes that unit column from every row. There are no numeric row/column indexes
-in the command interface. All operations require a valid table without spans.
+removes its full horizontal footprint from every row. There are no numeric row/column indexes
+in the command interface. All operations require valid table geometry, including spans.
 
 ```sh
 pmrest run insertRowBefore --ref '@n10'
@@ -132,12 +132,12 @@ in document order. No filler or implicit table removal occurs.
 
 Both row/column insertion accept:
 
-| Field          | Meaning                                                                                                           |
-| -------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `args?`        | New **row** creator input for row insertion; shared new **cell** creator input for column insertion.              |
-| `cellArgs?`    | Per-cell creator inputs: one per existing column for row insertion, or one per existing row for column insertion. |
-| `contentArgs?` | The same per-cell ordering, passed to the bound content block creator.                                            |
-| `cellTypes?`   | The same per-cell ordering, explicitly choosing the bound ordinary/header cell type. Defaults to ordinary cells.  |
+| Field          | Meaning                                                                                                             |
+| -------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `args?`        | New **row** creator input for row insertion; shared new **cell** creator input for column insertion.                |
+| `cellArgs?`    | Per-cell creator inputs: one per uncovered column for row insertion, or one per uncovered row for column insertion. |
+| `contentArgs?` | The same per-cell ordering, passed to the bound content block creator.                                              |
+| `cellTypes?`   | The same per-cell ordering, explicitly choosing the bound ordinary/header cell type. Defaults to ordinary cells.    |
 
 Provided arrays must have exactly one entry per generated cell. Missing inputs
 use `{}`; explicit nulls/primitives pass through to custom creators. For column
@@ -172,17 +172,16 @@ All existing table size limits also apply to insertion before creators run.
 
 `validateTable(table, bindings)` checks the finished table before calling
 `TableMap.get`. Limits are exported as immutable `tableLimits`: at most **1,000
-rows**, **1,000 columns**, and **10,000 total slots**. Unit cells must have exactly
-`colspan: 1`, `rowspan: 1`; `colwidth` is null or one finite nonnegative number.
-Rows are nonempty and equally wide. Cells require nonempty ordinary block
+rows**, **1,000 columns**, and **10,000 total slots**. Spans must be positive bounded integers; `colwidth` is null or a vector of
+finite nonnegative numbers matching the colspan. Rows have equal logical widths
+and may contain no own cells when fully covered by earlier rowspans. Cells require nonempty ordinary block
 content. Wrong roles, nested tables, invalid spans/widths, and exceeded limits
 fail before allocating a logical table map. Runtime schema validators also run.
 
 Creation and supplied cell/attribute operations validate affected table geometry
 without table-editing plugins or silently calling `fixTables`. Malformed tables
-remain readable. Structural operations reject any spanning table; content inside
-merged cells can still be edited with ordinary block/text tools. TB3 supplies
-span-aware table operations later.
+remain readable. Structural operations support valid spanning tables. Malformed geometry is
+rejected without repair; content remains editable with ordinary block/text tools.
 
 Errors distinguish `invalid_table`, `invalid_table_schema`, `invalid_arguments`,
 `invalid_attributes`, `invalid_node_creation`, `invalid_placement`, unavailable
@@ -193,6 +192,55 @@ conversion preserves descendant labels and invalidates the changed cell type.
 New content requires readback; snapshot preconditions remain optional. Host
 filtering/appended changes are reflected in actual readback.
 
-TB1 and TB2 are implemented. TB3 merging/splitting and span-aware edits remain
-unimplemented. The planned merge syntax is `mergeCells --ref TABLE --range 'FROM..TO'`, with opposite
-cell corners. See the [table plan](../../docs/list-and-table-tools.md).
+TB1–TB3 are implemented. See the [table plan](../../docs/list-and-table-tools.md).
+
+## Merge, split, and spanning edits (TB3)
+
+```sh
+pmrest run mergeCells --ref '@n1' --range '@n3..@n12'
+pmrest run splitCell --ref '@n3'
+```
+
+`mergeCells { range, args? }` belongs to the table definition. The endpoints
+identify opposite cell corners in that table; either order works. At least two
+cells must form a closed rectangle: boundaries cutting an existing span fail.
+Cells must share a type and marks. Conflicting ordinary attributes require
+explicit `args` for the destination creator; omission preserves compatible
+ordinary attributes. No header conversion is inferred. All block content is
+concatenated in row-major cell order, retaining marks and atoms. Restrictive
+cell schemas may reject that content.
+
+The registered destination creator receives a `restructure` source with
+`operation: "table.merge"`, `originals` in reading order, and the exact block
+children. Omitted creator arguments default to `{}` for every registered creator.
+The supplied creator inherits compatible ordinary attributes from the first
+source cell, then applies explicit attribute patches. Custom creators may use
+that source or choose their own attributes and can reject creation. Geometry is
+set by the operation and checked against schema validators and table geometry.
+The same-type top-left owner can retain its reference; other cell owners are
+removed. Exact descendant occurrences remain targetable where unambiguous.
+
+`splitCell { cellArgs?, contentArgs? }` belongs to a spanning cell. All existing
+content and ordinary attributes stay in the top-left unit cell. Other logical
+slots receive empty content through registered cell/block creators of the
+original cell type. Optional arrays cover **new cells only**, in row-major order,
+excluding top-left. Inputs default to `{}`; explicit null/primitives pass through.
+Splitting a unit cell fails. Column widths are sliced across resulting cells.
+Splitting does not recover pre-merge content boundaries.
+
+Inserting a row/column through a span enlarges it without creating an occupied
+cell. Per-cell insertion arrays cover **generated cells only**, skipping occupied
+slots. A fully covered insertion accepts empty arrays. Row insertion still uses
+the registered row creator. Column insertion keeps surviving row wrappers.
+Headers require explicit `cellTypes`; no role inference is performed.
+
+Deleting a row or the anchored cell's full column band shrinks crossing spans
+and moves anchors when needed. Content survives whenever any footprint survives.
+Wholly deleted cells lose content and labels. Final-row/column deletion fails.
+Existing widths are retained or sliced; inserted columns within a colspan use
+zero (unspecified) width. New rows inherit column widths without cloning cell
+identities. Custom widths must agree across the finished table.
+
+All operations stage atomically and validate geometry after each call. Surviving
+unique references remain usable; deleted or ambiguous references fail. Newly
+generated cells require readback. Snapshot IDs remain optional preconditions.

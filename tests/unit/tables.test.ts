@@ -104,6 +104,7 @@ test("discovery exposes dimensions/lifecycles and suppresses structural bypasses
     "insertColumnBefore",
     "setAttrs",
     "setHeader",
+    "splitCell",
   ])
   expect(row.tool.operations.map((op) => op.name)).toEqual([
     "setAttrs",

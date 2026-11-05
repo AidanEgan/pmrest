@@ -1,3 +1,4 @@
+import { cellEntries, layoutRows, reshape } from "./table-layout.js"
 import {
   defineNodeTool,
   defineNodeCreation,
@@ -8,7 +9,7 @@ import {
 import type { NodeCreationContext, NodeOperationContext } from "@pmrest/core"
 import type { Node, NodeType, Schema } from "prosemirror-model"
 import type { Transaction } from "prosemirror-state"
-import { Fragment, Slice } from "prosemirror-model"
+import { Fragment, Slice, Mark } from "prosemirror-model"
 import { ReplaceStep } from "prosemirror-transform"
 import * as z from "zod"
 import { genericNode } from "./nodes.js"
@@ -26,6 +27,9 @@ export const standardTableBindings: TableBindings = Object.freeze({
   content: "paragraph",
 })
 const geometry = new Set(["colspan", "rowspan", "colwidth"])
+function ordinaryAttributes(node: Node) {
+  return Object.fromEntries(Object.entries(node.attrs).filter(([key]) => !geometry.has(key)))
+}
 const optionalInput = z.unknown().optional()
 const grid = z.array(z.array(z.unknown())).optional()
 function requiredOperation(name: string) {
@@ -112,8 +116,13 @@ function construct(
     context.source?.kind === "restructure" && context.source.operation === "table.insert.row.cell"
       ? context.source.originals[0]
       : undefined
+  const mergeSource =
+    context.source?.kind === "restructure" && context.source.operation === "table.merge"
+      ? context.source.originals[0]
+      : undefined
   const attrs = {
-    ...(peer ? { colwidth: peer.attrs.colwidth } : {}),
+    ...(mergeSource ? ordinaryAttributes(mergeSource) : {}),
+    ...(peer ? { colwidth: peer.attrs.colspan === 1 ? peer.attrs.colwidth : null } : {}),
     ...(context.source?.kind === "convert" ? context.source.node.attrs : {}),
     ...(args.attrs ?? {}),
   }
@@ -290,8 +299,11 @@ function tableCreation(b: TableBindings) {
 }
 function containingTable(context: NodeOperationContext, b: TableBindings) {
   bindingsFor(context.state.schema, b)
-  if (context.receiver.position === null)
-    fail("not_applicable", "Expected a table occurrence below the root")
+  if (context.receiver.position === null) {
+    bindingsFor(context.state.schema, b)
+    validateTable(context.receiver.node, b)
+    return context.receiver.node
+  }
   const point = context.state.doc.resolve(context.receiver.from)
   let table: Node | undefined
   if (context.receiver.node.type.name === b.table) table = context.receiver.node
@@ -311,7 +323,10 @@ function containingTable(context: NodeOperationContext, b: TableBindings) {
 function validateAfter(context: NodeOperationContext, b: TableBindings, tr: Transaction) {
   const after = tr.doc.resolve(context.receiver.from)
   if (context.receiver.node.type.name === b.table)
-    validateTable(tr.doc.nodeAt(context.receiver.from)!, b)
+    validateTable(
+      context.receiver.position === null ? tr.doc : tr.doc.nodeAt(context.receiver.from)!,
+      b,
+    )
   else
     for (let depth = after.depth; depth >= 0; depth--)
       if (after.node(depth).type.spec.tableRole === "table") {
@@ -418,11 +433,11 @@ const insertionInput = z.strictObject({
   cellArgs: z
     .array(z.unknown())
     .optional()
-    .describe("Per-cell creation inputs, in document order."),
+    .describe("One creation input per generated cell, skipping slots occupied by crossing spans."),
   contentArgs: z
     .array(z.unknown())
     .optional()
-    .describe("Per-cell block creation inputs, in document order."),
+    .describe("One block creation input per generated cell, skipping occupied slots."),
   cellTypes: z
     .array(z.string().min(1))
     .optional()
@@ -446,23 +461,20 @@ function structuralEdit(
   update: (table: Node, replacements: Map<Node, Node>) => readonly Node[],
 ) {
   const table = containingTable(context, b)
-  table.forEach((row) => {
-    row.forEach((cell) => {
-      if (cell.attrs.colspan !== 1 || cell.attrs.rowspan !== 1)
-        fail("invalid_table", "Span-aware structural editing is not yet available")
-    })
-  })
   const point = context.state.doc.resolve(context.receiver.from)
   let depth = point.depth
   while (depth > 0 && point.node(depth) !== table) depth--
-  if (point.node(depth) !== table) fail("not_applicable", "Expected an enclosing table")
+  if (point.node(depth) !== table && context.receiver.node !== table)
+    fail("not_applicable", "Expected an enclosing table")
+  if (context.receiver.node === table && context.receiver.position !== null) depth = -1
   const replacements = new Map<Node, Node>()
   const next = table.copy(Fragment.fromArray([...update(table, replacements)]))
   validateTable(next, b)
   replacements.set(table, next)
-  const from = depth === 0 ? 0 : point.before(depth)
-  const to = depth === 0 ? table.content.size : from + table.nodeSize
-  const content = depth === 0 ? next.content : Fragment.from(next)
+  const root = table === context.state.doc
+  const from = root ? 0 : depth === -1 ? context.receiver.from : point.before(depth)
+  const to = root ? table.content.size : from + table.nodeSize
+  const content = root ? next.content : Fragment.from(next)
   const tr = context.state.tr
   const result = tr.maybeStep(new ReplaceStep(from, to, new Slice(content, 0, 0)))
   if (result.failed) fail("invalid_placement", result.failed)
@@ -479,45 +491,105 @@ function insertRow(
   input: InsertionInput,
   after: boolean,
 ) {
-  return structuralEdit(context, b, (table) => {
-    const rows = childNodes(table),
-      index = rowIndex(context, table)
-    const columns = table.firstChild!.childCount
-    insertionArguments(input, b, columns)
-    if (rows.length >= tableLimits.rows || (rows.length + 1) * columns > tableLimits.slots)
+  return structuralEdit(context, b, (table, replacements) => {
+    const entries = cellEntries(table),
+      rows = childNodes(table)
+    const width = validateTable(table, b).width
+    const anchorIndex = rowIndex(context, table)
+    const boundary = anchorIndex + Number(after)
+    const anchorCells = cellEntries(table)
+    if (rows.length >= tableLimits.rows || (rows.length + 1) * width > tableLimits.slots)
       fail("invalid_table", "Table size limit exceeded")
-    const row = createRow(
-      context,
-      b,
-      {
-        rows: 1,
-        columns,
-        rowArgs: [input.args],
-        cellArgs: input.cellArgs ? [input.cellArgs] : undefined,
-        contentArgs: input.contentArgs ? [input.contentArgs] : undefined,
-      },
-      0,
-      table,
-      input.cellTypes,
-      childNodes(table.child(index)),
+    const crossing = entries.filter((cell) => cell.top < boundary && cell.bottom > boundary)
+    const columns = Array.from({ length: width }, (_, i) => i).filter(
+      (i) => !crossing.some((cell) => cell.left <= i && cell.right > i),
     )
-    rows.splice(index + Number(after), 0, row)
-    return rows
+    insertionArguments(input, b, columns.length)
+    for (const cell of entries) {
+      if (cell.top >= boundary) {
+        cell.top++
+        cell.bottom++
+      } else if (cell.bottom > boundary) {
+        cell.bottom++
+        reshape(cell, replacements)
+      }
+    }
+    const row = context.createNode(b.row, input.args === undefined ? {} : input.args, {
+      parent: table,
+      position: null,
+      source: {
+        kind: "restructure",
+        operation: "table.insert.row",
+        originals: [],
+        nodes(parent) {
+          return columns.map((column, index) => {
+            const peerEntry = anchorCells.find(
+              (cell) =>
+                cell.left <= column &&
+                cell.right > column &&
+                cell.top <= anchorIndex &&
+                cell.bottom > anchorIndex,
+            )!
+            const peer = peerEntry.node
+            let cell = createCell(
+              context,
+              b,
+              input.cellTypes?.[index] ?? b.cell,
+              input.cellArgs?.[index],
+              input.contentArgs?.[index],
+              parent,
+              peer,
+            )
+            if (peer.attrs.colspan > 1 && peer.attrs.colwidth && cell.attrs.colwidth === null)
+              cell = cell.type.create(
+                { ...cell.attrs, colwidth: [peer.attrs.colwidth[column - peerEntry.left]] },
+                cell.content,
+                cell.marks,
+              )
+            entries.push({
+              node: cell,
+              left: column,
+              right: column + 1,
+              top: boundary,
+              bottom: boundary + 1,
+              position: -1,
+            })
+            return cell
+          })
+        },
+      },
+    })
+    rows.splice(boundary, 0, row)
+    return layoutRows(rows, entries, replacements)
   })
 }
 function removeRow(context: NodeOperationContext, b: TableBindings) {
-  return structuralEdit(context, b, (table) => {
+  return structuralEdit(context, b, (table, replacements) => {
     const rows = childNodes(table),
       index = rowIndex(context, table)
     if (rows.length === 1) fail("invalid_placement", "Cannot delete the final row")
+    const entries = cellEntries(table).filter(
+      (cell) => !(cell.top === index && cell.bottom === index + 1),
+    )
+    for (const cell of entries) {
+      if (cell.top > index) {
+        cell.top--
+        cell.bottom--
+      } else if (cell.bottom > index) {
+        cell.bottom--
+        reshape(cell, replacements)
+      }
+    }
     rows.splice(index, 1)
-    return rows
+    return layoutRows(rows, entries, replacements)
   })
 }
+
 function rowOperations(b: TableBindings) {
   function insert(after: boolean) {
     return defineNodeOperation({
-      description: "Insert a complete registered unit-cell row at this row boundary.",
+      description:
+        "Insert a logical row; crossing rowspans expand. Inputs cover uncovered columns only.",
       input: insertionInput,
       execute: (context, input) => insertRow(context, b, input, after),
     })
@@ -539,45 +611,79 @@ function editColumn(
   input: InsertionInput,
 ) {
   return structuralEdit(context, b, (table, replacements) => {
+    const entries = cellEntries(table),
+      rows = childNodes(table),
+      map = validateTable(table, b)
     const point = context.state.doc.resolve(context.receiver.from)
-    const tableDepth = point.depth - 1
-    if (tableDepth < 0 || point.node(tableDepth) !== table)
-      fail("not_applicable", "Expected a direct cell receiver")
-    const column = point.index(),
-      width = table.firstChild!.childCount
-    if (mode === "delete" && width === 1)
-      fail("invalid_placement", "Cannot delete the final column")
-    if (
-      mode !== "delete" &&
-      (width >= tableLimits.columns || (width + 1) * table.childCount > tableLimits.slots)
-    )
-      fail("invalid_table", "Table size limit exceeded")
-    insertionArguments(input, b, table.childCount)
-    return childNodes(table).map((old, index) => {
-      const cells = childNodes(old)
-      if (mode === "delete") cells.splice(column, 1)
-      else {
-        const args = input.cellArgs?.[index] === undefined ? input.args : input.cellArgs[index]
-        const cell = createCell(
-          context,
-          b,
-          input.cellTypes?.[index] ?? b.cell,
-          args,
-          input.contentArgs?.[index],
-          old,
-        )
-        cells.splice(column + Number(mode === "after"), 0, cell)
+    const start = point.depth === 1 ? 0 : point.start(point.depth - 1)
+    const anchor = entries.find((cell) => cell.position === context.receiver.from - start)
+    if (!anchor) fail("not_applicable", "Expected a direct cell receiver")
+    const boundary = mode === "after" ? anchor.right : anchor.left,
+      end = anchor.right
+    if (mode === "delete") {
+      if (end - boundary === map.width) fail("invalid_placement", "Cannot delete the final columns")
+      const kept = entries.filter((cell) => !(cell.left >= boundary && cell.right <= end))
+      for (const cell of kept) {
+        const overlap = Math.max(0, Math.min(cell.right, end) - Math.max(cell.left, boundary))
+        const widths = cell.node.attrs.colwidth
+        const nextWidths =
+          widths === null
+            ? null
+            : widths.filter(
+                (_: number, i: number) => cell.left + i < boundary || cell.left + i >= end,
+              )
+        cell.left -= Math.max(0, Math.min(cell.left, end) - boundary)
+        cell.right -= Math.max(0, Math.min(cell.right, end) - boundary)
+        if (overlap) reshape(cell, replacements, nextWidths)
       }
-      const next = old.copy(Fragment.fromArray(cells))
-      replacements.set(old, next)
-      return next
+      return layoutRows(rows, kept, replacements)
+    }
+    if (map.width >= tableLimits.columns || (map.width + 1) * map.height > tableLimits.slots)
+      fail("invalid_table", "Table size limit exceeded")
+    const crossing = entries.filter((cell) => cell.left < boundary && cell.right > boundary)
+    const uncovered = rows
+      .map((_, i) => i)
+      .filter((i) => !crossing.some((cell) => cell.top <= i && cell.bottom > i))
+    insertionArguments(input, b, uncovered.length)
+    for (const cell of entries) {
+      if (cell.left >= boundary) {
+        cell.left++
+        cell.right++
+      } else if (cell.right > boundary) {
+        const widths = cell.node.attrs.colwidth === null ? null : [...cell.node.attrs.colwidth]
+        if (widths) widths.splice(boundary - cell.left, 0, 0)
+        cell.right++
+        reshape(cell, replacements, widths)
+      }
+    }
+    uncovered.forEach((row, index) => {
+      const args = input.cellArgs?.[index] === undefined ? input.args : input.cellArgs[index]
+      const node = createCell(
+        context,
+        b,
+        input.cellTypes?.[index] ?? b.cell,
+        args,
+        input.contentArgs?.[index],
+        rows[row]!,
+      )
+      entries.push({
+        node,
+        left: boundary,
+        right: boundary + 1,
+        top: row,
+        bottom: row + 1,
+        position: -1,
+      })
     })
+    return layoutRows(rows, entries, replacements)
   })
 }
+
 function columnOperations(b: TableBindings) {
   function insert(mode: "before" | "after") {
     return defineNodeOperation({
-      description: "Insert a registered unit column at the anchored cell boundary.",
+      description:
+        "Insert a logical column at the cell edge; crossing colspans expand. Inputs cover uncovered rows only.",
       input: insertionInput,
       execute: (context, input) => editColumn(context, b, mode, input),
     })
@@ -586,11 +692,174 @@ function columnOperations(b: TableBindings) {
     insertColumnBefore: insert("before"),
     insertColumnAfter: insert("after"),
     deleteColumn: defineNodeOperation({
-      description: "Delete the anchored unit column; deleting the final column fails.",
+      description:
+        "Delete the anchor cell’s entire horizontal footprint; crossing cells shrink and final-column deletion fails.",
       input: z.strictObject({}),
       execute: (context) => editColumn(context, b, "delete", {}),
     }),
   }
+}
+
+function mergedOperations(b: TableBindings) {
+  return {
+    mergeCells: defineNodeOperation({
+      description:
+        "Merge a closed rectangle of at least two same-type cells. Either endpoint order is accepted; boundaries cannot cut merged cells.",
+      input: z.strictObject({
+        range: z.strictObject({
+          from: z.strictObject({ ref: z.string() }),
+          to: z.strictObject({ ref: z.string() }),
+        }),
+        args: optionalInput,
+      }),
+      execute(context, input) {
+        return structuralEdit(context, b, (table, replacements) => {
+          const entries = cellEntries(table),
+            map = validateTable(table, b)
+          const start = context.receiver.position === null ? 0 : context.receiver.from + 1
+          const endpoints = [input.range.from, input.range.to].map((selector) => {
+            const resolved = context.refs.node(selector)
+            const cell = entries.find((entry) => entry.position === resolved.from - start)
+            if (!cell || resolved.node !== cell.node)
+              fail("invalid_arguments", "Range endpoints must be cells in the receiver table")
+            return cell
+          })
+          const rect = map.rectBetween(endpoints[0]!.position, endpoints[1]!.position)
+          const selected = entries.filter(
+            (cell) =>
+              cell.left < rect.right &&
+              cell.right > rect.left &&
+              cell.top < rect.bottom &&
+              cell.bottom > rect.top,
+          )
+          if (
+            selected.length < 2 ||
+            selected.some(
+              (cell) =>
+                cell.left < rect.left ||
+                cell.right > rect.right ||
+                cell.top < rect.top ||
+                cell.bottom > rect.bottom,
+            )
+          )
+            fail("invalid_arguments", "Merge requires at least two cells in a closed rectangle")
+          selected.sort((a, b) => a.top - b.top || a.left - b.left)
+          const first = selected[0]!
+          if (
+            selected.some(
+              (cell) =>
+                cell.node.type !== first.node.type ||
+                !Mark.sameSet(cell.node.marks, first.node.marks),
+            )
+          )
+            fail("invalid_arguments", "Merge requires matching cell types and marks")
+          if (
+            input.args === undefined &&
+            selected.some(
+              (cell) =>
+                !first.node.hasMarkup(
+                  first.node.type,
+                  {
+                    ...ordinaryAttributes(cell.node),
+                    colspan: first.node.attrs.colspan,
+                    rowspan: first.node.attrs.rowspan,
+                    colwidth: first.node.attrs.colwidth,
+                  },
+                  first.node.marks,
+                ),
+            )
+          )
+            fail(
+              "invalid_attributes",
+              "Conflicting cell attributes require explicit creator arguments",
+            )
+          const node = context.createNode(
+            first.node.type.name,
+            input.args === undefined ? {} : input.args,
+            {
+              parent: table.child(rect.top),
+              position: null,
+              source: {
+                kind: "restructure",
+                operation: "table.merge",
+                originals: selected.map((cell) => cell.node),
+                nodes: selected.flatMap((cell) => childNodes(cell.node)),
+              },
+            },
+          )
+          const widths = Array.from({ length: rect.right - rect.left }, (_, i) => {
+            const cell = selected.find(
+              (cell) => cell.left <= rect.left + i && cell.right > rect.left + i,
+            )!
+            return cell.node.attrs.colwidth?.[rect.left + i - cell.left] ?? 0
+          })
+          const merged = { ...first, ...rect, node: node.mark(first.node.marks) }
+          reshape(merged, new Map(), widths.some(Boolean) ? widths : null)
+          replacements.set(first.node, merged.node)
+          return layoutRows(
+            childNodes(table),
+            [...entries.filter((cell) => !selected.includes(cell)), merged],
+            replacements,
+          )
+        })
+      },
+    }),
+  }
+}
+function splitOperation(b: TableBindings) {
+  return defineNodeOperation({
+    description:
+      "Split a spanning cell into unit cells; retain all original content at top-left. Arrays cover new cells only, in row-major order.",
+    input: z.strictObject({
+      cellArgs: z.array(z.unknown()).optional(),
+      contentArgs: z.array(z.unknown()).optional(),
+    }),
+    execute(context, input) {
+      return structuralEdit(context, b, (table, replacements) => {
+        const entries = cellEntries(table),
+          point = context.state.doc.resolve(context.receiver.from)
+        const start = point.start(point.depth - 1)
+        const original = entries.find((cell) => cell.position === context.receiver.from - start)
+        if (!original) fail("not_applicable", "Expected a cell")
+        const count = (original.right - original.left) * (original.bottom - original.top) - 1
+        if (!count) fail("not_applicable", "Cell is already a unit cell")
+        for (const array of [input.cellArgs, input.contentArgs])
+          if (array && array.length !== count)
+            fail("invalid_arguments", "Split arrays must cover new cells only")
+        const widths = original.node.attrs.colwidth,
+          additions = []
+        let index = 0
+        for (let row = original.top; row < original.bottom; row++)
+          for (let column = original.left; column < original.right; column++) {
+            const width = widths === null ? null : [widths[column - original.left]]
+            if (row === original.top && column === original.left) continue
+            const node = createCell(
+              context,
+              b,
+              original.node.type.name,
+              input.cellArgs?.[index],
+              input.contentArgs?.[index],
+              table.child(row),
+            )
+            const entry = {
+              node,
+              left: column,
+              right: column + 1,
+              top: row,
+              bottom: row + 1,
+              position: -1,
+            }
+            reshape(entry, new Map(), width)
+            additions.push(entry)
+            index++
+          }
+        original.right = original.left + 1
+        original.bottom = original.top + 1
+        reshape(original, replacements, widths === null ? null : [widths[0]])
+        return layoutRows(childNodes(table), [...entries, ...additions], replacements)
+      })
+    },
+  })
 }
 
 export function createTableTool(bindings: TableBindings = standardTableBindings) {
@@ -599,7 +868,12 @@ export function createTableTool(bindings: TableBindings = standardTableBindings)
     type: b.table,
     extends: genericNode,
     create: tableCreation(b),
-    operations: { ...disabled, remove, setAttrs: attributeOperation(b, false) },
+    operations: {
+      ...disabled,
+      remove,
+      setAttrs: attributeOperation(b, false),
+      ...mergedOperations(b),
+    },
   })
 }
 export function createTableRowTool(bindings: TableBindings = standardTableBindings) {
@@ -620,7 +894,7 @@ function cellTool(b: TableBindings, name: string, role: "cell" | "header_cell") 
     type: name,
     extends: genericNode,
     create: defineNodeCreation({
-      description: "Construct a unit cell with registered block content.",
+      description: "Construct a cell with registered block content and validated spans.",
       input: cellInput,
       execute: (context, args) => construct(context, args, b, role),
     }),
@@ -629,6 +903,7 @@ function cellTool(b: TableBindings, name: string, role: "cell" | "header_cell") 
       setAttrs: attributeOperation(b, true),
       ...cellOperations(b),
       ...columnOperations(b),
+      splitCell: splitOperation(b),
     },
   })
 }

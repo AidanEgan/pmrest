@@ -36,14 +36,14 @@ creator customization, and real CLI integration tests. See the
 Rows and columns can be inserted/removed using row/cell references. Registered
 creators control new structure, explicit per-cell inputs choose header roles,
 and existing geometry/attributes/content references survive where unambiguous.
-Final-row/column and spanning-table operations fail atomically. See the table
+Final-row/column deletion fails atomically. See the table
 guide for exact arguments and batch semantics.
 
-## Next: merged cells — TB3 planned
+## Complete: merged cells — TB3
 
 The [list/table plan](list-and-table-tools.md) defines table/row/cell/header
-factories, geometry, row/column edits, and merged cells. Unit-cell row/column editing is implemented; merged-cell and span-aware
-operations remain unimplemented. Consumers can omit supplied list families and register
+factories, geometry, row/column edits, and merged cells. Merged-cell merging/splitting, bounded span-aware geometry, crossing-span insertion/deletion,
+moved anchors, width vectors, creator customization, continuity, and CLI rollback are implemented. Consumers can omit supplied list families and register
 schema-specific behavior, including single-node lists, through existing core APIs.
 
 ## Earlier completed work

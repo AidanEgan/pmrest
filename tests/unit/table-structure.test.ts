@@ -151,25 +151,7 @@ test("deleting the final row/column or using unknown/wrong-kind references fails
   expect(h.core.read()).toEqual(initial)
   expect(h.dispatches()).toBe(0)
 })
-test("every structural operation rejects spans anywhere in the selected table", () => {
-  const f = tableFixture(),
-    spanning = f.schema.node(f.b.cell, { colspan: 2 }, f.p("Span")),
-    h = setup(f, f.table(f.row(f.cell(f.p("A")), f.cell(f.p("B"))), f.row(spanning)))
-  const view = h.view(),
-    row = view.content![0]!,
-    cell = row.content![0]!,
-    initial = h.core.read()
-  for (const operation of ["insertRowBefore", "insertRowAfter", "remove"])
-    expect(() => h.run({ target: row.$ref, operation })).toThrow(
-      expect.objectContaining({ code: "invalid_table" }),
-    )
-  for (const operation of ["insertColumnBefore", "insertColumnAfter", "deleteColumn"])
-    expect(() => h.run({ target: cell.$ref, operation })).toThrow(
-      expect.objectContaining({ code: "invalid_table" }),
-    )
-  expect(h.core.read()).toEqual(initial)
-  expect(h.dispatches()).toBe(0)
-})
+
 test("row insertion/removal targets the requested occurrence when a Node object is shared", () => {
   const f = tableFixture(),
     shared = f.row(f.cell(f.p("A"))),

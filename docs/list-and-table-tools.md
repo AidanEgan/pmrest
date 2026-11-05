@@ -1,6 +1,6 @@
 # List and table tools
 
-Status: **L1-L3 and TB1-TB2 implemented; TB3 planned**. This follows completed
+Status: **L1-L3 and TB1-TB3 implemented**. This follows completed
 [T1-T8](tool-extensions.md#implementation-milestones) and
 [single invocation model SI1-SI4](single-invocation-model.md).
 Standard list factories, optional task bindings, inclusive sibling ranges,
@@ -8,7 +8,7 @@ Standard list factories, optional task bindings, inclusive sibling ranges,
 [list guide](../packages/tools-basic/LISTS.md) for the public API and examples.
 Table foundations TB1 are implemented in `@pmrest/tools-basic/tables`; see the
 [table guide](../packages/tools-basic/TABLES.md). Unit-cell row/column editing (TB2) is implemented. Merged cells and span-aware
-operations (TB3) remain planned.
+operations (TB3) are implemented.
 
 ## Decisions and compatibility
 
@@ -87,7 +87,7 @@ not priority-based overriding or automatic detection.
   operation names, originals, and exact children or a parent-aware child builder.
   Core checks content preservation and one-time builder use; the generic creator
   delegates generated children after choosing the actual parent attributes.
-  Future table splitting/merging must use an equally explicit preservation contract. Do not bypass creators by
+  Table splitting/merging uses explicit restructuring sources and exact content preservation. Do not bypass creators by
   wrapping an upstream command that constructs nodes directly.
 - Prefer exact, gap-preserving steps to whole-subtree replacement. Keep supported
   step tracking and validated continuity effects. A true surviving occurrence
@@ -213,7 +213,7 @@ two node-reference endpoints and supplies the own top-level `args.range` field:
 
 The CLI validates endpoint syntax only. Each handler chooses range semantics:
 list operations use core's sibling resolver to validate order and parent identity;
-planned table operations resolve opposite cell corners using table geometry.
+table operations resolve opposite cell corners using table geometry.
 Both resolve against the current staged document and enforce scope and roles. Labels can be
 nonconsecutive because descendants also receive labels.
 
@@ -222,8 +222,7 @@ flag values and collisions with an own top-level `args.range` even when equal,
 and preserve other JSON values losslessly. Nested fields are untouched. Raw
 `--args` and batch/API clients can supply `range` directly. The flag neither
 changes the receiver nor installs operations; unfamiliar operations remain
-validated by their registered handlers. The syntax supplies endpoints, not a universal sibling interpretation. Planned
-table rectangles share it; text-match selection remains a separate argument.
+validated by their registered handlers. The syntax supplies endpoints, not a universal sibling interpretation. Table rectangles share it; text-match selection remains a separate argument.
 
 For `split`, `at` is either an existing node/edge selector within that first
 paragraph or `{ match: { text, occurrence?, before?, after? }, edge: "before" | "after" }`.
@@ -317,7 +316,7 @@ with operation `table.insert.row.cell`; supplied creators preserve column widths
 without cloning ordinary attributes/identities. Existing row/cell/table wrappers
 retain attributes, and surviving nodes/marks retain uniquely provable references.
 Removed or ambiguous references fail rather than retargeting. All mutations
-validate the current unit-cell table before/after edits, enforce dimension/slot
+validate the current table before/after edits, enforce dimension/slot
 bounds before creation, and roll back a batch on a later failure. TB2 tests cover
 both insertion edges, row/column deletion, exact content, widths, role/creator
 customization, shared node occurrences, CJS hosts, and real CLI prefixes/errors.
@@ -344,7 +343,7 @@ selection or use the editor's current cell selection.
 | Table                       | `mergeCells { range, args? }`              | Merge the exact selected rectangle using its destination cell creator; preserve every selected cell's block content in row-major order.                                                                                                   |
 | Spanning cell               | `splitCell { cellArgs?, contentArgs? }`    | Keep all original content in the top-left cell and construct valid empty cells for remaining slots. This is not an inverse that recovers pre-merge content boundaries.                                                                    |
 
-The planned merge invocation uses the existing endpoint shorthand:
+The merge invocation uses the existing endpoint shorthand:
 
 ```sh
 pmrest run mergeCells --ref '@n8' --range '@n12..@n24'
@@ -357,15 +356,13 @@ inclusive rectangle. Raw JSON/API/batch calls use that same range object; there
 are no separate `anchor`/`head` arguments. Equal endpoints fail merge's requirement
 for at least two cells. The list sibling resolver must not be used for table
 rectangles. Discovery must describe these table-specific endpoint semantics.
-This command becomes available in TB3; TB1 creation and cell operations are
-already implemented.
+This command is available through the registered table definition.
 
-TB1-TB2 structural operations reject tables containing spans anywhere in that
-table. Existing content inside a valid merged cell remains editable with ordinary
-block/text tools; claiming support for text editing does not claim span-aware
-row/column commands. TB3 removes this structural limitation.
+TB3 structural operations accept valid spanning tables. Existing content inside
+a merged cell remains editable with ordinary block/text tools. New table
+construction still creates exactly the requested unit-cell grid.
 
-For TB3, inserting through a span enlarges that span; it does not place a new
+Inserting through a span enlarges that span; it does not place a new
 cell in an occupied slot. Deletion shrinks cells crossing the deleted band and
 moves their anchor if necessary, preserving their content whenever any footprint
 survives. Cells wholly removed by explicit deletion lose their content. Update
@@ -383,8 +380,7 @@ that cannot prove continuity must fail later references conservatively.
 
 ## Implementation milestones
 
-These IDs are separate from completed T1-T8 and SI1-SI4. **L1-L3 and TB1-TB2 are complete;
-TB3 remains unimplemented.** The list tests cover default/renamed schemas,
+These IDs are separate from completed T1-T8 and SI1-SI4. **L1-L3 and TB1-TB3 are complete.** The list tests cover default/renamed schemas,
 stock schema-list specs, ESM/CommonJS hosts, custom/disabled creators, marked
 atoms, ranges, task state, continuity, and real CLI rollback.
 
@@ -394,11 +390,11 @@ atoms, ranges, task state, continuity, and real CLI rollback.
 | L2  | List kind conversion, unwrap, indent, and outdent                         | Whole/subset/nested cases preserve reading order, marks, attributes, and surviving references; ordered starts, new/split container creators, schema boundaries, invalid references, and rollback are covered.                                                                                                                                                                                                                                                                                       |
 | L3  | Item splitting and optional task bindings                                 | Semantic split points, marked text, atoms, required empty content, checked-state policy, and type-owned split construction are specified/tested. A custom single-node list definition works without registering any standard list tools or changing core/server/CLI.                                                                                                                                                                                                                                |
 | TB1 | Table family, complete creation, geometry checks, cell/header editing     | Registered table/row/cell/header creators, renamed roles, restrictive cell content, protected geometry fields, malformed/bounded geometry, ordinary content editing, and custom validators work without plugins.                                                                                                                                                                                                                                                                                    |
-| TB2 | Unit-cell row and column editing                                          | Relative insertion/removal works through the real CLI; survivors retain references, explicit deletions remove only selected content, final-row/column and spanning-table rejections roll back atomically.                                                                                                                                                                                                                                                                                           |
+| TB2 | Unit-cell row and column editing                                          | Relative insertion/removal works through the real CLI; survivors retain references, explicit deletions remove only selected content, final-row/column rejections roll back atomically. TB3 extends these operations to spans.                                                                                                                                                                                                                                                                       |
 | TB3 | Merged cells and span-aware row/column editing                            | Shared `--range`/`args.range` syntax, either corner order, wrong-table/role and equal-endpoint rejection, closed rectangles, content-preserving merge, explicit split semantics, width updates, crossing-span insertion/deletion, moved anchors, custom creators, and reference continuity/ambiguity all pass multi-command rollback tests.                                                                                                                                                         |
 
 L2/L3 depend on L1 and proceed in order. TB2/TB3 depend on TB1 and proceed in
-order. The table series can proceed independently of list implementation; L1-L3 and TB1-TB2 are complete, so TB3 is the next implementation milestone. Each milestone must be useful on its
+order. The table series can proceed independently of list implementation; L1-L3 and TB1-TB3 are complete. Each milestone must be useful on its
 own and report its remaining limitations in discovery/docs.
 
 For every milestone, reuse Vitest, ProseMirror test-builder, and the existing
@@ -426,3 +422,15 @@ general policy/permission framework are not completion requirements here.
 Nested tables and schemas with multiple competing table families are not
 initially supported; reject ambiguous targets rather than selecting a family
 through a global role cache. Support requires a separate explicit contract.
+
+### TB3 completion notes
+
+Merge/split and span-aware row/column operations are implemented. Insert inputs
+cover generated cells only: uncovered columns left-to-right for rows, uncovered
+rows top-to-bottom for columns. Split arrays cover new cells only, in row-major
+order, excluding the surviving top-left cell. Merge uses a registered destination
+creator with `source.operation: "table.merge"`, original cells in reading order,
+and exact concatenated block children. Geometry is owned by the operation and
+validated after normalization; ordinary attributes come from the creator.
+
+See the table guide and `table-spans` unit/CLI tests for executable examples.
