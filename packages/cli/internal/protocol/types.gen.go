@@ -3,23 +3,29 @@
 // Code generated from JSON Schema using quicktype. DO NOT EDIT.
 // To parse and unparse this JSON data, add this code to your project and do:
 //
-//    auxiliary8, err := UnmarshalAuxiliary8(bytes)
-//    bytes, err = auxiliary8.Marshal()
-//
-//    auxiliary11, err := UnmarshalAuxiliary11(bytes)
-//    bytes, err = auxiliary11.Marshal()
+//    auxiliary10, err := UnmarshalAuxiliary10(bytes)
+//    bytes, err = auxiliary10.Marshal()
 //
 //    auxiliary13, err := UnmarshalAuxiliary13(bytes)
 //    bytes, err = auxiliary13.Marshal()
 //
-//    auxiliary14, err := UnmarshalAuxiliary14(bytes)
-//    bytes, err = auxiliary14.Marshal()
+//    auxiliary15, err := UnmarshalAuxiliary15(bytes)
+//    bytes, err = auxiliary15.Marshal()
 //
-//    auxiliary22, err := UnmarshalAuxiliary22(bytes)
-//    bytes, err = auxiliary22.Marshal()
+//    auxiliary16, err := UnmarshalAuxiliary16(bytes)
+//    bytes, err = auxiliary16.Marshal()
 //
-//    auxiliary27, err := UnmarshalAuxiliary27(bytes)
-//    bytes, err = auxiliary27.Marshal()
+//    auxiliary24, err := UnmarshalAuxiliary24(bytes)
+//    bytes, err = auxiliary24.Marshal()
+//
+//    auxiliary31, err := UnmarshalAuxiliary31(bytes)
+//    bytes, err = auxiliary31.Marshal()
+//
+//    operationResults, err := UnmarshalOperationResults(bytes)
+//    bytes, err = operationResults.Marshal()
+//
+//    aliasBindings, err := UnmarshalAliasBindings(bytes)
+//    bytes, err = aliasBindings.Marshal()
 //
 //    nodeSelector, err := UnmarshalNodeSelector(bytes)
 //    bytes, err = nodeSelector.Marshal()
@@ -73,23 +79,13 @@ import "errors"
 
 import "encoding/json"
 
-func UnmarshalAuxiliary8(data []byte) (Auxiliary8, error) {
-	var r Auxiliary8
+func UnmarshalAuxiliary10(data []byte) (Auxiliary10, error) {
+	var r Auxiliary10
 	err := json.Unmarshal(data, &r)
 	return r, err
 }
 
-func (r *Auxiliary8) Marshal() ([]byte, error) {
-	return json.Marshal(r)
-}
-
-func UnmarshalAuxiliary11(data []byte) (Auxiliary11, error) {
-	var r Auxiliary11
-	err := json.Unmarshal(data, &r)
-	return r, err
-}
-
-func (r *Auxiliary11) Marshal() ([]byte, error) {
+func (r *Auxiliary10) Marshal() ([]byte, error) {
 	return json.Marshal(r)
 }
 
@@ -103,33 +99,65 @@ func (r *Auxiliary13) Marshal() ([]byte, error) {
 	return json.Marshal(r)
 }
 
-func UnmarshalAuxiliary14(data []byte) (Auxiliary14, error) {
-	var r Auxiliary14
+func UnmarshalAuxiliary15(data []byte) (Auxiliary15, error) {
+	var r Auxiliary15
 	err := json.Unmarshal(data, &r)
 	return r, err
 }
 
-func (r *Auxiliary14) Marshal() ([]byte, error) {
+func (r *Auxiliary15) Marshal() ([]byte, error) {
 	return json.Marshal(r)
 }
 
-func UnmarshalAuxiliary22(data []byte) (Auxiliary22, error) {
-	var r Auxiliary22
+func UnmarshalAuxiliary16(data []byte) (Auxiliary16, error) {
+	var r Auxiliary16
 	err := json.Unmarshal(data, &r)
 	return r, err
 }
 
-func (r *Auxiliary22) Marshal() ([]byte, error) {
+func (r *Auxiliary16) Marshal() ([]byte, error) {
 	return json.Marshal(r)
 }
 
-func UnmarshalAuxiliary27(data []byte) (Auxiliary27, error) {
-	var r Auxiliary27
+func UnmarshalAuxiliary24(data []byte) (Auxiliary24, error) {
+	var r Auxiliary24
 	err := json.Unmarshal(data, &r)
 	return r, err
 }
 
-func (r *Auxiliary27) Marshal() ([]byte, error) {
+func (r *Auxiliary24) Marshal() ([]byte, error) {
+	return json.Marshal(r)
+}
+
+func UnmarshalAuxiliary31(data []byte) (Auxiliary31, error) {
+	var r Auxiliary31
+	err := json.Unmarshal(data, &r)
+	return r, err
+}
+
+func (r *Auxiliary31) Marshal() ([]byte, error) {
+	return json.Marshal(r)
+}
+
+func UnmarshalOperationResults(data []byte) (OperationResults, error) {
+	var r OperationResults
+	err := json.Unmarshal(data, &r)
+	return r, err
+}
+
+func (r *OperationResults) Marshal() ([]byte, error) {
+	return json.Marshal(r)
+}
+
+type AliasBindings map[string]*Alias
+
+func UnmarshalAliasBindings(data []byte) (AliasBindings, error) {
+	var r AliasBindings
+	err := json.Unmarshal(data, &r)
+	return r, err
+}
+
+func (r *AliasBindings) Marshal() ([]byte, error) {
 	return json.Marshal(r)
 }
 
@@ -283,8 +311,18 @@ func (r *ExecutionError) Marshal() ([]byte, error) {
 	return json.Marshal(r)
 }
 
+type OperationResults struct {
+	Nodes   map[string]OperationResultsNode `json:"nodes"`
+	Primary *string                         `json:"primary,omitempty"`
+}
+
+type OperationResultsNode struct {
+	Description *string  `json:"description,omitempty"`
+	Kind        NodeKind `json:"kind"`
+}
+
 type NodeSelector struct {
-	// Node occurrence or document root label from the supplied snapshot.
+	// Published node reference or batch-local node alias.
 	Ref string `json:"ref"`
 }
 
@@ -294,12 +332,12 @@ type SiblingRangeSelector struct {
 }
 
 type From struct {
-	// Node occurrence or document root label from the supplied snapshot.
+	// Published node reference or batch-local node alias.
 	Ref string `json:"ref"`
 }
 
 type To struct {
-	// Node occurrence or document root label from the supplied snapshot.
+	// Published node reference or batch-local node alias.
 	Ref string `json:"ref"`
 }
 
@@ -311,7 +349,7 @@ type MarkSelector struct {
 type PointSelector struct {
 	// Before/after the node, or the start/end of its text or content.
 	Edge Edge `json:"edge"`
-	// Node occurrence or document root label from the supplied snapshot.
+	// Published node reference or batch-local node alias.
 	Ref string `json:"ref"`
 }
 
@@ -327,9 +365,11 @@ type TextMatchSelector struct {
 }
 
 type OperationCall struct {
-	Args      json.RawMessage `json:"args,omitempty"`
-	Operation string          `json:"operation"`
-	Target    *string         `json:"target,omitempty"`
+	Alias     *string           `json:"alias,omitempty"`
+	Aliases   map[string]*Alias `json:"aliases,omitempty"`
+	Args      json.RawMessage   `json:"args,omitempty"`
+	Operation string            `json:"operation"`
+	Target    *string           `json:"target,omitempty"`
 }
 
 type ReadDocumentResponse struct {
@@ -339,31 +379,31 @@ type ReadDocumentResponse struct {
 
 type Document struct {
 	Ref     Ref                     `json:"$ref"`
-	Attrs   map[string]*Auxiliary11 `json:"attrs,omitempty"`
-	Content []Auxiliary14           `json:"content,omitempty"`
+	Attrs   map[string]*Auxiliary13 `json:"attrs,omitempty"`
+	Content []Auxiliary16           `json:"content,omitempty"`
 	Marks   []DocumentMark          `json:"marks,omitempty"`
 	Text    *string                 `json:"text,omitempty"`
 	Type    string                  `json:"type"`
 }
 
-type Auxiliary14 struct {
+type Auxiliary16 struct {
 	Ref     string                  `json:"$ref"`
-	Attrs   map[string]*Auxiliary11 `json:"attrs,omitempty"`
-	Content []Auxiliary14           `json:"content,omitempty"`
-	Marks   []Auxiliary14_Mark      `json:"marks,omitempty"`
+	Attrs   map[string]*Auxiliary13 `json:"attrs,omitempty"`
+	Content []Auxiliary16           `json:"content,omitempty"`
+	Marks   []Auxiliary16_Mark      `json:"marks,omitempty"`
 	Text    *string                 `json:"text,omitempty"`
 	Type    string                  `json:"type"`
 }
 
-type Auxiliary14_Mark struct {
+type Auxiliary16_Mark struct {
 	Ref   string                  `json:"$ref"`
-	Attrs map[string]*Auxiliary13 `json:"attrs,omitempty"`
+	Attrs map[string]*Auxiliary15 `json:"attrs,omitempty"`
 	Type  string                  `json:"type"`
 }
 
 type DocumentMark struct {
 	Ref   string                  `json:"$ref"`
-	Attrs map[string]*Auxiliary13 `json:"attrs,omitempty"`
+	Attrs map[string]*Auxiliary15 `json:"attrs,omitempty"`
 	Type  string                  `json:"type"`
 }
 
@@ -412,7 +452,7 @@ type ReadNodeTypeResponseAttribute struct {
 
 type PurpleDefault struct {
 	Kind  DefaultKind  `json:"kind"`
-	Value *Auxiliary27 `json:"value"`
+	Value *Auxiliary31 `json:"value"`
 }
 
 type PurpleValidation struct {
@@ -429,13 +469,24 @@ type ReadNodeTypeResponseTool struct {
 
 type Create struct {
 	Description *string                 `json:"description,omitempty"`
-	InputSchema map[string]*Auxiliary22 `json:"inputSchema"`
+	InputSchema map[string]*Auxiliary24 `json:"inputSchema"`
 }
 
 type PurpleOperation struct {
 	Description *string                 `json:"description,omitempty"`
-	InputSchema map[string]*Auxiliary22 `json:"inputSchema"`
+	InputSchema map[string]*Auxiliary24 `json:"inputSchema"`
 	Name        string                  `json:"name"`
+	Results     *PurpleResults          `json:"results,omitempty"`
+}
+
+type PurpleResults struct {
+	Nodes   map[string]TentacledNode `json:"nodes"`
+	Primary *string                  `json:"primary,omitempty"`
+}
+
+type TentacledNode struct {
+	Description *string  `json:"description,omitempty"`
+	Kind        NodeKind `json:"kind"`
 }
 
 type ReadMarkTypeResponse struct {
@@ -458,7 +509,7 @@ type ReadMarkTypeResponseAttribute struct {
 
 type FluffyDefault struct {
 	Kind  DefaultKind  `json:"kind"`
-	Value *Auxiliary27 `json:"value"`
+	Value *Auxiliary31 `json:"value"`
 }
 
 type FluffyValidation struct {
@@ -475,13 +526,24 @@ type ReadMarkTypeResponseTool struct {
 
 type Apply struct {
 	Description *string                 `json:"description,omitempty"`
-	InputSchema map[string]*Auxiliary22 `json:"inputSchema"`
+	InputSchema map[string]*Auxiliary24 `json:"inputSchema"`
 }
 
 type FluffyOperation struct {
 	Description *string                 `json:"description,omitempty"`
-	InputSchema map[string]*Auxiliary22 `json:"inputSchema"`
+	InputSchema map[string]*Auxiliary24 `json:"inputSchema"`
 	Name        string                  `json:"name"`
+	Results     *FluffyResults          `json:"results,omitempty"`
+}
+
+type FluffyResults struct {
+	Nodes   map[string]StickyNode `json:"nodes"`
+	Primary *string               `json:"primary,omitempty"`
+}
+
+type StickyNode struct {
+	Description *string  `json:"description,omitempty"`
+	Kind        NodeKind `json:"kind"`
 }
 
 type ReadOperationsResponse struct {
@@ -500,8 +562,19 @@ type ReadOperationsResponseTool struct {
 
 type TentacledOperation struct {
 	Description *string                 `json:"description,omitempty"`
-	InputSchema map[string]*Auxiliary22 `json:"inputSchema"`
+	InputSchema map[string]*Auxiliary24 `json:"inputSchema"`
 	Name        string                  `json:"name"`
+	Results     *TentacledResults       `json:"results,omitempty"`
+}
+
+type TentacledResults struct {
+	Nodes   map[string]IndigoNode `json:"nodes"`
+	Primary *string               `json:"primary,omitempty"`
+}
+
+type IndigoNode struct {
+	Description *string  `json:"description,omitempty"`
+	Kind        NodeKind `json:"kind"`
 }
 
 type ExecuteOperationsRequest struct {
@@ -510,9 +583,11 @@ type ExecuteOperationsRequest struct {
 }
 
 type Call struct {
-	Args      json.RawMessage `json:"args,omitempty"`
-	Operation string          `json:"operation"`
-	Target    *string         `json:"target,omitempty"`
+	Alias     *string           `json:"alias,omitempty"`
+	Aliases   map[string]*Alias `json:"aliases,omitempty"`
+	Args      json.RawMessage   `json:"args,omitempty"`
+	Operation string            `json:"operation"`
+	Target    *string           `json:"target,omitempty"`
 }
 
 type ExecutionError struct {
@@ -524,6 +599,13 @@ type ExecutionError struct {
 	Snapshot  *string  `json:"snapshot,omitempty"`
 	Target    *string  `json:"target,omitempty"`
 }
+
+type NodeKind string
+
+const (
+	KindNodes  NodeKind = "nodes"
+	PurpleNode NodeKind = "node"
+)
 
 // Before/after the node, or the start/end of its text or content.
 type Edge string
@@ -544,8 +626,8 @@ const (
 type Resource string
 
 const (
-	Marks Resource = "marks"
-	Nodes Resource = "nodes"
+	Marks         Resource = "marks"
+	ResourceNodes Resource = "nodes"
 )
 
 type DefaultKind string
@@ -582,19 +664,39 @@ const (
 type ReadOperationsResponseKind string
 
 const (
-	Mark ReadOperationsResponseKind = "mark"
-	Node ReadOperationsResponseKind = "node"
+	FluffyNode ReadOperationsResponseKind = "node"
+	Mark       ReadOperationsResponseKind = "mark"
 )
 
-type Auxiliary8 struct {
+type Alias struct {
+	String     *string
+	UnionArray []*string
+}
+
+func (x *Alias) UnmarshalJSON(data []byte) error {
+	x.UnionArray = nil
+	object, err := unmarshalUnion(data, nil, nil, nil, &x.String, true, &x.UnionArray, false, nil, false, nil, false, nil, false)
+	if err != nil {
+		return err
+	}
+	if object {
+	}
+	return nil
+}
+
+func (x *Alias) MarshalJSON() ([]byte, error) {
+	return marshalUnion(nil, nil, nil, x.String, x.UnionArray != nil, x.UnionArray, false, nil, false, nil, false, nil, false)
+}
+
+type Auxiliary10 struct {
 	Bool       *bool
 	Double     *float64
 	String     *string
-	UnionArray []Auxiliary8
-	UnionMap   map[string]*Auxiliary8
+	UnionArray []Auxiliary10
+	UnionMap   map[string]*Auxiliary10
 }
 
-func (x *Auxiliary8) UnmarshalJSON(data []byte) error {
+func (x *Auxiliary10) UnmarshalJSON(data []byte) error {
 	x.UnionArray = nil
 	x.UnionMap = nil
 	object, err := unmarshalUnion(data, nil, &x.Double, &x.Bool, &x.String, true, &x.UnionArray, false, nil, true, &x.UnionMap, false, nil, true)
@@ -606,31 +708,7 @@ func (x *Auxiliary8) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func (x *Auxiliary8) MarshalJSON() ([]byte, error) {
-	return marshalUnion(nil, x.Double, x.Bool, x.String, x.UnionArray != nil, x.UnionArray, false, nil, x.UnionMap != nil, x.UnionMap, false, nil, true)
-}
-
-type Auxiliary11 struct {
-	Bool       *bool
-	Double     *float64
-	String     *string
-	UnionArray []Auxiliary11
-	UnionMap   map[string]*Auxiliary11
-}
-
-func (x *Auxiliary11) UnmarshalJSON(data []byte) error {
-	x.UnionArray = nil
-	x.UnionMap = nil
-	object, err := unmarshalUnion(data, nil, &x.Double, &x.Bool, &x.String, true, &x.UnionArray, false, nil, true, &x.UnionMap, false, nil, true)
-	if err != nil {
-		return err
-	}
-	if object {
-	}
-	return nil
-}
-
-func (x *Auxiliary11) MarshalJSON() ([]byte, error) {
+func (x *Auxiliary10) MarshalJSON() ([]byte, error) {
 	return marshalUnion(nil, x.Double, x.Bool, x.String, x.UnionArray != nil, x.UnionArray, false, nil, x.UnionMap != nil, x.UnionMap, false, nil, true)
 }
 
@@ -658,15 +736,15 @@ func (x *Auxiliary13) MarshalJSON() ([]byte, error) {
 	return marshalUnion(nil, x.Double, x.Bool, x.String, x.UnionArray != nil, x.UnionArray, false, nil, x.UnionMap != nil, x.UnionMap, false, nil, true)
 }
 
-type Auxiliary27 struct {
+type Auxiliary15 struct {
 	Bool       *bool
 	Double     *float64
 	String     *string
-	UnionArray []Auxiliary27
-	UnionMap   map[string]*Auxiliary27
+	UnionArray []Auxiliary15
+	UnionMap   map[string]*Auxiliary15
 }
 
-func (x *Auxiliary27) UnmarshalJSON(data []byte) error {
+func (x *Auxiliary15) UnmarshalJSON(data []byte) error {
 	x.UnionArray = nil
 	x.UnionMap = nil
 	object, err := unmarshalUnion(data, nil, &x.Double, &x.Bool, &x.String, true, &x.UnionArray, false, nil, true, &x.UnionMap, false, nil, true)
@@ -678,19 +756,19 @@ func (x *Auxiliary27) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func (x *Auxiliary27) MarshalJSON() ([]byte, error) {
+func (x *Auxiliary15) MarshalJSON() ([]byte, error) {
 	return marshalUnion(nil, x.Double, x.Bool, x.String, x.UnionArray != nil, x.UnionArray, false, nil, x.UnionMap != nil, x.UnionMap, false, nil, true)
 }
 
-type Auxiliary22 struct {
+type Auxiliary31 struct {
 	Bool       *bool
 	Double     *float64
 	String     *string
-	UnionArray []Auxiliary22
-	UnionMap   map[string]*Auxiliary22
+	UnionArray []Auxiliary31
+	UnionMap   map[string]*Auxiliary31
 }
 
-func (x *Auxiliary22) UnmarshalJSON(data []byte) error {
+func (x *Auxiliary31) UnmarshalJSON(data []byte) error {
 	x.UnionArray = nil
 	x.UnionMap = nil
 	object, err := unmarshalUnion(data, nil, &x.Double, &x.Bool, &x.String, true, &x.UnionArray, false, nil, true, &x.UnionMap, false, nil, true)
@@ -702,7 +780,31 @@ func (x *Auxiliary22) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func (x *Auxiliary22) MarshalJSON() ([]byte, error) {
+func (x *Auxiliary31) MarshalJSON() ([]byte, error) {
+	return marshalUnion(nil, x.Double, x.Bool, x.String, x.UnionArray != nil, x.UnionArray, false, nil, x.UnionMap != nil, x.UnionMap, false, nil, true)
+}
+
+type Auxiliary24 struct {
+	Bool       *bool
+	Double     *float64
+	String     *string
+	UnionArray []Auxiliary24
+	UnionMap   map[string]*Auxiliary24
+}
+
+func (x *Auxiliary24) UnmarshalJSON(data []byte) error {
+	x.UnionArray = nil
+	x.UnionMap = nil
+	object, err := unmarshalUnion(data, nil, &x.Double, &x.Bool, &x.String, true, &x.UnionArray, false, nil, true, &x.UnionMap, false, nil, true)
+	if err != nil {
+		return err
+	}
+	if object {
+	}
+	return nil
+}
+
+func (x *Auxiliary24) MarshalJSON() ([]byte, error) {
 	return marshalUnion(nil, x.Double, x.Bool, x.String, x.UnionArray != nil, x.UnionArray, false, nil, x.UnionMap != nil, x.UnionMap, false, nil, true)
 }
 

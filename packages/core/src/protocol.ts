@@ -1,10 +1,12 @@
 import * as z from "zod"
 
+export const AliasSchema = z.string().regex(/^\$[A-Za-z_][A-Za-z0-9_]*$/)
+export const PublishedReferenceSchema = z.string().regex(/^(?:@d1|@[nm][1-9]\d*)$/)
+export const NodeReferenceSchema = z.string().regex(/^(?:@d1|@n[1-9]\d*)$/)
 export const NodeSelectorSchema = z.strictObject({
   ref: z
-    .string()
-    .regex(/^(?:@d1|@n[1-9]\d*)$/)
-    .describe("Node occurrence or document root label from the supplied snapshot."),
+    .union([NodeReferenceSchema, AliasSchema])
+    .describe("Published node reference or batch-local node alias."),
 })
 export const SiblingRangeSelectorSchema = z.strictObject({
   from: NodeSelectorSchema,
@@ -89,7 +91,44 @@ export const HandlerDescriptorSchema = z.strictObject({
   description: z.string().optional(),
   inputSchema: z.record(z.string(), z.json()).nullable(),
 })
-export const OperationDescriptorSchema = HandlerDescriptorSchema.extend({ name: z.string() })
+export const NodeResultDescriptorSchema = z.strictObject({
+  kind: z.enum(["node", "nodes"]),
+  description: z.string().optional(),
+})
+// Check raw input: Zod skips __proto__ before validating record keys.
+const resultNames = z
+  .unknown()
+  .refine(
+    (value) =>
+      value === null ||
+      typeof value !== "object" ||
+      Object.getOwnPropertyNames(value).every((name) => name.length > 0 && name !== "__proto__"),
+    "Result names must be nonempty; __proto__ is reserved",
+  )
+export const OperationResultsSchema = z
+  .strictObject({
+    nodes: z.intersection(z.record(z.string().min(1), NodeResultDescriptorSchema), resultNames),
+    primary: z
+      .string()
+      .min(1)
+      .refine((name) => name !== "__proto__", "Result name __proto__ is reserved")
+      .optional(),
+  })
+  .refine(
+    ({ nodes, primary }) =>
+      primary === undefined || (Object.hasOwn(nodes, primary) && nodes[primary]?.kind === "node"),
+    "Primary result must name a declared scalar node result",
+  )
+export type OperationResults = z.infer<typeof OperationResultsSchema>
+export const AliasBindingsSchema = z.intersection(
+  z.record(z.string().min(1), z.union([AliasSchema, z.array(AliasSchema.nullable())])),
+  resultNames,
+)
+export type AliasBindings = z.infer<typeof AliasBindingsSchema>
+export const OperationDescriptorSchema = HandlerDescriptorSchema.extend({
+  name: z.string(),
+  results: OperationResultsSchema.optional(),
+})
 export const ToolOperationsDescriptorSchema = z.strictObject({
   status: z.enum(["unregistered", "registered", "schema_mismatch"]),
   description: z.string().optional(),
@@ -103,7 +142,7 @@ export const MarkToolDescriptorSchema = ToolOperationsDescriptorSchema.extend({
 })
 export const ReadOperationsResponseSchema = z.strictObject({
   snapshot: z.string().min(1),
-  target: z.string().regex(/^(?:@d1|@[nm][1-9]\d*)$/),
+  target: PublishedReferenceSchema,
   kind: z.enum(["node", "mark"]),
   type: z.string(),
   tool: ToolOperationsDescriptorSchema,
@@ -159,17 +198,21 @@ export type ListMarkTypesResponse = z.infer<typeof ListMarkTypesResponseSchema>
 export type ReadNodeTypeResponse = z.infer<typeof ReadNodeTypeResponseSchema>
 export type ReadMarkTypeResponse = z.infer<typeof ReadMarkTypeResponseSchema>
 
-export const OperationCallSchema = z.strictObject({
-  target: z
-    .string()
-    .regex(/^(?:@d1|@[nm][1-9]\d*)$/)
-    .optional(),
-  operation: z
-    .string()
-    .min(1)
-    .refine((name) => Boolean(name.trim()), "Operation names must not be empty"),
-  args: z.json().optional(),
-})
+export const OperationCallSchema = z
+  .strictObject({
+    target: z.union([PublishedReferenceSchema, AliasSchema]).optional(),
+    alias: AliasSchema.optional(),
+    aliases: AliasBindingsSchema.optional(),
+    operation: z
+      .string()
+      .min(1)
+      .refine((name) => Boolean(name.trim()), "Operation names must not be empty"),
+    args: z.json().optional(),
+  })
+  .refine(
+    ({ alias, aliases }) => alias === undefined || aliases === undefined,
+    "Use either alias or aliases, not both",
+  )
 export type OperationCall = z.infer<typeof OperationCallSchema>
 
 export const ExecuteOperationsRequestSchema = z.strictObject({
@@ -190,6 +233,8 @@ export const ExecutionErrorSchema = z.strictObject({
 export type ExecutionError = z.infer<typeof ExecutionErrorSchema>
 
 export const protocolSchemas = {
+  OperationResults: OperationResultsSchema,
+  AliasBindings: AliasBindingsSchema,
   NodeSelector: NodeSelectorSchema,
   SiblingRangeSelector: SiblingRangeSelectorSchema,
   MarkSelector: MarkSelectorSchema,

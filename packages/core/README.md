@@ -199,3 +199,33 @@ schemas produce null. The compiled Zod input still runs during execution.
 See [single invocation model](../../docs/single-invocation-model.md),
 [reference design](../../docs/reference-targeting.md), and
 [protocol generation](../../protocol/README.md).
+
+## Batch alias contracts
+
+Operations can declare discoverable node outputs with optional `results` metadata:
+
+```ts
+const resultMetadata = {
+  nodes: {
+    node: { kind: "node", description: "The inserted node" },
+    cells: { kind: "nodes", description: "New cells in document order" },
+  },
+  primary: "node",
+} satisfies OperationResults
+```
+
+Pass this as `results` when defining an operation. Metadata is validated and
+snapshotted; inherited handlers retain it, replacements declare their own, and
+disabled handlers disappear from discovery. The primary must name a scalar output.
+Local `ToolResult.results` reports tagged node paths in the final transaction
+document: `{ node: { kind: "node", path: [0] } }`, for example.
+
+The wire contract accepts `alias: "$name"` or named `aliases` bindings, including
+arrays of aliases/nulls for collections. Node selectors accept `$` aliases;
+mark selectors and published discovery targets continue to require `@` refs.
+Only the contracts and discovery are implemented at present: execution rejects
+alias declarations until the batch runtime milestone is complete. See
+[the implementation plan](../../docs/batch-aliases.md).
+
+Result names must be nonempty and cannot be `__proto__`; declarations and named
+alias bindings reject that reserved key instead of silently dropping it.

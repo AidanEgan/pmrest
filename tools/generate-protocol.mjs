@@ -104,7 +104,7 @@ try {
   // Quicktype conflates omitted optional JSON with explicit null; raw bytes retain both.
   let adaptedGo = emittedGo
   for (const name of ["OperationCall", "Call"]) {
-    const pattern = new RegExp(String.raw`(type ${name} struct \{\n)\s*Args[^\n]*\n`)
+    const pattern = new RegExp(String.raw`(type ${name} struct \{\n[^}]*?)^[ \t]*Args[^\n]*\n`, "m")
     const replaced = adaptedGo.replace(
       pattern,
       '$1\tArgs json.RawMessage `json:"args,omitempty"`\n',

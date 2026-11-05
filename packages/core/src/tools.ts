@@ -1,7 +1,7 @@
 import type { EditorState, Transaction } from "prosemirror-state"
 import * as z from "zod"
 import { HandlerDescriptorSchema } from "./protocol.js"
-import type { HandlerDescriptor } from "./protocol.js"
+import type { AliasBindings, HandlerDescriptor } from "./protocol.js"
 import type { ReferenceResolver, ReferenceEffect } from "./references.js"
 
 export interface ToolContext {
@@ -15,11 +15,24 @@ export interface ToolExecutionOptions {
 
 export interface OperationCall {
   readonly target?: string | undefined
+  readonly alias?: string | undefined
+  readonly aliases?: AliasBindings | undefined
   readonly operation: string
   readonly args?: unknown
 }
 
+/** Child indexes identifying one occurrence in the final transaction document. */
+export type NodeResultPath = readonly number[]
+export type NodeResults = Readonly<
+  Record<
+    string,
+    | { readonly kind: "node"; readonly path: NodeResultPath }
+    | { readonly kind: "nodes"; readonly paths: readonly NodeResultPath[] }
+  >
+>
+
 export interface ToolResult {
+  readonly results?: NodeResults
   readonly transaction: Transaction
   readonly referenceEffects?: readonly ReferenceEffect[]
 }

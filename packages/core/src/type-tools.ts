@@ -3,6 +3,8 @@ import type { Transaction } from "prosemirror-state"
 import type * as z from "zod"
 import type { ResolvedMark, ResolvedNode } from "./references.js"
 import type { MarkTarget, TextRange } from "./matching.js"
+import { OperationResultsSchema } from "./protocol.js"
+import type { OperationResults } from "./protocol.js"
 import { ToolError, describeHandler } from "./tools.js"
 import type { ToolContext, ToolResult } from "./tools.js"
 import type {
@@ -70,6 +72,7 @@ export interface OperationDefinition<
   Result = Transaction | ToolResult,
 > {
   readonly description?: string
+  readonly results?: OperationResults
   readonly input: Input
   execute(context: Context, args: z.output<Input>): Result
 }
@@ -127,7 +130,27 @@ function snapshotHandler<Context, Input extends z.ZodType, Result>(
       "An operation requires an input schema and execute handler; description must be a string when provided",
     )
   }
+  const parsed = OperationResultsSchema.optional().safeParse(definition.results)
+  if (!parsed.success)
+    throw new ToolError("invalid_operation", "Invalid operation result metadata", {
+      cause: parsed.error,
+    })
+  const results =
+    parsed.data === undefined
+      ? undefined
+      : Object.freeze({
+          nodes: Object.freeze(
+            Object.fromEntries(
+              Object.entries(parsed.data.nodes).map(([name, descriptor]) => [
+                name,
+                Object.freeze(descriptor),
+              ]),
+            ),
+          ),
+          ...(parsed.data.primary === undefined ? {} : { primary: parsed.data.primary }),
+        })
   return Object.freeze({
+    ...(results === undefined ? {} : { results }),
     ...(definition.description === undefined ? {} : { description: definition.description }),
     input: definition.input,
     execute: definition.execute.bind(definition),
@@ -222,6 +245,7 @@ function describeOperations(
     operations: Object.entries(tool.operations).map(([name, handler]) => ({
       name,
       ...describeHandler(handler),
+      ...(handler.results === undefined ? {} : { results: structuredClone(handler.results) }),
     })),
   }
 }

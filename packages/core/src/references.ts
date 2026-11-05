@@ -1,6 +1,6 @@
 import * as z from "zod"
 import type { Mark, Node } from "prosemirror-model"
-import { NodeSelectorSchema } from "./protocol.js"
+import { NodeReferenceSchema } from "./protocol.js"
 import type { NodeSelector, MarkSelector, PointSelector, SiblingRangeSelector } from "./protocol.js"
 import type { LabelTarget } from "./labeling.js"
 import { ToolError, ToolReferenceError } from "./tools.js"
@@ -9,7 +9,7 @@ export const ReferenceEffectSchema = z.discriminatedUnion("kind", [
   z
     .strictObject({
       kind: z.literal("node"),
-      ref: NodeSelectorSchema.shape.ref,
+      ref: NodeReferenceSchema,
       position: z.number().int().min(0).nullable(),
     })
     .refine(

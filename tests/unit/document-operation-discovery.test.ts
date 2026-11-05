@@ -41,7 +41,7 @@ test("tool discovery lists installed tools in order and describes input without 
           type: "object",
           required: ["ref", "edge"],
           properties: {
-            ref: { type: "string" },
+            ref: { anyOf: [{ type: "string" }, { type: "string" }] },
             edge: { enum: ["before", "after", "start", "end"] },
           },
         },

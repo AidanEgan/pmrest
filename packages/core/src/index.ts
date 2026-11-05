@@ -10,6 +10,7 @@ import {
   ReadNodeTypeResponseSchema,
   ReadSchemaOverviewResponseSchema,
   OperationCallSchema,
+  PublishedReferenceSchema,
 } from "./protocol.js"
 import type {
   ListMarkTypesResponse,
@@ -87,6 +88,8 @@ export type {
   ToolContext,
   ToolExecutionOptions,
   ToolResult,
+  NodeResultPath,
+  NodeResults,
   OperationCall,
 } from "./tools.js"
 export type {
@@ -109,13 +112,20 @@ export interface Core {
   dispatchOperations(calls: readonly OperationCall[], options?: ToolExecutionOptions): void
 }
 
-const localOperationCallSchema = OperationCallSchema.extend({
-  args: z.unknown().optional(),
-}).transform((call) => ({
-  ...call,
-  target: call.target ?? "@d1",
-  args: Object.hasOwn(call, "args") ? call.args : {},
-}))
+const localOperationCallSchema = z
+  .strictObject({
+    ...OperationCallSchema.shape,
+    args: z.unknown().optional(),
+  })
+  .refine(
+    ({ alias, aliases }) => alias === undefined || aliases === undefined,
+    "Use either alias or aliases, not both",
+  )
+  .transform((call) => ({
+    ...call,
+    target: call.target ?? "@d1",
+    args: Object.hasOwn(call, "args") ? call.args : {},
+  }))
 const rootUnavailableOperations = new Set([
   "remove",
   "insertBefore",
@@ -187,6 +197,8 @@ export function createCore(options: {
       if (error instanceof z.ZodError) throw new ToolInputError(error)
       throw error
     }
+    if (parsed.alias !== undefined || parsed.aliases !== undefined)
+      throw new ToolError("aliases_not_supported", "Batch alias evaluation is not implemented yet")
     const refs = tracker.resolver(state.doc)
     const applyMark: MarkApplicator = (name, args, range) => {
       const tool = typeRegistry?.mark(name)
@@ -435,7 +447,7 @@ export function createCore(options: {
     },
     readOperations(target = "@d1", options) {
       const { state, references, snapshot } = beginExecution(options)
-      const parsed = OperationCallSchema.shape.target.unwrap().safeParse(target)
+      const parsed = PublishedReferenceSchema.safeParse(target)
       if (!parsed.success) throw new ToolInputError(parsed.error)
       const refs = createReferenceResolver(state.doc, references)
       const kind = parsed.data.startsWith("@m") ? "mark" : "node"
@@ -520,3 +532,5 @@ export function createCore(options: {
     },
   }
 }
+
+export type { OperationResults, AliasBindings } from "./protocol.js"

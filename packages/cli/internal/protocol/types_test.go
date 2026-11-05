@@ -218,3 +218,29 @@ func TestOptionalBatchArguments(t *testing.T) {
 		}
 	}
 }
+
+func TestBatchAliasContractsRoundTrip(t *testing.T) {
+	for _, input := range []string{
+		`{"calls":[{"operation":"appendChild","alias":"$p1","args":{"type":"paragraph"}},{"operation":"insertText","target":"$p1","args":null}]}`,
+		`{"calls":[{"operation":"split","aliases":{"left":"$left","cells":["$first",null,"$third"]}}]}`,
+	} {
+		var request ExecuteOperationsRequest
+		if err := json.Unmarshal([]byte(input), &request); err != nil {
+			t.Fatal(err)
+		}
+		output, err := json.Marshal(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var before, after any
+		if err := json.Unmarshal([]byte(input), &before); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(output, &after); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(before, after) {
+			t.Fatalf("wire data changed: %s -> %s", input, output)
+		}
+	}
+}
