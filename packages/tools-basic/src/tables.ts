@@ -267,13 +267,13 @@ function tableCreation(b: TableBindings) {
       bindingsFor(context.state.schema, b)
       dimensions(input)
       if (context.source) fail("not_applicable", "Table construction requires explicit dimensions")
-      if (context.parent.type.spec.tableRole)
-        fail("not_applicable", "Nested tables are unsupported")
+      if (context.parent.isAtom)
+        fail("not_applicable", "Table creation cannot enter an opaque parent")
       if (context.position !== null) {
         const point = context.state.doc.resolve(context.position)
-        for (let depth = point.depth; depth >= 0; depth--)
-          if (point.node(depth).type.spec.tableRole === "table")
-            fail("not_applicable", "Nested tables are unsupported")
+        for (let depth = 0; depth <= point.depth; depth++)
+          if (point.node(depth).isAtom)
+            fail("not_applicable", "Table creation cannot enter opaque ancestors")
       }
       if (input.headerRow && !b.header) fail("unregistered_type", "Header binding is unavailable")
       if (input.rowArgs && input.rowArgs.length !== input.rows)
@@ -310,9 +310,10 @@ function containingTable(context: NodeOperationContext, b: TableBindings) {
   for (let depth = point.depth; depth >= 0; depth--) {
     const node = point.node(depth)
     if (node.type.spec.tableRole === "table") {
-      if (table) fail("not_applicable", "Nested tables are unsupported")
-      if (node.type.name !== b.table) fail("invalid_table", "Receiver is in another table family")
-      table = node
+      if (!table) {
+        if (node.type.name !== b.table) fail("invalid_table", "Receiver is in another table family")
+        table = node
+      }
     } else if (node.isAtom)
       fail("not_applicable", "Table operations cannot enter an opaque ancestor")
   }

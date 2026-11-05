@@ -74,32 +74,16 @@ function validate(schema: Schema, b: ListBindings) {
   for (const name of kinds(b)) {
     const list = type(schema, name),
       item = type(schema, itemName(b, name))
-    const afterItem = list.contentMatch.matchType(item)
     if (
       !list.isBlock ||
       list.isAtom ||
       list.spec.isolating ||
-      list.contentMatch.validEnd ||
-      !afterItem?.validEnd ||
-      !afterItem.matchType(item)
-    )
-      fail("List containers require one or more bound items")
-    for (let i = 0; i < list.contentMatch.edgeCount; i++)
-      if (list.contentMatch.edge(i).type !== item) fail("Mixed list item families are unsupported")
-    for (let i = 0; i < afterItem.edgeCount; i++)
-      if (afterItem.edge(i).type !== item) fail("Mixed list item families are unsupported")
-    const afterParagraph = item.contentMatch.matchType(paragraph)
-    if (
       !item.isBlock ||
       item.isAtom ||
       item.spec.isolating ||
-      item.contentMatch.validEnd ||
-      item.contentMatch.edgeCount !== 1 ||
-      !afterParagraph?.validEnd ||
-      !afterParagraph.matchType(paragraph) ||
-      !afterParagraph.matchType(list)
+      !list.contentMatch.matchType(item)
     )
-      fail("List items require paragraph-first block content with nested lists")
+      fail("List bindings require non-atomic block containers accepting their bound items")
   }
   assertKnownNodeAttributes(type(schema, b.orderedList), {
     [b.orderAttribute ?? "order"]: undefined,
@@ -108,14 +92,9 @@ function validate(schema: Schema, b: ListBindings) {
 }
 function checkNode(node: Node, b: ListBindings) {
   if (kinds(b).includes(node.type.name)) {
-    if (
-      !node.childCount ||
-      children(node).some((child) => child.type.name !== itemName(b, node.type.name))
-    )
-      fail("Invalid list items")
+    if (children(node).some((child) => !child.isBlock)) fail("List children must be blocks")
   } else if (node.type.name === b.listItem || node.type.name === b.task?.item) {
-    if (node.firstChild?.type.name !== b.paragraph)
-      fail("List items must begin with the bound paragraph")
+    if (children(node).some((child) => !child.isBlock)) fail("List item content must be blocks")
     if (node.type.name === b.task?.item && typeof node.attrs[b.task.checked] !== "boolean")
       fail("Task checked state must be boolean")
   }
@@ -153,8 +132,7 @@ function scoped(context: NodeOperationContext, selector?: SiblingRangeSelector, 
       fail("Range must contain non-isolating nodes below the root")
     const point = context.state.doc.resolve(node.from)
     for (let depth = 0; depth <= point.depth; depth++)
-      if (point.node(depth).isAtom || point.node(depth).type.spec.isolating)
-        fail("Cannot edit across opaque or isolating ancestors")
+      if (point.node(depth).isAtom) fail("Cannot edit across opaque ancestors")
   }
   return nodes
 }
@@ -218,7 +196,8 @@ function itemLocation(
 export function createWrapInListOperation(bindings: ListBindings = standardListBindings) {
   const b = snapshot(bindings)
   return defineNodeOperation({
-    description: "Wrap an inclusive sibling paragraph range in a registered standard list.",
+    description:
+      "Wrap an inclusive sibling block range through registered list/item creators; the schema decides accepted content.",
     input: z.strictObject({
       type: z.string().min(1),
       range: SiblingRangeSelectorSchema,
@@ -229,8 +208,7 @@ export function createWrapInListOperation(bindings: ListBindings = standardListB
       validate(context.state.schema, b)
       if (!kinds(b).includes(input.type)) fail("Destination must be a bound list kind")
       const selected = scoped(context, input.range)
-      if (selected.some((target) => target.node.type.name !== b.paragraph))
-        fail("Initial list wrapping requires bound paragraphs")
+      if (selected.some((target) => !target.node.isBlock)) fail("List wrapping requires blocks")
       const parent = context.state.doc.resolve(selected[0]!.from).parent
       const listType = type(context.state.schema, input.type),
         itemType = type(context.state.schema, itemName(b, input.type))
@@ -269,6 +247,12 @@ function containerOperations(b: ListBindings) {
       input: empty,
       execute(context) {
         listLocation(context, b)
+        if (
+          children(context.receiver.node).some(
+            (child) => child.type.name !== itemName(b, context.receiver.node.type.name),
+          )
+        )
+          fail("Unwrap requires bound item roles")
         return edit(
           context,
           context.receiver.from,
@@ -287,6 +271,8 @@ function containerOperations(b: ListBindings) {
       execute(context, input) {
         const point = listLocation(context, b),
           old = context.receiver.node
+        if (children(old).some((child) => child.type.name !== itemName(b, old.type.name)))
+          fail("Conversion requires bound item roles")
         if (!kinds(b).includes(input.type)) fail("Destination must be a bound list kind")
         if (input.type === old.type.name) fail("List already has the requested kind")
         const replacements = new Map<Node, Node>()
@@ -332,6 +318,8 @@ function itemOperations(b: ListBindings) {
       execute(context, { range, listArgs }) {
         const { selected, point, list, start, end } = itemLocation(context, b, range)
         if (!start) fail("The first item cannot be indented")
+        if (list.child(start - 1).type.name !== itemName(b, list.type.name))
+          fail("Indent requires a bound preceding item")
         const previous = list.child(start - 1),
           last = previous.lastChild
         const moved = selected.map((target) => target.node),
@@ -425,48 +413,94 @@ function itemOperations(b: ListBindings) {
     }),
     split: defineNodeOperation({
       description:
-        "Split the first paragraph at a semantic point; trailing blocks remain on the right.",
-      input: z.strictObject({ at, itemArgs: parts, paragraphArgs: parts }),
+        "Split a direct textblock at a semantic point; preceding blocks stay left and following blocks stay right.",
+      input: z.strictObject({ at, itemArgs: parts, paragraphArgs: parts, textblockArgs: parts }),
       execute(context, input) {
         const { point, list } = itemLocation(context, b)
-        const item = context.receiver.node,
-          paragraph = item.firstChild!
-        if (!paragraph.content.size) fail("Cannot split an empty first paragraph")
-        const paragraphFrom = context.receiver.from + 1
-        const paragraphTarget: ResolvedNode = {
-          node: paragraph,
-          position: paragraphFrom,
-          from: paragraphFrom,
-          to: paragraphFrom + paragraph.nodeSize,
-          contentFrom: paragraphFrom + 1,
-          contentTo: paragraphFrom + paragraph.nodeSize - 1,
-          path: [...context.receiver.path, 0],
-        }
-        const position =
-          "match" in input.at
-            ? (() => {
-                const found = resolveTextMatch(paragraphTarget, input.at.match)
-                return input.at.edge === "before" ? found.from : found.to
-              })()
-            : context.refs.point(input.at)
-        if (position < paragraphTarget.contentFrom! || position > paragraphTarget.contentTo!)
-          fail("Split point must be in the item's first paragraph")
-        const resolved = context.state.doc.resolve(position)
-        if (resolved.parent !== paragraph) fail("Split cannot enter an opaque inline node")
-        const offset = position - paragraphTarget.contentFrom!
-        const leftNodes = children(paragraph.cut(0, offset)),
-          rightNodes = children(paragraph.cut(offset))
+        if (Object.hasOwn(input, "paragraphArgs") && Object.hasOwn(input, "textblockArgs"))
+          fail("Provide paragraphArgs or textblockArgs, not both")
+        const item = context.receiver.node
+        const candidates: { target: ResolvedNode; index: number }[] = []
+        item.forEach((child, offset, index) => {
+          if (!child.isTextblock || child.isAtom || child.type.spec.isolating) return
+          const from = context.receiver.from + 1 + offset
+          candidates.push({
+            index,
+            target: {
+              node: child,
+              path: [...context.receiver.path, index],
+              position: from,
+              from,
+              to: from + child.nodeSize,
+              contentFrom: from + 1,
+              contentTo: from + child.nodeSize - 1,
+            },
+          })
+        })
+        let position: number
+        if ("match" in input.at) {
+          const selector = input.at
+          let remaining = selector.match.occurrence ?? 1
+          let found: number | undefined
+          for (const candidate of candidates) {
+            try {
+              const range = resolveTextMatch(candidate.target, {
+                ...selector.match,
+                occurrence: remaining,
+              })
+              found = selector.edge === "before" ? range.from : range.to
+            } catch (error) {
+              if (!(error instanceof ToolError) || error.code !== "match_not_found") throw error
+              // Count this block's qualifying matches without rescanning once per occurrence.
+              let low = 0,
+                high = remaining - 1
+              while (low < high) {
+                const middle = Math.ceil((low + high) / 2)
+                try {
+                  resolveTextMatch(candidate.target, { ...selector.match, occurrence: middle })
+                  low = middle
+                } catch (error) {
+                  if (!(error instanceof ToolError) || error.code !== "match_not_found") throw error
+                  high = middle - 1
+                }
+              }
+              remaining -= low
+            }
+            if (found !== undefined) break
+          }
+          if (found === undefined)
+            throw new ToolError(
+              "match_not_found",
+              "The requested text occurrence was not found in a direct textblock",
+            )
+          position = found
+        } else position = context.refs.point(input.at)
+        const selected = candidates.find(
+          (candidate) =>
+            position >= candidate.target.contentFrom! && position <= candidate.target.contentTo!,
+        )
+        if (!selected) fail("Split point must be inside a direct non-atomic textblock")
+        const textblockTarget = selected.target,
+          textblock = textblockTarget.node
+        if (!textblock.content.size) fail("Cannot split an empty textblock")
+        if (context.state.doc.resolve(position).parent !== textblock)
+          fail("Split cannot enter an opaque inline node")
+        const textblockArgs = input.textblockArgs ?? input.paragraphArgs
+        const offset = position - textblockTarget.contentFrom!
+        const leftNodes = children(textblock.cut(0, offset)),
+          rightNodes = children(textblock.cut(offset))
         const left = make(
           context,
           item.type.name,
           input.itemArgs?.left,
           (parent) => [
+            ...children(item).slice(0, selected.index),
             make(
               context,
-              b.paragraph,
-              input.paragraphArgs?.left,
+              textblock.type.name,
+              textblockArgs?.left,
               leftNodes,
-              [paragraph],
+              [textblock],
               "list.split.left",
               parent,
             ),
@@ -482,14 +516,14 @@ function itemOperations(b: ListBindings) {
           (parent) => [
             make(
               context,
-              b.paragraph,
-              input.paragraphArgs?.right,
+              textblock.type.name,
+              textblockArgs?.right,
               rightNodes,
-              [paragraph],
+              [textblock],
               "list.split.right",
               parent,
             ),
-            ...children(item).slice(1),
+            ...children(item).slice(selected.index + 1),
           ],
           [item],
           "list.split.right",

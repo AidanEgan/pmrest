@@ -303,7 +303,7 @@ test("custom creators see restructuring context and can reject it", () => {
     }),
   ).toThrow()
 })
-test("flat or single-paragraph-only list models are rejected, while custom definitions remain opt-in", () => {
+test("missing list creators are rejected, while custom definitions remain opt-in", () => {
   const require = createRequire(import.meta.url),
     { Schema } = require("prosemirror-model")
   const schema = new Schema({

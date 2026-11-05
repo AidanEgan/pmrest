@@ -46,6 +46,14 @@ factories, geometry, row/column edits, and merged cells. Merged-cell merging/spl
 moved anchors, width vectors, creator customization, continuity, and CLI rollback are implemented. Consumers can omit supplied list families and register
 schema-specific behavior, including single-node lists, through existing core APIs.
 
+## Complete: generalized list content and nested tables — LT1
+
+List operations use schema-driven block content and support splitting any direct
+textblock. Nested tables use nearest-table targeting and independent geometry;
+outer edits preserve nested content and references. Custom creators, conservative
+reference invalidation, and atomic CLI batches remain in force. See the
+[list/table plan](list-and-table-tools.md#lt1-generalize-list-content-and-support-nested-tables-implemented).
+
 ## Earlier completed work
 
 - [Node and mark tools T1-T8](tool-extensions.md): inherited definitions,

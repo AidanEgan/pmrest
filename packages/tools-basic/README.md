@@ -290,7 +290,8 @@ document definition. There is no named-tool fallback.
 ## Lists
 
 Standard nested lists and optional task bindings are available from
-`@pmrest/tools-basic/lists`. See [list definitions and commands](LISTS.md) for
+`@pmrest/tools-basic/lists`. LT1 allows schema-defined item blocks and splitting
+any direct textblock. See [list definitions and commands](LISTS.md) for
 registration, `--range`, creator inputs, splitting, and reference semantics.
 
 ## Tables
@@ -298,5 +299,7 @@ registration, `--range`, creator inputs, splitting, and reference semantics.
 TB1 foundations are available from `@pmrest/tools-basic/tables`: explicit role
 bindings, registered creation, bounded unit-cell geometry, clearing, and header
 conversion. TB2 adds creator-controlled unit-cell row/column insertion/removal.
-TB3 adds merging/splitting and span-aware row/column edits.
+TB3 adds merging/splitting and span-aware row/column edits. LT1 supports nested
+tables when allowed by the host schema, with geometry and targeting scoped to
+the affected table.
 See [table definitions and commands](TABLES.md).

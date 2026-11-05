@@ -1,6 +1,6 @@
 # List and table tools
 
-Status: **L1-L3 and TB1-TB3 implemented**. This follows completed
+Status: **L1-L3, TB1-TB3, and LT1 implemented**. This follows completed
 [T1-T8](tool-extensions.md#implementation-milestones) and
 [single invocation model SI1-SI4](single-invocation-model.md).
 Standard list factories, optional task bindings, inclusive sibling ranges,
@@ -113,11 +113,11 @@ family. A shared binding object avoids assumptions in cross-type operations.
 Export individual factories; an array-producing convenience helper is only
 needed if it removes repeated configuration.
 
-The first supported shape is:
+The default shape is:
 
 - Bullet/ordered container: one or more bound list-item nodes.
-- Item: a bound paragraph first, followed by compatible blocks/nested lists,
-  equivalent to the usual `paragraph block*` model.
+- Default item: a bound paragraph first followed by blocks/nested lists. LT1 also
+  supports paragraph-only items, heading alternatives, and schema-defined blocks.
 - Ordered-list start: a bound attribute, conventionally `order`; the host owns
   its defaults and validation. List conversion does not silently reset an
   existing ordered start or merge independently numbered neighboring lists.
@@ -125,10 +125,11 @@ The first supported shape is:
   checked attribute. Tasks are not part of the standard schema-list module's
   three default types; do not infer task support from a node name.
 
-Validate the family against the actual runtime schema. Do not accept a flat-list
-schema, mixed item families, or a restrictive single-paragraph-only item shape
-under this initial contract. More models need explicit additional contracts.
-Custom names and extra host attributes/validators remain supported.
+Validate explicit family roles against the runtime schema. Flat single-node
+list models require consumer definitions; paragraph-only and mixed item-type
+schemas are supported. Check applicability per operation instead of requiring
+all schemas to permit nesting and multiple paragraphs. Custom names and host
+attributes/validators remain supported.
 
 Use the stock `prosemirror-schema-list` specs in compatibility fixtures where
 possible. Reuse upstream transform helpers only after checking their construction
@@ -142,24 +143,23 @@ through `defineNodeTool`. The selected blocks are explicit inputs; their first
 paragraph does not own the operation. Adding list definitions must not invisibly
 modify any registered definition, create duplicate bindings, or introduce a
 global bypass. Destination creators still control all new list/item construction.
-Initial wrapping accepts the bound paragraph blocks; a heading or atom that
-cannot satisfy the item's first-paragraph rule fails. Callers can explicitly
-convert it first where appropriate; wrapping does not silently change its type.
+Wrapping accepts sibling blocks through destination item/list creators and
+schema validation. No automatic type conversion or prerequisite filler is added.
 
 ### Operations
 
 The following list operations are implemented. Example argument
 objects are JSON-shaped handler inputs; they are not shell parsing syntax.
 
-| Receiver                         | Operation                                      | Contract                                                                                                                                                                                                                                                                          |
-| -------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Document or configured container | `wrapInList { type, args?, itemArgs?, range }` | Require explicit contiguous sibling blocks within the receiver's scope. Create one item per block and one requested list; preserve each original block. No implicit neighboring-list join.                                                                                        |
-| List container                   | `setKind { type, args?, itemArgs? }`           | Convert the whole list to another bound list kind through destination creators. Preserve item content and compatible attributes. Task conversion requires the optional task bindings.                                                                                             |
-| List container                   | `unwrap {}`                                    | Remove that container and its item wrappers; retain all contained blocks in order, including nested lists. Do not recursively flatten nested lists. Container/item attributes cease to apply; content-block attributes remain. Fail if the outer parent cannot accept the result. |
-| List item                        | `indent { range?, listArgs? }`                 | Move contiguous sibling items beneath their preceding sibling, retaining their contents and nested descendants. First-item indentation fails. Reuse a compatible nested list only when its type/attributes permit it; otherwise construct one through its creator.                |
-| Nested list item                 | `outdent { range?, listArgs? }`                | Move selected items out exactly one list level. Preserve reading order: an unselected trailing nested tail follows beneath the last outdented item when required. A top-level item fails; explicit `unwrap` handles leaving a top-level list.                                     |
-| List item                        | `split { at, itemArgs?, paragraphArgs? }`      | Split at a semantic point in its first paragraph. Preserve marks on copied text and retain trailing blocks/nested lists on the right. Empty-item splitting fails rather than implying an editor Enter-key action.                                                                 |
-| Optional task item               | `setChecked { checked }`                       | Explicitly set the bound boolean attribute; validate the full resulting attributes. No implicit toggles.                                                                                                                                                                          |
+| Receiver                         | Operation                                                 | Contract                                                                                                                                                                                                                                                                          |
+| -------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Document or configured container | `wrapInList { type, args?, itemArgs?, range }`            | Require explicit contiguous sibling blocks within the receiver's scope. Create one item per block and one requested list; preserve each original block. No implicit neighboring-list join.                                                                                        |
+| List container                   | `setKind { type, args?, itemArgs? }`                      | Convert the whole list to another bound list kind through destination creators. Preserve item content and compatible attributes. Task conversion requires the optional task bindings.                                                                                             |
+| List container                   | `unwrap {}`                                               | Remove that container and its item wrappers; retain all contained blocks in order, including nested lists. Do not recursively flatten nested lists. Container/item attributes cease to apply; content-block attributes remain. Fail if the outer parent cannot accept the result. |
+| List item                        | `indent { range?, listArgs? }`                            | Move contiguous sibling items beneath their preceding sibling, retaining their contents and nested descendants. First-item indentation fails. Reuse a compatible nested list only when its type/attributes permit it; otherwise construct one through its creator.                |
+| Nested list item                 | `outdent { range?, listArgs? }`                           | Move selected items out exactly one list level. Preserve reading order: an unselected trailing nested tail follows beneath the last outdented item when required. A top-level item fails; explicit `unwrap` handles leaving a top-level list.                                     |
+| List item                        | `split { at, itemArgs?, textblockArgs?, paragraphArgs? }` | Split at a semantic point in any direct non-atomic textblock. Preserve marks on copied text and retain trailing blocks/nested lists on the right. Empty-item splitting fails rather than implying an editor Enter-key action.                                                     |
+| Optional task item               | `setChecked { checked }`                                  | Explicitly set the bound boolean attribute; validate the full resulting attributes. No implicit toggles.                                                                                                                                                                          |
 
 `range` is `{ from: { ref }, to: { ref } }`, with inclusive endpoints that
 must identify existing sibling nodes in document order. Include every sibling
@@ -180,7 +180,7 @@ that owns the operation; the range selects the nodes it acts on.
 and may have custom schemas. For wrapping and cross-family conversion, `itemArgs` is an optional array with
 one input per source block/item, allowing distinct required identities. Conversion
 that reuses existing item types rejects `itemArgs`. For splitting, `itemArgs` and
-`paragraphArgs` are optional `{ left?, right? }` creation inputs. No generic
+`textblockArgs` (`paragraphArgs` alias) are optional `{ left?, right? }` creation inputs. No generic
 `attrs` format is imposed on custom creators. Never duplicate identity attributes across newly created split parts by
 blindly cloning all source attributes.
 
@@ -224,8 +224,8 @@ and preserve other JSON values losslessly. Nested fields are untouched. Raw
 changes the receiver nor installs operations; unfamiliar operations remain
 validated by their registered handlers. The syntax supplies endpoints, not a universal sibling interpretation. Table rectangles share it; text-match selection remains a separate argument.
 
-For `split`, `at` is either an existing node/edge selector within that first
-paragraph or `{ match: { text, occurrence?, before?, after? }, edge: "before" | "after" }`.
+For `split`, `at` is either an existing node/edge selector within a direct non-atomic
+textblock or `{ match: { text, occurrence?, before?, after? }, edge: "before" | "after" }`.
 Reuse exact text matching; refuse cross-atom matches and points outside the
 receiver. Start/end splitting creates required empty content through its creator.
 Left/right attributes come from per-part inputs and creator defaults; custom
@@ -380,7 +380,7 @@ that cannot prove continuity must fail later references conservatively.
 
 ## Implementation milestones
 
-These IDs are separate from completed T1-T8 and SI1-SI4. **L1-L3 and TB1-TB3 are complete.** The list tests cover default/renamed schemas,
+These IDs are separate from completed T1-T8 and SI1-SI4. **L1-L3, TB1-TB3, and LT1 are complete.** The list tests cover default/renamed schemas,
 stock schema-list specs, ESM/CommonJS hosts, custom/disabled creators, marked
 atoms, ranges, task state, continuity, and real CLI rollback.
 
@@ -392,6 +392,7 @@ atoms, ranges, task state, continuity, and real CLI rollback.
 | TB1 | Table family, complete creation, geometry checks, cell/header editing     | Registered table/row/cell/header creators, renamed roles, restrictive cell content, protected geometry fields, malformed/bounded geometry, ordinary content editing, and custom validators work without plugins.                                                                                                                                                                                                                                                                                    |
 | TB2 | Unit-cell row and column editing                                          | Relative insertion/removal works through the real CLI; survivors retain references, explicit deletions remove only selected content, final-row/column rejections roll back atomically. TB3 extends these operations to spans.                                                                                                                                                                                                                                                                       |
 | TB3 | Merged cells and span-aware row/column editing                            | Shared `--range`/`args.range` syntax, either corner order, wrong-table/role and equal-endpoint rejection, closed rectangles, content-preserving merge, explicit split semantics, width updates, crossing-span insertion/deletion, moved anchors, custom creators, and reference continuity/ambiguity all pass multi-command rollback tests.                                                                                                                                                         |
+| LT1 | Generalize list content and support nested tables                         | Schema-valid content is preserved without blanket paragraph/nesting restrictions; list applicability is checked per operation; nested-table creation, nearest-table targeting, geometry isolation, reference continuity, custom creators, and real CLI rollback pass the acceptance checks below.                                                                                                                                                                                                   |
 
 L2/L3 depend on L1 and proceed in order. TB2/TB3 depend on TB1 and proceed in
 order. The table series can proceed independently of list implementation; L1-L3 and TB1-TB3 are complete. Each milestone must be useful on its
@@ -419,9 +420,8 @@ column resizing, copy/paste handling, sort/reorder operations, formulas, HTML or
 Markdown import/export, persistence, collaboration rebasing, history, and a
 general policy/permission framework are not completion requirements here.
 
-Nested tables and schemas with multiple competing table families are not
-initially supported; reject ambiguous targets rather than selecting a family
-through a global role cache. Support requires a separate explicit contract.
+LT1 supports nested tables when the host schema permits them. Automatic selection among competing table families remains
+outside scope: operations use their explicitly registered bindings.
 
 ### TB3 completion notes
 
@@ -434,3 +434,119 @@ and exact concatenated block children. Geometry is owned by the operation and
 validated after normalization; ordinary attributes come from the creator.
 
 See the table guide and `table-spans` unit/CLI tests for executable examples.
+
+
+## LT1: Generalize list content and support nested tables (implemented)
+
+Depends on completed L1-L3 and TB1-TB3. The goal is for supplied list/table
+operations to respect the host schema and registered creators without enforcing
+unrelated content restrictions. Existing default schemas, command names,
+reference syntax, and transaction/batch behavior remain supported. This milestone
+supersedes the original paragraph-first and nested-table exclusions;
+the schema-driven behavior below is now implemented.
+
+### List content and operation applicability
+
+- Separate family binding checks from operation applicability. Keep explicit
+  list/item bindings, type identity, attribute validation, and schema checks.
+  Do not require every compatible item schema to support multiple paragraphs,
+  nested lists, or only one possible first block merely to use supplied tools.
+  Support paragraph-only items, heading-or-paragraph starts, and general block
+  content where the runtime schema permits them. The configured paragraph
+  binding remains available for explicit default content construction.
+- Creation, conversion, unwrapping, and movement preserve existing item content
+  exactly: headings, paragraphs, blockquotes, tables, nested lists, marks, and
+  atoms. Do not recursively interpret ordinary descendant blocks as list items.
+  A command that needs unsupported structure must fail on that invocation;
+  unrelated valid operations must remain available for that schema/document.
+- `wrapInList` keeps one selected sibling block per new item, but removes the
+  paragraph-name gate. Pass the exact selected block through the registered
+  item creator and validate the resulting item/list against the schema. A
+  heading can be wrapped when accepted; a paragraph-first schema can reject it.
+  Do not convert blocks or insert prerequisite paragraphs implicitly.
+- `indent`/`outdent` preserve arbitrary item blocks and nested descendants.
+  A schema forbidding nested lists may still support creation, wrapping,
+  conversion, and unwrapping; indentation fails when it cannot produce a valid
+  structure. Mixed item-type schemas must not be rejected solely because they
+  admit additional types. Keep unrelated children intact; reject an operation
+  selecting unsupported roles or requiring an unspecified destination binding.
+  Do not infer item roles from names or install a new automatic role registry.
+- Generalize item `split` to a semantic point in any direct, non-atomic textblock
+  child, using that child's actual registered creator rather than always the
+  paragraph creator. Retain preceding blocks on the left and following blocks
+  on the right, splitting only the selected textblock. Nested list items and
+  opaque atoms are separate scopes. Text-match selectors search eligible direct
+  textblocks in document order, retain occurrence/context semantics, and never
+  match across block/atom boundaries. Existing first-paragraph calls still work.
+- Document the split input for per-side textblock creation arguments, preserving
+  compatibility with existing `paragraphArgs` calls (reject conflicting aliases
+  if a general `textblockArgs` name is introduced). Empty split parts use the
+  actual textblock's creator. Required wrapper/content constraints must be met
+  by explicit creator inputs; do not invent filler or duplicate identity attrs.
+  Preserve conservative invalidation for split item/text occurrences.
+
+### Nested tables and opaque cell content
+
+- Remove blanket bans on creating a table inside a cell or another block inside
+  a cell. The host schema and destination creator decide placement. Preserve
+  ordinary block-content requirements and explicit row/cell roles.
+- Outer-table geometry validation examines that table's direct rows and cells.
+  Treat nested tables as cell content, not as extra outer rows/columns or a
+  reason to reject unrelated edits. Validate nested tables independently when
+  a supplied operation creates or edits them; do not recursively repair or
+  reject untouched nested geometry during an outer-table operation.
+- Resolve cell/row operations to their nearest enclosing bound table occurrence.
+  Targeting an inner table must not select or mutate its outer table. Table-level
+  operations act on their explicit receiver. Keep root-table support and reject
+  incompatible explicit bindings instead of falling back to an outer family.
+- Merge endpoints must be direct cells of the same receiver table; reject mixed
+  outer/inner endpoints and endpoints from separate nested tables. Labels and
+  object identity alone cannot establish table membership.
+- Outer merge, split, row/column edits, and header conversion carry nested tables
+  intact wherever content survives. Splitting retains nested content at top-left.
+  Explicit clearing/deletion removes nested content like any other content.
+  Inner-table edits preserve outer geometry and unrelated content.
+- Preserve uniquely provable references to nested tables, their descendants,
+  and marks during outer edits. New nodes require readback; deleted/ambiguous
+  occurrences fail. Keep atom/isolating boundaries, geometry limits per affected
+  table, registered creators, runtime validators, and atomic rollback.
+
+### Acceptance checks and completion
+
+1. Add list fixtures for paragraph-only items, heading/paragraph alternatives,
+   and items containing multiple block types. Demonstrate successful supported
+   operations alongside schema-driven rejection of incompatible wrapping,
+   indentation, conversion, and split results. Verify exact content order,
+   attributes, marked atoms, creator overrides, and reference behavior.
+2. Add nested-table fixtures with paragraphs, blockquotes, lists, and multiple
+   inner tables. Cover direct and wrapped nesting, default/renamed bindings,
+   CommonJS hosts, and custom document roots. Verify inner operations target
+   the nearest table and outer edits preserve nested content and geometry.
+3. Reproduce the prior excessive rejections: insert a row beside an unrelated
+   nested-table cell; patch an ordinary attribute on another cell; edit a row
+   inside the inner table; create a nested table at a schema-valid insertion
+   point. Each succeeds when permitted by schema/creators.
+4. Cover rejected mixed-table ranges, malformed geometry in the affected table,
+   unrelated nested content, disabled/custom creators, restrictive schemas,
+   explicit deletion/clearing, moved anchors, widths, and shared-node ambiguity.
+   Verify surviving inner references remain usable after an outer edit within
+   a batch, and a later failed call causes no host dispatch or saved changes.
+5. Exercise representative generalized list and nested-table commands through
+   the real server/CLI, including operation discovery, `--range`, optional/stale
+   snapshots, route prefixes, and exact readback. Retain L1-L3/TB1-TB3 regressions.
+6. Update discovery descriptions, list/table guides, examples, and this plan's
+   historical restrictions/completion notes together. Pass `npm run check`,
+   `npm run vet:go`, and `npm run build` before marking LT1 complete.
+
+Generic `convertTo`, image/hard-break/horizontal-rule defaults, and core's tool
+registration model are unchanged by LT1. Consumers continue to override or
+disable operations on their own definitions. A ProseKit flat-list adapter,
+automatic arbitrary item/family inference, and a general policy system remain
+outside this milestone.
+
+
+LT1 completion: generalized list/schema fixtures and nested-table unit/CLI tests
+cover paragraph-only and heterogeneous blocks, later-textblock split/matching,
+creator overrides, aliases, mixed roles, nearest-table targeting, nested content
+and references, malformed affected geometry, CJS/root-table hosts, prefixes,
+snapshots, and atomic rollback. See the updated list/table guides for arguments.

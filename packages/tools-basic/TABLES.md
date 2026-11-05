@@ -175,7 +175,7 @@ All existing table size limits also apply to insertion before creators run.
 rows**, **1,000 columns**, and **10,000 total slots**. Spans must be positive bounded integers; `colwidth` is null or a vector of
 finite nonnegative numbers matching the colspan. Rows have equal logical widths
 and may contain no own cells when fully covered by earlier rowspans. Cells require nonempty ordinary block
-content. Wrong roles, nested tables, invalid spans/widths, and exceeded limits
+content. Wrong direct row/cell roles, invalid spans/widths, and exceeded limits
 fail before allocating a logical table map. Runtime schema validators also run.
 
 Creation and supplied cell/attribute operations validate affected table geometry
@@ -244,3 +244,33 @@ identities. Custom widths must agree across the finished table.
 All operations stage atomically and validate geometry after each call. Surviving
 unique references remain usable; deleted or ambiguous references fail. Newly
 generated cells require readback. Snapshot IDs remain optional preconditions.
+
+
+## Nested tables (LT1)
+
+A cell can contain tables, lists, blockquotes, and other blocks when allowed by
+its schema. Create a nested table with the usual registered relative creation:
+
+```sh
+pmrest run insertAfter --ref '@n4' --type table --args '{"rows":1,"columns":2}'
+```
+
+Here `@n4` could be a paragraph inside a cell or a blockquote in a cell. The
+insertion parent must accept the table, and all destination creators still run.
+Opaque ancestors remain protected.
+
+Row/cell operations choose the nearest enclosing table occurrence using their
+registered bindings. A table operation uses its explicit receiver. Merge ranges
+must identify direct cells in that same table; outer/inner and separate-inner
+ranges fail. Geometry checks inspect only the affected table's own rows/cells.
+Nested tables are ordinary content, so unrelated malformed nested geometry does
+not block an outer edit; targeting that nested table validates its geometry.
+Schema attribute/content validators still apply to the finished document.
+
+Outer merge/split, row/column changes, and header conversion preserve nested
+content where its owning footprint survives. Split retains all existing content
+in top-left. Explicit deletion/clearing removes nested content and invalidates
+its references. Surviving unique nested nodes and marks remain targetable during
+the same batch; ambiguous references fail conservatively. Inner edits leave
+outer geometry untouched. Default and renamed roles, CommonJS/root-table hosts,
+and real CLI rollback are covered by the LT1 tests.

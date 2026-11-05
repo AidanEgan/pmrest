@@ -35,10 +35,14 @@ const nodeTools = [
 `orderAttribute` (default `order`), and optional `task: { list, item, checked }`.
 Use the same binding values for all factories and operation helpers. Bindings
 are snapshotted. Default roles are `bullet_list`, `ordered_list`, `list_item`,
-and `paragraph`. Containers require one or more bound items; items must allow a
-paragraph first, additional blocks, and nested lists. Flat or single-paragraph-only
-models are rejected when creation/operations run. Host schema validators remain
-authoritative. Required content is never filled automatically.
+and `paragraph`. Bindings require non-atomic block list/item roles, and lists
+must accept their configured item type. The host schema decides item contents:
+paragraph-only items, heading/paragraph alternatives, and general block content
+are supported. A schema need not support nesting to use unrelated operations.
+The paragraph binding names the configured default textblock; splitting uses the
+actual selected textblock's creator. Required content is never filled automatically.
+Flat single-node list models still need a consumer definition.
+
 
 For task support explicitly register both `createTaskListTool(bindings)` and
 `createTaskItemTool(bindings)` and supply their schema types. Checked values are
@@ -64,16 +68,16 @@ Examples are independent; select current labels from readback between requests.
 Snapshots are optional preconditions. `get operations --ref REF` describes the
 actual receiver's available operations and schemas.
 
-| Receiver                      | Operation and arguments                        | Behavior                                                                                                                                                                                                        |
-| ----------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Document/configured container | `wrapInList { type, range, args?, itemArgs? }` | Required inclusive sibling paragraph range within the receiver. Create one item per paragraph, then the requested list. No neighboring-list joins.                                                              |
-| List                          | `setKind { type, args?, itemArgs? }`           | Convert to another bound kind through its creator. Reuse unchanged item types; convert differing item types through their creators. Same-kind requests fail.                                                    |
-| List                          | `unwrap {}`                                    | Remove list/item wrappers, keeping their blocks in order. Retain nested lists. Parent schema must accept the result.                                                                                            |
-| Item                          | `indent { range?, listArgs? }`                 | Move the receiver and optional contiguous following items beneath their preceding sibling. First-item indentation fails. Reuse only a final nested list with matching type/attributes and no explicit listArgs. |
-| Nested item                   | `outdent { range?, listArgs? }`                | Move out exactly one level. Outer and nested item families must agree; top-level outdent fails. Trailing nested items and following host blocks follow beneath the last moved item in reading order.            |
-| Item                          | `split { at, itemArgs?, paragraphArgs? }`      | Split its nonempty first paragraph; preserve marked inline content and put trailing blocks/nested lists on the right. Edges may create empty paragraphs through their creators.                                 |
-| Task item                     | `setChecked { checked }`                       | Explicitly set and validate the bound boolean value.                                                                                                                                                            |
-| List/item                     | `remove {}`                                    | Exact removal. Deleting the final item fails rather than creating filler or removing its list.                                                                                                                  |
+| Receiver                      | Operation and arguments                                   | Behavior                                                                                                                                                                                                        |
+| ----------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Document/configured container | `wrapInList { type, range, args?, itemArgs? }`            | Required inclusive sibling block range within the receiver. Create one item per block through the registered creators. No neighboring-list joins.                                                               |
+| List                          | `setKind { type, args?, itemArgs? }`                      | Convert to another bound kind through its creator. Reuse unchanged item types; convert differing item types through their creators. Same-kind requests fail.                                                    |
+| List                          | `unwrap {}`                                               | Remove list/item wrappers, keeping their blocks in order. Retain nested lists. Parent schema must accept the result.                                                                                            |
+| Item                          | `indent { range?, listArgs? }`                            | Move the receiver and optional contiguous following items beneath their preceding sibling. First-item indentation fails. Reuse only a final nested list with matching type/attributes and no explicit listArgs. |
+| Nested item                   | `outdent { range?, listArgs? }`                           | Move out exactly one level. Outer and nested item families must agree; top-level outdent fails. Trailing nested items and following host blocks follow beneath the last moved item in reading order.            |
+| Item                          | `split { at, itemArgs?, textblockArgs?, paragraphArgs? }` | Split a nonempty direct textblock; preceding blocks remain left and following blocks remain right. Empty parts use that textblock’s creator.                                                                    |
+| Task item                     | `setChecked { checked }`                                  | Explicitly set and validate the bound boolean value.                                                                                                                                                            |
+| List/item                     | `remove {}`                                               | Exact removal. Deleting the final item fails rather than creating filler or removing its list.                                                                                                                  |
 
 `range` is `{ from: { ref }, to: { ref } }`. Endpoints are inclusive, ordered,
 and share one immediate parent. Equal endpoints select one node. Label numbers
@@ -91,17 +95,28 @@ when conversion reuses existing item types. This allows distinct required IDs
 without cloning identity attributes. `listArgs` goes to any newly required nested
 or trailing list creator; existing wrappers keep their attributes.
 
-`split.at` accepts a node/edge selector within the first paragraph or
+`split.at` accepts a node/edge selector inside any direct non-atomic,
+non-isolating textblock, or
 `{ match: { text, occurrence?, before?, after? }, edge: "before" | "after" }`.
-Matches never cross atoms. Split creation arguments are optional
-`itemArgs: { left?, right? }` and `paragraphArgs: { left?, right? }`. New parts
-use their creators' defaults or explicit per-part inputs. Custom creators can
-retain selected original attributes using the restructuring context; generic
-splitting does not blindly duplicate source IDs or checked states.
+Matching searches eligible direct textblocks in document order, skipping nested
+items and opaque atoms. Matches never cross blocks or atoms. Split creation
+arguments are optional `itemArgs: { left?, right? }` and
+`textblockArgs: { left?, right? }`. `paragraphArgs` remains an alias for
+`textblockArgs`; providing both fails. Register the selected textblock's creator
+(e.g. a heading creator when splitting a heading). Both resulting items must
+satisfy the schema; no prerequisite paragraph or other filler is invented.
+
+Custom creators can retain selected original attributes using the restructuring
+context; generic splitting does not duplicate source IDs or checked states.
+Mixed item-type schemas are permitted, and unrelated children survive moves.
+Whole-list conversion/unwrapping requires bound item roles; commands selecting
+unsupported roles fail instead of inferring a role or silently changing content.
+List operations may run within a table cell or other isolating container, but
+cannot select isolating wrappers themselves or enter opaque ancestors.
 
 ## Custom creators and continuity
 
-Every new list/item/paragraph is constructed through its registered creator.
+Every new list/item/textblock is constructed through its registered creator.
 Disabled creators and custom validators apply to implicit generated parts too.
 `NodeCreationContext.source` adds `{ kind: "restructure", operation, originals,
 nodes }`. Operations use `list.wrap`, `list.convert`, `list.indent`,
@@ -126,5 +141,5 @@ owner and an equal surviving mark. Split or type-changed wrappers invalidate;
 new nodes receive labels on readback. A later batch failure discards everything
 without host dispatch. Host plugins/publication remain the host's responsibility.
 
-Tables, partial top-level item extraction, and keyboard/Enter behavior are
-separate work. See the [plan](../../docs/list-and-table-tools.md).
+Tables may be preserved as ordinary item content. Partial top-level item
+extraction and keyboard/Enter behavior remain separate work. See the [plan](../../docs/list-and-table-tools.md).

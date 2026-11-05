@@ -200,3 +200,8 @@ prefixes, snapshots, and custom row creators.
 merge/split, reversed/invalid rectangles, crossing spans, moved anchors, widths,
 custom/disabled creators, marked atoms, ambiguous references, CommonJS/root-table
 hosts, real CLI range syntax, snapshots, and failed-batch rollback.
+
+LT1 uses `fixtures/generalized.ts`, `unit/generalized-lists.test.ts`,
+`unit/nested-tables.test.ts`, and `integration/generalized-cli.test.ts` for
+schema-driven list content, later-textblock splitting, nested geometry isolation,
+creator rules, surviving/deleted references, custom roots/CJS, and CLI rollback.

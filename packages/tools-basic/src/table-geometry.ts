@@ -48,10 +48,8 @@ export function validateCell(cell: Node, b: TableBindings): void {
     invalid("Invalid cell width vector")
   if (!cell.childCount) invalid("Cells require nonempty block content")
   cell.forEach((block) => {
-    if (!block.isBlock || block.type.spec.tableRole) invalid("Cells require ordinary block content")
-    block.descendants((node) => {
-      if (node.type.spec.tableRole) invalid("Nested tables are unsupported")
-    })
+    if (!block.isBlock || (block.type.spec.tableRole && block.type.spec.tableRole !== "table"))
+      invalid("Cells require block content, not bare rows or cells")
   })
   check(cell)
 }

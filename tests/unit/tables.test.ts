@@ -153,7 +153,7 @@ test("geometry patches and invalid runtime attributes fail with no dispatch", ()
     JSON.parse('{"__proto__":{"kept":true},"nested":[null,true]}'),
   )
 })
-test("malformed, spanning, nested, and oversized tables remain readable but reject supplied edits", () => {
+test("malformed and oversized tables remain readable but reject supplied edits", () => {
   const f = tableFixture()
   const malformed = [
     f.table(f.row(f.cell()), f.row(f.cell(), f.cell())),
@@ -161,7 +161,6 @@ test("malformed, spanning, nested, and oversized tables remain readable but reje
     f.table(f.row(f.schema.node(f.b.cell, { rowspan: 2 }, f.p()))),
     f.table(f.row(f.schema.node(f.b.cell, { colspan: 100000000 }, f.p()))),
     f.table(f.row(f.schema.node(f.b.cell, { colwidth: [-1] }, f.p()))),
-    f.table(f.row(f.cell(f.table(f.row(f.cell()))))),
   ]
   for (const table of malformed) {
     const h = setup(f, f.doc(f.p(), table)),
@@ -442,22 +441,15 @@ test("ESM tools work with CommonJS schema/state hosts", () => {
   expect(state.doc.lastChild!.firstChild!.firstChild!.type.name).toBe(f.b.header)
 })
 
-test("table insertion inside an existing cell is rejected without affecting ordinary content edits", () => {
-  const f = tableFixture()
-  const document = f.doc(f.table(f.row(f.cell())))
-  const h = setup(f, document),
-    before = h.core.read()
-  expect(() =>
-    h.run({
-      target: "@n4",
-      operation: "insertAfter",
-      args: { type: f.b.table, rows: 1, columns: 1 },
-    }),
-  ).toThrow(expect.objectContaining({ code: "not_applicable" }))
-  expect(h.core.read()).toEqual(before)
+test("table insertion inside an existing cell follows the host schema", () => {
+  const f = tableFixture(),
+    h = setup(f, f.doc(f.table(f.row(f.cell()))))
+  h.run({ target: "@n4", operation: "insertAfter", args: { type: f.b.table, rows: 1, columns: 1 } })
+  expect(h.state().doc.firstChild!.firstChild!.firstChild!.child(1).type.name).toBe(f.b.table)
   h.run({ target: "@n4", operation: "insertText", args: { edge: "start", text: "Allowed" } })
   expect(h.state().doc.textContent).toBe("Allowed")
 })
+
 test("clear removes old content references but preserves the cell across staged edits", () => {
   const f = tableFixture()
   const document = f.doc(f.table(f.row(f.cell(f.p("Old")))))
