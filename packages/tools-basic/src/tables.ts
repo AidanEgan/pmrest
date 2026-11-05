@@ -108,7 +108,12 @@ function construct(
       "invalid_creation_location",
       `Expected a ${expectedParent} parent for ${context.type.name}`,
     )
+  const peer =
+    context.source?.kind === "restructure" && context.source.operation === "table.insert.row.cell"
+      ? context.source.originals[0]
+      : undefined
   const attrs = {
+    ...(peer ? { colwidth: peer.attrs.colwidth } : {}),
     ...(context.source?.kind === "convert" ? context.source.node.attrs : {}),
     ...(args.attrs ?? {}),
   }
@@ -161,7 +166,7 @@ const tableInput = z.strictObject({
 type TableInput = z.infer<typeof tableInput>
 
 function createCellContent(
-  context: NodeCreationContext,
+  context: Pick<NodeCreationContext, "createNode">,
   b: TableBindings,
   args: unknown,
   cell: Node,
@@ -172,31 +177,34 @@ function createCellContent(
 }
 
 function createCell(
-  context: NodeCreationContext,
+  context: Pick<NodeCreationContext, "createNode">,
   b: TableBindings,
   name: string,
   args: unknown,
   contentArgs: unknown,
   row: Node,
+  peer?: Node,
 ) {
   return context.createNode(name, args === undefined ? {} : args, {
     parent: row,
     position: null,
     source: {
       kind: "restructure",
-      operation: "table.create.cell",
-      originals: [],
+      operation: peer ? "table.insert.row.cell" : "table.create.cell",
+      originals: peer ? [peer] : [],
       nodes: (cell) => createCellContent(context, b, contentArgs, cell),
     },
   })
 }
 
 function createCells(
-  context: NodeCreationContext,
+  context: Pick<NodeCreationContext, "createNode">,
   b: TableBindings,
   input: TableInput,
   rowIndex: number,
   row: Node,
+  cellTypes?: readonly string[],
+  peers?: readonly Node[],
 ) {
   const name = input.headerRow && rowIndex === 0 ? b.header! : b.cell
   const cells: Node[] = []
@@ -205,10 +213,11 @@ function createCells(
       createCell(
         context,
         b,
-        name,
+        cellTypes?.[column] ?? name,
         input.cellArgs?.[rowIndex]?.[column],
         input.contentArgs?.[rowIndex]?.[column],
         row,
+        peers?.[column],
       ),
     )
   }
@@ -216,11 +225,13 @@ function createCells(
 }
 
 function createRow(
-  context: NodeCreationContext,
+  context: Pick<NodeCreationContext, "createNode">,
   b: TableBindings,
   input: TableInput,
   rowIndex: number,
   table: Node,
+  cellTypes?: readonly string[],
+  peers?: readonly Node[],
 ) {
   const args = input.rowArgs?.[rowIndex]
   return context.createNode(b.row, args === undefined ? {} : args, {
@@ -230,7 +241,7 @@ function createRow(
       kind: "restructure",
       operation: "table.create.row",
       originals: [],
-      nodes: (row) => createCells(context, b, input, rowIndex, row),
+      nodes: (row) => createCells(context, b, input, rowIndex, row, cellTypes, peers),
     },
   })
 }
@@ -396,6 +407,183 @@ function cellOperations(b: TableBindings) {
     }),
   }
 }
+
+const insertionInput = z.strictObject({
+  args: optionalInput.describe(
+    "Creation input for the new row, or shared defaults for new column cells.",
+  ),
+  cellArgs: z
+    .array(z.unknown())
+    .optional()
+    .describe("Per-cell creation inputs, in document order."),
+  contentArgs: z
+    .array(z.unknown())
+    .optional()
+    .describe("Per-cell block creation inputs, in document order."),
+  cellTypes: z
+    .array(z.string().min(1))
+    .optional()
+    .describe(
+      "Explicit bound cell/header types, one per generated cell; defaults to ordinary cells.",
+    ),
+})
+type InsertionInput = z.infer<typeof insertionInput>
+type ColumnMode = "before" | "after" | "delete"
+
+function insertionArguments(input: InsertionInput, b: TableBindings, count: number) {
+  for (const values of [input.cellArgs, input.contentArgs, input.cellTypes])
+    if (values && values.length !== count)
+      fail("invalid_arguments", "Inputs must contain one entry per generated cell")
+  if (input.cellTypes?.some((name) => name !== b.cell && name !== b.header))
+    fail("invalid_arguments", "Cell types must be the bound ordinary or header type")
+}
+function structuralEdit(
+  context: NodeOperationContext,
+  b: TableBindings,
+  update: (table: Node, replacements: Map<Node, Node>) => readonly Node[],
+) {
+  const table = containingTable(context, b)
+  const point = context.state.doc.resolve(context.receiver.from)
+  let depth = point.depth
+  while (depth > 0 && point.node(depth) !== table) depth--
+  if (point.node(depth) !== table) fail("not_applicable", "Expected an enclosing table")
+  const replacements = new Map<Node, Node>()
+  const next = table.copy(Fragment.fromArray([...update(table, replacements)]))
+  validateTable(next, b)
+  replacements.set(table, next)
+  const from = depth === 0 ? 0 : point.before(depth)
+  const to = depth === 0 ? table.content.size : from + table.nodeSize
+  const content = depth === 0 ? next.content : Fragment.from(next)
+  const tr = context.state.tr
+  const result = tr.maybeStep(new ReplaceStep(from, to, new Slice(content, 0, 0)))
+  if (result.failed) fail("invalid_placement", result.failed)
+  return { transaction: tr, referenceEffects: context.refs.preserve(tr.doc, replacements) }
+}
+function rowIndex(context: NodeOperationContext, table: Node) {
+  const point = context.state.doc.resolve(context.receiver.from)
+  if (point.parent !== table) fail("not_applicable", "Expected a direct row receiver")
+  return point.index()
+}
+function insertRow(
+  context: NodeOperationContext,
+  b: TableBindings,
+  input: InsertionInput,
+  after: boolean,
+) {
+  return structuralEdit(context, b, (table) => {
+    const rows = childNodes(table),
+      index = rowIndex(context, table)
+    const columns = table.firstChild!.childCount
+    insertionArguments(input, b, columns)
+    if (rows.length >= tableLimits.rows || (rows.length + 1) * columns > tableLimits.slots)
+      fail("invalid_table", "Table size limit exceeded")
+    const row = createRow(
+      context,
+      b,
+      {
+        rows: 1,
+        columns,
+        rowArgs: [input.args],
+        cellArgs: input.cellArgs ? [input.cellArgs] : undefined,
+        contentArgs: input.contentArgs ? [input.contentArgs] : undefined,
+      },
+      0,
+      table,
+      input.cellTypes,
+      childNodes(table.child(index)),
+    )
+    rows.splice(index + Number(after), 0, row)
+    return rows
+  })
+}
+function removeRow(context: NodeOperationContext, b: TableBindings) {
+  return structuralEdit(context, b, (table) => {
+    const rows = childNodes(table),
+      index = rowIndex(context, table)
+    if (rows.length === 1) fail("invalid_placement", "Cannot delete the final row")
+    rows.splice(index, 1)
+    return rows
+  })
+}
+function rowOperations(b: TableBindings) {
+  function insert(after: boolean) {
+    return defineNodeOperation({
+      description: "Insert a complete registered unit-cell row at this row boundary.",
+      input: insertionInput,
+      execute: (context, input) => insertRow(context, b, input, after),
+    })
+  }
+  return {
+    insertRowBefore: insert(false),
+    insertRowAfter: insert(true),
+    remove: defineNodeOperation({
+      description: "Delete this row; deleting the final row fails.",
+      input: z.strictObject({}),
+      execute: (context) => removeRow(context, b),
+    }),
+  }
+}
+function editColumn(
+  context: NodeOperationContext,
+  b: TableBindings,
+  mode: ColumnMode,
+  input: InsertionInput,
+) {
+  return structuralEdit(context, b, (table, replacements) => {
+    const point = context.state.doc.resolve(context.receiver.from)
+    const tableDepth = point.depth - 1
+    if (tableDepth < 0 || point.node(tableDepth) !== table)
+      fail("not_applicable", "Expected a direct cell receiver")
+    const column = point.index(),
+      width = table.firstChild!.childCount
+    if (mode === "delete" && width === 1)
+      fail("invalid_placement", "Cannot delete the final column")
+    if (
+      mode !== "delete" &&
+      (width >= tableLimits.columns || (width + 1) * table.childCount > tableLimits.slots)
+    )
+      fail("invalid_table", "Table size limit exceeded")
+    insertionArguments(input, b, table.childCount)
+    return childNodes(table).map((old, index) => {
+      const cells = childNodes(old)
+      if (mode === "delete") cells.splice(column, 1)
+      else {
+        const args = input.cellArgs?.[index] === undefined ? input.args : input.cellArgs[index]
+        const cell = createCell(
+          context,
+          b,
+          input.cellTypes?.[index] ?? b.cell,
+          args,
+          input.contentArgs?.[index],
+          old,
+        )
+        cells.splice(column + Number(mode === "after"), 0, cell)
+      }
+      const next = old.copy(Fragment.fromArray(cells))
+      replacements.set(old, next)
+      return next
+    })
+  })
+}
+function columnOperations(b: TableBindings) {
+  function insert(mode: "before" | "after") {
+    return defineNodeOperation({
+      description: "Insert a registered unit column at the anchored cell boundary.",
+      input: insertionInput,
+      execute: (context, input) => editColumn(context, b, mode, input),
+    })
+  }
+  return {
+    insertColumnBefore: insert("before"),
+    insertColumnAfter: insert("after"),
+    deleteColumn: defineNodeOperation({
+      description: "Delete the anchored unit column; deleting the final column fails.",
+      input: z.strictObject({}),
+      execute: (context) => editColumn(context, b, "delete", {}),
+    }),
+  }
+}
+
 export function createTableTool(bindings: TableBindings = standardTableBindings) {
   const b = snapshot(bindings)
   return defineNodeTool({
@@ -415,7 +603,7 @@ export function createTableRowTool(bindings: TableBindings = standardTableBindin
       input: rowInput,
       execute: (context, args) => construct(context, args, b, "row"),
     }),
-    operations: { ...disabled, setAttrs: attributeOperation(b, false) },
+    operations: { ...disabled, setAttrs: attributeOperation(b, false), ...rowOperations(b) },
   })
 }
 function cellTool(b: TableBindings, name: string, role: "cell" | "header_cell") {
@@ -427,7 +615,12 @@ function cellTool(b: TableBindings, name: string, role: "cell" | "header_cell") 
       input: cellInput,
       execute: (context, args) => construct(context, args, b, role),
     }),
-    operations: { ...disabled, setAttrs: attributeOperation(b, true), ...cellOperations(b) },
+    operations: {
+      ...disabled,
+      setAttrs: attributeOperation(b, true),
+      ...cellOperations(b),
+      ...columnOperations(b),
+    },
   })
 }
 export function createTableCellTool(bindings: TableBindings = standardTableBindings) {

@@ -47,7 +47,14 @@ for (const renamed of [false, true]) {
         JSON.parse(discovery.stdout)
           .tool.operations.map((op: { name: string }) => op.name)
           .sort(),
-      ).toEqual(["clear", "setAttrs", "setHeader"])
+      ).toEqual([
+        "clear",
+        "deleteColumn",
+        "insertColumnAfter",
+        "insertColumnBefore",
+        "setAttrs",
+        "setHeader",
+      ])
       view = await run("insertText", "--ref", paragraph.$ref, "--args", '{"edge":"end","text":"!"}')
       const beforeHeader = view.snapshot
       view = await run("setHeader", "--ref", cell.$ref, "--args", '{"enabled":true}')
@@ -86,7 +93,7 @@ for (const renamed of [false, true]) {
       for (const args of [
         ["appendChild", "--type", f.b.table, "--args", '{"rows":1000,"columns":1000}'],
         ["appendChild", "--type", f.b.table, "--args", '{"rows":1,"columns":0}'],
-        ["remove", "--ref", view.document.content[1].content[0].$ref],
+        ["remove", "--ref", view.document.content[1].content[0].content[0].$ref],
       ])
         expect((await harness.cli(["run", ...args])).exitCode).toBe(1)
       expect(JSON.parse((await harness.cli(["get"])).stdout)).toEqual(view)

@@ -1,14 +1,14 @@
 # List and table tools
 
-Status: **L1-L3 and TB1 implemented; TB2-TB3 planned**. This follows completed
+Status: **L1-L3 and TB1-TB2 implemented; TB3 planned**. This follows completed
 [T1-T8](tool-extensions.md#implementation-milestones) and
 [single invocation model SI1-SI4](single-invocation-model.md).
 Standard list factories, optional task bindings, inclusive sibling ranges,
 `--range`, and list operations are implemented. See the
 [list guide](../packages/tools-basic/LISTS.md) for the public API and examples.
 Table foundations TB1 are implemented in `@pmrest/tools-basic/tables`; see the
-[table guide](../packages/tools-basic/TABLES.md). Row/column editing (TB2) and
-merged cells (TB3) remain planned.
+[table guide](../packages/tools-basic/TABLES.md). Unit-cell row/column editing (TB2) is implemented. Merged cells and span-aware
+operations (TB3) remain planned.
 
 ## Decisions and compatibility
 
@@ -301,6 +301,27 @@ attributes chosen by custom creators. Header conversion uses the existing
 validators, disabled lifecycle overrides, exact expected documents, ESM/CommonJS
 hosts, and real CLI failures/rollback are covered by the TB1 tests.
 
+### Implemented TB2 inputs and continuity
+
+Row insertion accepts `args` for its row creator plus optional `cellArgs`,
+`contentArgs`, and `cellTypes` arrays, one per new cell in column order. Column
+insertion accepts the same arrays in row order, with `args` as shared cell input.
+An explicit `cellArgs` entry overrides shared column inputs. Cell types default
+to the bound ordinary type; headers require explicit configured types and their
+registered creators. No role is inferred from the anchor. Unknown roles and
+wrong array lengths fail. Missing creation inputs default to `{}`; explicit
+nulls and primitives remain available to custom creators.
+
+New row cells receive their corresponding anchor-row cell in `source.originals`
+with operation `table.insert.row.cell`; supplied creators preserve column widths
+without cloning ordinary attributes/identities. Existing row/cell/table wrappers
+retain attributes, and surviving nodes/marks retain uniquely provable references.
+Removed or ambiguous references fail rather than retargeting. All mutations
+validate the current unit-cell table before/after edits, enforce dimension/slot
+bounds before creation, and roll back a batch on a later failure. TB2 tests cover
+both insertion edges, row/column deletion, exact content, widths, role/creator
+customization, shared node occurrences, CJS hosts, and real CLI prefixes/errors.
+
 ### Reference selections and operations
 
 Rows are targeted by row references. Columns use a cell reference as an anchor;
@@ -314,7 +335,7 @@ selection or use the editor's current cell selection.
 | --------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Existing insertion receiver | Relative creation of `table`               | The table creator accepts bounded row/column counts and role-specific creation arguments, constructing every row, cell, and required content node through registered creators. Existing relative insertion commands remain the transport. |
 | Table                       | `remove {}`                                | Remove the entire table when the outer schema permits it.                                                                                                                                                                                 |
-| Row                         | `insertRowBefore` / `insertRowAfter`       | Create a full logical row at that boundary using registered row/cell/content creators. Finalize explicit per-role arguments in TB1.                                                                                                       |
+| Row                         | `insertRowBefore` / `insertRowAfter`       | Create a full logical row at that boundary using registered row/cell/content creators. TB2 accepts row `args` and per-cell `cellArgs`, `contentArgs`, and `cellTypes`.                                                                    |
 | Row                         | `remove {}`                                | Delete that logical row. Deleting the final row fails; callers can explicitly remove the whole table.                                                                                                                                     |
 | Cell                        | `insertColumnBefore` / `insertColumnAfter` | Create a full logical column at the anchored boundary, with registered cells/content in each uncovered row.                                                                                                                               |
 | Cell                        | `deleteColumn {}`                          | Delete the anchored logical column band. For a spanning anchor, the band is its full horizontal footprint. Deleting the last columns fails.                                                                                               |
@@ -362,8 +383,8 @@ that cannot prove continuity must fail later references conservatively.
 
 ## Implementation milestones
 
-These IDs are separate from completed T1-T8 and SI1-SI4. **L1-L3 and TB1 are complete;
-TB2-TB3 remain unimplemented.** The list tests cover default/renamed schemas,
+These IDs are separate from completed T1-T8 and SI1-SI4. **L1-L3 and TB1-TB2 are complete;
+TB3 remains unimplemented.** The list tests cover default/renamed schemas,
 stock schema-list specs, ESM/CommonJS hosts, custom/disabled creators, marked
 atoms, ranges, task state, continuity, and real CLI rollback.
 
@@ -377,7 +398,7 @@ atoms, ranges, task state, continuity, and real CLI rollback.
 | TB3 | Merged cells and span-aware row/column editing                            | Shared `--range`/`args.range` syntax, either corner order, wrong-table/role and equal-endpoint rejection, closed rectangles, content-preserving merge, explicit split semantics, width updates, crossing-span insertion/deletion, moved anchors, custom creators, and reference continuity/ambiguity all pass multi-command rollback tests.                                                                                                                                                         |
 
 L2/L3 depend on L1 and proceed in order. TB2/TB3 depend on TB1 and proceed in
-order. The table series can proceed independently of list implementation; L1-L3 and TB1 are complete, so TB2 is the next implementation milestone. Each milestone must be useful on its
+order. The table series can proceed independently of list implementation; L1-L3 and TB1-TB2 are complete, so TB3 is the next implementation milestone. Each milestone must be useful on its
 own and report its remaining limitations in discovery/docs.
 
 For every milestone, reuse Vitest, ProseMirror test-builder, and the existing

@@ -122,10 +122,10 @@ There is no OpenAPI/generated HTTP client. The packages are private at version
 0.0.0. Persistence, durable drafts, authentication, HTTPS hosting, and browser bridges
 remain future work. Standard nested list operations
 and optional task bindings are implemented in `@pmrest/tools-basic/lists`; see
-[the list guide](packages/tools-basic/LISTS.md). Table foundations (creation,
-validation, clearing, and header conversion) are implemented in
+[the list guide](packages/tools-basic/LISTS.md). Table foundations and unit-cell structure (creation, validation, clearing,
+header conversion, and row/column insertion/removal) are implemented in
 `@pmrest/tools-basic/tables`; see [the table guide](packages/tools-basic/TABLES.md).
-Row/column and merged-cell operations remain in the [plan](docs/list-and-table-tools.md).
+Merged-cell and span-aware operations remain in the [plan](docs/list-and-table-tools.md).
 
 ## Development
 

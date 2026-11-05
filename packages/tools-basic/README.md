@@ -297,5 +297,6 @@ registration, `--range`, creator inputs, splitting, and reference semantics.
 
 TB1 foundations are available from `@pmrest/tools-basic/tables`: explicit role
 bindings, registered creation, bounded unit-cell geometry, clearing, and header
-conversion. See [table definitions and commands](TABLES.md). Row/column and
-merged-cell operations remain planned.
+conversion. TB2 adds creator-controlled unit-cell row/column insertion/removal.
+See [table definitions and commands](TABLES.md). Merged-cell operations remain
+planned for TB3.

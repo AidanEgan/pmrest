@@ -188,3 +188,10 @@ cover TB1 creators, bounds before logical-grid allocation, malformed input,
 protected geometry, header conversion, content references, CJS hosts, and
 rollback. `integration/tables-cli.test.ts` exercises discovery and cell commands
 through the real CLI/server with alternate names and route prefixes.
+
+`unit/table-structure.test.ts` covers TB2 row/column insertion/removal, exact
+content and width preservation, explicit header types, creator inputs/overrides,
+limits, CJS/custom-root hosts, shared occurrences, surviving/removed references,
+and rollback. `integration/table-structure-cli.test.ts` exercises the six
+operations and failed batches through the real CLI with renamed schemas, route
+prefixes, snapshots, and custom row creators.

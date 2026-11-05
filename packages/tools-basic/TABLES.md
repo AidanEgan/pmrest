@@ -1,4 +1,4 @@
-# Table foundations (TB1)
+# Table tools (TB1–TB2)
 
 Import the opt-in family from `@pmrest/tools-basic/tables`. It targets the
 `prosemirror-tables` schema model without installing schemas, selections, or
@@ -101,12 +101,72 @@ pmrest run setAttrs --ref '@n3' --args '{"note":"Reviewed"}'
   expose validated ordinary attribute patches.
 - Whole-table `remove` remains available when the parent schema accepts exact
   deletion. It can remove malformed tables; deleting the document's only required
-  block fails. Row/cell removal and raw structural insertion/wrap/lift/conversion
-  are unavailable in TB1.
+  block fails. Row removal is available through TB2 below. Individual cell removal
+  and raw structural insertion/wrap/lift/conversion remain unavailable.
 
 Ordinary registered block/text/mark tools edit cell contents. They remain subject
 to schema validation. The host owns any broader policy for trusted custom
 transactions or indirect ancestor edits.
+
+## Row and column operations (TB2)
+
+Rows are targeted by their own references. Columns use a cell reference as an
+anchor: insertion is before its left edge or after its right edge; deletion
+removes that unit column from every row. There are no numeric row/column indexes
+in the command interface. All operations require a valid table without spans.
+
+```sh
+pmrest run insertRowBefore --ref '@n10'
+pmrest run insertRowAfter --ref '@n10' --args '{"contentArgs":[{"text":"A"},{"text":"B"}]}'
+pmrest run remove --ref '@n10'
+pmrest run insertColumnBefore --ref '@n12'
+pmrest run insertColumnAfter --ref '@n12' --args '{"args":{"attrs":{"note":"New column"}}}'
+pmrest run deleteColumn --ref '@n12'
+```
+
+These examples are independent: read current labels between requests. A `remove`
+receiver determines whether an entire table or just a row is deleted. Deleting
+the final row or final column fails; explicitly remove the table instead.
+Deletion removes only the selected row/column's contents and leaves other cells
+in document order. No filler or implicit table removal occurs.
+
+Both row/column insertion accept:
+
+| Field          | Meaning                                                                                                           |
+| -------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `args?`        | New **row** creator input for row insertion; shared new **cell** creator input for column insertion.              |
+| `cellArgs?`    | Per-cell creator inputs: one per existing column for row insertion, or one per existing row for column insertion. |
+| `contentArgs?` | The same per-cell ordering, passed to the bound content block creator.                                            |
+| `cellTypes?`   | The same per-cell ordering, explicitly choosing the bound ordinary/header cell type. Defaults to ordinary cells.  |
+
+Provided arrays must have exactly one entry per generated cell. Missing inputs
+use `{}`; explicit nulls/primitives pass through to custom creators. For column
+insertion, a `cellArgs` entry overrides shared `args`. For row insertion, `args`
+belongs only to the row creator, not its cells. Inputs reflect the current staged
+table dimensions, including earlier edits in the batch.
+
+Header types are explicit and must have registered creators. For example, a new
+column in a two-row table can use `cellTypes: ["table_header", "table_cell"]`.
+No header role is inferred from the anchor. Restrictive schemas remain in force:
+a row accepting only headers requires matching explicit cell types.
+
+New rows, cells, and blocks go through registered creators. Surviving rows,
+cells, and the table retain their attributes and are not recreated through
+lifecycle handlers. Unit-cell width vectors stay with existing cells; default
+creators copy the corresponding anchor-row cell's width into newly inserted row
+cells. Other attributes/identities are not copied. Custom cell creators receive
+`source.operation: "table.insert.row.cell"` and the corresponding existing cell
+in `source.originals` so they can enforce their own layout policy. Their output
+must still have consistent table geometry. New columns default to unspecified
+widths; explicit width inputs must agree across rows. Existing width vectors
+are preserved when columns move or are deleted.
+
+Original unique row/cell/content/mark references remain usable after insertions
+and unrelated deletions in a batch. Removed references fail; shared/ambiguous
+occurrences retain core's conservative invalidation behavior. New cells/rows
+require readback before targeting. Each operation checks geometry before and
+after editing; a later failed call discards all staged changes without dispatch.
+All existing table size limits also apply to insertion before creators run.
 
 ## Geometry, continuity, and errors
 
@@ -133,6 +193,6 @@ conversion preserves descendant labels and invalidates the changed cell type.
 New content requires readback; snapshot preconditions remain optional. Host
 filtering/appended changes are reflected in actual readback.
 
-TB2 row/column editing and TB3 merging/splitting remain unimplemented. Their
-planned merge syntax is `mergeCells --ref TABLE --range 'FROM..TO'`, with opposite
+TB1 and TB2 are implemented. TB3 merging/splitting and span-aware edits remain
+unimplemented. The planned merge syntax is `mergeCells --ref TABLE --range 'FROM..TO'`, with opposite
 cell corners. See the [table plan](../../docs/list-and-table-tools.md).

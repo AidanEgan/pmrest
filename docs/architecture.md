@@ -88,7 +88,9 @@ snapshot preconditions, CLI flags, and documentation. See the
 Standard list operations L1-L3 and inclusive sibling ranges are implemented.
 Table foundations TB1 are implemented, including creator-directed construction,
 bounded unit-cell validation, clearing, and header conversion.
-[Table milestones TB2-TB3](list-and-table-tools.md) remain planned. Durable draft/commit
+Unit-cell row/column editing TB2 is implemented with explicit creator inputs,
+geometry bounds, and reference continuity.
+[Table milestone TB3](list-and-table-tools.md) remains planned. Durable draft/commit
 lifecycle, browser bridges, collaboration rebasing, history, persistence, and
 application-wide policy are separate future work. Earlier speculative draft
 lifecycle descriptions are not implemented server contracts.

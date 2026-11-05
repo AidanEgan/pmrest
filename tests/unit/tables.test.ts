@@ -99,10 +99,18 @@ test("discovery exposes dimensions/lifecycles and suppresses structural bypasses
     row = h.core.readOperations(h.refs(b.row)[0]!)
   expect(cell.tool.operations.map((op) => op.name).sort()).toEqual([
     "clear",
+    "deleteColumn",
+    "insertColumnAfter",
+    "insertColumnBefore",
     "setAttrs",
     "setHeader",
   ])
-  expect(row.tool.operations.map((op) => op.name)).toEqual(["setAttrs"])
+  expect(row.tool.operations.map((op) => op.name)).toEqual([
+    "setAttrs",
+    "remove",
+    "insertRowBefore",
+    "insertRowAfter",
+  ])
   const creator = h.core.readNodeType(b.table).tool.create
   expect(creator?.inputSchema).toMatchObject({
     required: ["rows", "columns"],
@@ -560,3 +568,16 @@ test.each([false, true])(
     expect(core.read()).toEqual(initial)
   },
 )
+
+test("unit rows and columns can be inserted and deleted", () => {
+  const f = tableFixture(),
+    h = setup(f, f.doc(f.table(f.row(f.cell(f.p("A")), f.cell(f.p("B"))))))
+  h.run({ target: "@n2", operation: "insertRowAfter" })
+  expect(h.state().doc.firstChild!.childCount).toBe(2)
+  h.run({ target: "@n3", operation: "insertColumnAfter" })
+  expect(h.state().doc.firstChild!.firstChild!.childCount).toBe(3)
+  h.run({ target: "@n3", operation: "deleteColumn" })
+  expect(h.state().doc.firstChild!.firstChild!.childCount).toBe(2)
+  h.run({ target: "@n2", operation: "remove" })
+  expect(h.state().doc.firstChild!.childCount).toBe(1)
+})
