@@ -5,7 +5,7 @@ import type { Node } from "prosemirror-model"
 import { Schema } from "prosemirror-model"
 import { expect, test, vi } from "vitest"
 import * as z from "zod"
-import { defineNodeTool, defineNodeCreation } from "@pmrest/core"
+import { defineNodeTool, defineNodeCreation, defineNodeOperation } from "@pmrest/core"
 import type { NodeCreationContext, NodeToolDefinition, OperationCall } from "@pmrest/core"
 import {
   createDocumentTool,
@@ -572,4 +572,39 @@ test("wrap rejects altered content, forbidden placement, and non-sibling or dupl
       siblings.edit(first!, "lift", { targets: [{ ref: first! }, { ref: target }] }),
     ).toThrow()
   expect(siblings.dispatch).not.toHaveBeenCalled()
+})
+
+test("a structural target can use a different name for the receiver occurrence", () => {
+  const f = structuralDefinitions()
+  const name = defineNodeOperation({
+    input: z.strictObject({}),
+    results: { nodes: { node: { kind: "node" } }, primary: "node" },
+    execute({ state, receiver }) {
+      return { transaction: state.tr, results: { node: { kind: "node", path: receiver.path } } }
+    },
+  })
+  const h = setup(
+    f,
+    undefined,
+    f.nodeTools.map((tool) =>
+      tool.type === "paragraph"
+        ? defineNodeTool({ type: "paragraph", extends: tool, operations: { name } })
+        : tool,
+    ),
+  )
+  const [first, second] = h.refs("paragraph")
+  h.core.dispatchOperations(
+    [
+      { operation: "name", target: first!, alias: "$first" },
+      {
+        operation: "wrap",
+        target: "$first",
+        args: { type: "blockquote", targets: [{ ref: first }, { ref: second }] },
+      },
+    ],
+    h.read(),
+  )
+  expect(h.state().doc.childCount).toBe(1)
+  expect(h.state().doc.firstChild?.type.name).toBe("blockquote")
+  expect(h.state().doc.firstChild?.childCount).toBe(2)
 })

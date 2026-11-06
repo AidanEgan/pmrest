@@ -1,6 +1,6 @@
 import * as z from "zod"
 import type { Mark, Node } from "prosemirror-model"
-import { NodeReferenceSchema } from "./protocol.js"
+import { NodeReferenceSchema, AliasSchema } from "./protocol.js"
 import type { NodeSelector, MarkSelector, PointSelector, SiblingRangeSelector } from "./protocol.js"
 import type { LabelTarget } from "./labeling.js"
 import { ToolError, ToolReferenceError } from "./tools.js"
@@ -9,11 +9,11 @@ export const ReferenceEffectSchema = z.discriminatedUnion("kind", [
   z
     .strictObject({
       kind: z.literal("node"),
-      ref: NodeReferenceSchema,
+      ref: z.union([NodeReferenceSchema, AliasSchema]),
       position: z.number().int().min(0).nullable(),
     })
     .refine(
-      ({ ref, position }) => (ref === "@d1") === (position === null),
+      ({ ref, position }) => ref.startsWith("$") || (ref === "@d1") === (position === null),
       "Only the document reference can identify the root",
     ),
   z.strictObject({
@@ -57,6 +57,7 @@ export function createReferenceResolver(
   document: Node,
   references: ReadonlyMap<string, LabelTarget>,
   invalidated: ReadonlyMap<string, string> = new Map(),
+  aliases: ReadonlyMap<string, string> = new Map(),
 ): ReferenceResolver {
   const nodeRefs = new Map(
     [...references]
@@ -66,10 +67,19 @@ export function createReferenceResolver(
   function lookup(ref: string, kind: "node"): Extract<LabelTarget, { kind: "node" }>
   function lookup(ref: string, kind: "mark"): Extract<LabelTarget, { kind: "mark" }>
   function lookup(ref: string, kind: LabelTarget["kind"]): LabelTarget {
-    const reason = invalidated.get(ref)
-    if (reason) throw new ToolReferenceError(ref, reason)
-    const target = references.get(ref)
-    if (!target) throw new ToolReferenceError(ref, "unknown_reference", "unknown_reference")
+    const canonical = aliases.get(ref) ?? ref
+    const reason = invalidated.get(canonical)
+    if (reason)
+      throw new ToolReferenceError(
+        ref,
+        reason,
+        ref.startsWith("$") ? "alias_invalidated" : "reference_invalidated",
+      )
+    const target = references.get(canonical)
+    if (!target) {
+      const code = ref.startsWith("$") ? "unknown_alias" : "unknown_reference"
+      throw new ToolReferenceError(ref, code, code)
+    }
     if (target.kind !== kind)
       throw new ToolReferenceError(ref, `expected_${kind}`, "reference_kind_mismatch")
     return target

@@ -26,9 +26,9 @@ function block(context: NodeOperationContext) {
 function siblings(context: NodeOperationContext, selectors?: readonly NodeSelector[]) {
   const point = block(context)
   const selected = selectors ?? [{ ref: context.target }]
-  if (selected[0]?.ref !== context.target)
-    throw new ToolError("invalid_targets", "The first target must be the receiver")
   const nodes = selected.map((selector) => context.refs.node(selector))
+  if (nodes[0]?.position !== context.receiver.position)
+    throw new ToolError("invalid_targets", "The first target must be the receiver")
   let end = context.receiver.from
   for (const node of nodes) {
     if (

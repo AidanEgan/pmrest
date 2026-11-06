@@ -41,6 +41,13 @@ import type {
 } from "./type-tools.js"
 import { resolveMarkTargets } from "./matching.js"
 import { createReferenceResolver } from "./references.js"
+import {
+  declaredAliases,
+  requestedAliases,
+  validateNodeResults,
+  bindResultAliases,
+} from "./batch-aliases.js"
+import type { OperationResults, AliasBindings } from "./protocol.js"
 
 export {
   resolveTextMatch,
@@ -126,6 +133,27 @@ const localOperationCallSchema = z
     target: call.target ?? "@d1",
     args: Object.hasOwn(call, "args") ? call.args : {},
   }))
+type ParsedOperationCall = z.output<typeof localOperationCallSchema>
+
+function parseOperationCall(call: OperationCall): ParsedOperationCall {
+  // Local handlers can accept non-JSON arguments; the wire schema stays JSON-only.
+  try {
+    return localOperationCallSchema.parse(call)
+  } catch (error) {
+    if (error instanceof z.ZodError) throw new ToolInputError(error)
+    throw error
+  }
+}
+
+function batchFailure(index: number, call: OperationCall | undefined, cause: unknown) {
+  return new OperationBatchError(
+    index,
+    call?.target === undefined ? "@d1" : typeof call.target === "string" ? call.target : undefined,
+    typeof call?.operation === "string" ? call.operation : undefined,
+    cause,
+  )
+}
+
 const rootUnavailableOperations = new Set([
   "remove",
   "insertBefore",
@@ -185,20 +213,13 @@ export function createCore(options: {
     return { state, references: observed!.references, snapshot: observed!.snapshot }
   }
   function executeOperation(
-    call: OperationCall,
+    parsed: ParsedOperationCall,
     state: EditorState,
     tracker: ReturnType<typeof createReferenceTracker>,
+    batch = false,
   ): Transaction {
-    // Local handlers can accept non-JSON values, while the wire schema stays JSON-only.
-    let parsed: z.output<typeof localOperationCallSchema>
-    try {
-      parsed = localOperationCallSchema.parse(call)
-    } catch (error) {
-      if (error instanceof z.ZodError) throw new ToolInputError(error)
-      throw error
-    }
-    if (parsed.alias !== undefined || parsed.aliases !== undefined)
-      throw new ToolError("aliases_not_supported", "Batch alias evaluation is not implemented yet")
+    if (!batch && (parsed.alias !== undefined || parsed.aliases !== undefined))
+      throw new ToolError("aliases_require_batch", "Alias declarations require dispatchOperations")
     const refs = tracker.resolver(state.doc)
     const applyMark: MarkApplicator = (name, args, range) => {
       const tool = typeRegistry?.mark(name)
@@ -283,6 +304,8 @@ export function createCore(options: {
       return node
     }
     let result: Transaction | ToolResult
+    let metadata: OperationResults | undefined
+    let bindings: AliasBindings
     if (parsed.target.startsWith("@m")) {
       const receiver = refs.mark({ ref: parsed.target })
       const tool = typeRegistry?.mark(receiver.mark.type.name)
@@ -297,6 +320,8 @@ export function createCore(options: {
           "operation_not_available",
           `Operation ${parsed.operation} is unavailable for ${parsed.target}`,
         )
+      metadata = operation.results
+      bindings = requestedAliases(parsed, metadata)
       result = operation.execute(
         { state, refs, receiver, target: parsed.target },
         parseToolInput(operation, parsed.args),
@@ -321,17 +346,21 @@ export function createCore(options: {
           "operation_not_available",
           `Operation ${parsed.operation} is unavailable for ${parsed.target}`,
         )
+      metadata = operation.results
+      bindings = requestedAliases(parsed, metadata)
       result = operation.execute(
         { state, refs, receiver, target: parsed.target, createNode, applyMark },
         parseToolInput(operation, parsed.args),
       )
     }
-    return validateTransaction(result, state, tracker)
+    return validateTransaction(result, state, tracker, metadata, bindings)
   }
   function validateTransaction(
     result: Transaction | ToolResult,
     state: EditorState,
     tracker: ReturnType<typeof createReferenceTracker>,
+    metadata: OperationResults | undefined,
+    bindings: AliasBindings,
   ): Transaction {
     const isEnvelope = result !== null && typeof result === "object" && "transaction" in result
     const transaction = isEnvelope ? result.transaction : result
@@ -353,7 +382,14 @@ export function createCore(options: {
       )
     }
     transaction.doc.check()
+    const outputs = validateNodeResults(
+      transaction.doc,
+      metadata,
+      isEnvelope ? result.results : undefined,
+    )
+    const aliases = bindResultAliases(bindings, outputs)
     tracker.advance(transaction, effects)
+    tracker.bind(transaction.doc, aliases)
     return transaction
   }
   function requireDispatcher() {
@@ -365,26 +401,30 @@ export function createCore(options: {
     }
     return dispatchTransaction
   }
-  function dispatchBatch<Call>(
-    calls: readonly Call[],
-    options: ToolExecutionOptions | undefined,
-    execute: (
-      call: Call,
-      state: EditorState,
-      tracker: ReturnType<typeof createReferenceTracker>,
-    ) => Transaction,
-    failure: (index: number, call: Call, cause: unknown) => Error,
-  ) {
+  function dispatchBatch(calls: readonly OperationCall[], options?: ToolExecutionOptions) {
     const dispatch = requireDispatcher()
     const { state: initial, references } = beginExecution(options)
     if (!calls.length) return
+    const declared = new Set<string>()
+    const parsedCalls = Array.from(calls, (call, index) => {
+      try {
+        const parsed = parseOperationCall(call)
+        for (const name of declaredAliases(parsed)) {
+          if (declared.has(name)) throw new ToolError("duplicate_alias", `Duplicate alias: ${name}`)
+          declared.add(name)
+        }
+        return parsed
+      } catch (cause) {
+        throw batchFailure(index, call, cause)
+      }
+    })
     const combined = initial.tr
     // Plugin hooks run once in the host, never against intermediate candidates.
     let candidate = initial.reconfigure({ plugins: [] })
     const tracker = createReferenceTracker(initial.doc, references)
-    for (const [index, call] of calls.entries()) {
+    for (const [index, call] of parsedCalls.entries()) {
       try {
-        const transaction = execute(call, candidate, tracker)
+        const transaction = executeOperation(call, candidate, tracker, true)
         if (!transaction.isGeneric) {
           throw new ToolError(
             "unsupported_batch_metadata",
@@ -400,7 +440,7 @@ export function createCore(options: {
           combined.setStoredMarks(candidate.storedMarks)
         if (transaction.scrolledIntoView) combined.scrollIntoView()
       } catch (error) {
-        throw failure(index, call, error)
+        throw batchFailure(index, call, error)
       }
     }
     combined.doc.check()
@@ -410,32 +450,25 @@ export function createCore(options: {
   return {
     createOperationTransaction(call, options) {
       const { state, references } = beginExecution(options)
-      return executeOperation(call, state, createReferenceTracker(state.doc, references))
+      return executeOperation(
+        parseOperationCall(call),
+        state,
+        createReferenceTracker(state.doc, references),
+      )
     },
     dispatchOperation(call, options) {
       const dispatch = requireDispatcher()
       const { state, references } = beginExecution(options)
-      dispatch(executeOperation(call, state, createReferenceTracker(state.doc, references)))
+      dispatch(
+        executeOperation(
+          parseOperationCall(call),
+          state,
+          createReferenceTracker(state.doc, references),
+        ),
+      )
       observe(getState().doc)
     },
-    dispatchOperations(calls, options) {
-      dispatchBatch(
-        calls,
-        options,
-        executeOperation,
-        (index, call, cause) =>
-          new OperationBatchError(
-            index,
-            call?.target === undefined
-              ? "@d1"
-              : typeof call.target === "string"
-                ? call.target
-                : undefined,
-            typeof call?.operation === "string" ? call.operation : undefined,
-            cause,
-          ),
-      )
-    },
+    dispatchOperations: dispatchBatch,
     read() {
       return observe(getState().doc)
     },

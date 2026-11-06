@@ -96,7 +96,7 @@ test("result metadata is validated, copied and frozen, inherited, replaced and d
   }
 })
 
-test("discovery remains ref-only and alias declarations cannot be silently executed before BA2", () => {
+test("discovery remains ref-only and single-call execution rejects alias declarations", () => {
   const state = EditorState.create({ schema })
   let executions = 0
   let dispatches = 0
@@ -122,8 +122,8 @@ test("discovery remains ref-only and alias declarations cannot be silently execu
     ],
   })
   expect(() => core.readOperations("$p1")).toThrow("Tool arguments failed validation")
-  expect(() => core.dispatchOperations([{ operation: "create", alias: "$p1" }])).toThrow(
-    "Operation call 1",
+  expect(() => core.dispatchOperation({ operation: "create", alias: "$p1" })).toThrow(
+    "Alias declarations require dispatchOperations",
   )
   expect(executions).toBe(0)
   expect(dispatches).toBe(0)

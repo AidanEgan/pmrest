@@ -47,6 +47,7 @@ function occurrences(document: Node): ResolvedNode[] {
 
 export function createReferenceTracker(document: Node, index: ReadonlyMap<string, LabelTarget>) {
   const entries = new Map<string, Tracked>()
+  const aliases = new Map<string, string>()
   const nodeRefs = new Map<string, string>()
   const initial = new Map(
     occurrences(document).map((target) => [JSON.stringify(target.path), target]),
@@ -113,6 +114,30 @@ export function createReferenceTracker(document: Node, index: ReadonlyMap<string
   }
 
   return {
+    bind(current: Node, bindings: ReadonlyMap<string, readonly number[]>) {
+      if (!bindings.size) return
+      const targets = new Map(
+        occurrences(current).map((target) => [JSON.stringify(target.path), target]),
+      )
+      const canonicalByPath = new Map<string, string>()
+      for (const [ref, entry] of entries) {
+        if (entry.kind === "node" && !entry.reason)
+          canonicalByPath.set(JSON.stringify(entry.target.path), ref)
+      }
+      for (const [alias, path] of bindings) {
+        if (aliases.has(alias)) throw new ToolError("duplicate_alias", `Duplicate alias: ${alias}`)
+        const key = JSON.stringify(path)
+        const target = targets.get(key)
+        if (!target) throw new ToolError("invalid_operation_result", "Alias path does not exist")
+        const existing = canonicalByPath.get(key)
+        const canonical = existing ?? alias
+        if (existing === undefined) {
+          entries.set(canonical, { kind: "node", target })
+          canonicalByPath.set(key, canonical)
+        }
+        aliases.set(alias, canonical)
+      }
+    },
     resolver(current: Node) {
       const live = new Map<string, LabelTarget>()
       const invalid = new Map<string, string>()
@@ -133,11 +158,12 @@ export function createReferenceTracker(document: Node, index: ReadonlyMap<string
           })
         }
       }
-      return createReferenceResolver(current, live, invalid)
+      return createReferenceResolver(current, live, invalid, new Map(aliases))
     },
     advance(transaction: Transaction, effects: readonly ReferenceEffect[] = []) {
       if (!effectsSchema.safeParse(effects).success)
         throw new ToolError("invalid_reference_effect", "Malformed continuity declarations")
+      effects = effects.map((effect) => ({ ...effect, ref: aliases.get(effect.ref) ?? effect.ref }))
       const previouslyLive = new Set(
         [...entries].filter(([, entry]) => !entry.reason).map(([ref]) => ref),
       )
@@ -233,6 +259,8 @@ export function createReferenceTracker(document: Node, index: ReadonlyMap<string
             "Continuity position must identify an exact node",
           )
         if (entry.kind === "node" && effect.kind === "node") {
+          if ((target.position === null) !== (entry.target.position === null))
+            throw new ToolError("invalid_reference_effect", "Continuity must retain root identity")
           if (target.node.type !== entry.target.node.type)
             throw new ToolError("invalid_reference_effect", "Node type must remain unchanged")
           entry.target = target

@@ -1,6 +1,6 @@
 # Batch aliases
 
-Status: BA1 complete; BA2–BA4 planned. This extends the single invocation model without changing how
+Status: BA1 and BA2 complete; BA3 and BA4 planned. This extends the single invocation model without changing how
 published `@` references work.
 
 ## Goal
@@ -132,8 +132,8 @@ Allow aliases everywhere a node selector can appear, including nested operation
 arguments such as point selectors and range endpoints. Extend shared selector
 schemas and the resolver rather than recursively rewriting arbitrary JSON strings;
 literal text, attributes, and custom string arguments containing `$p1` stay literal.
-An alias always identifies a node, so using it as a mark selector gives a kind
-mismatch. Custom handlers using `context.refs` receive the same behavior.
+An alias always identifies a node. Mark selector schemas remain ref-only, and
+resolving a bound alias through `context.refs.mark` reports a kind mismatch.
 
 Aliases follow the existing conservative reference semantics for movement,
 conversion, splitting, joining, and deletion. No implicit rebinding to a nearby
@@ -189,10 +189,9 @@ Implemented metadata uses `results: { nodes: { name: { kind: "node" | "nodes",
  description?: string } }, primary?: string }`. Local handler outputs use
 `ToolResult.results`, with tagged `{ kind: "node", path }` or
 `{ kind: "nodes", paths }` values. Paths are child indexes in the final document.
-Runtime output validation and alias binding remain BA2; until then execution
-rejects alias declarations with `aliases_not_supported` instead of ignoring them.
+Batch evaluation validates these outputs before binding aliases.
 
-### BA2 — Batch runtime
+### BA2 — Batch runtime (complete)
 
 - Add per-batch declaration validation and alias bindings to the tracker/resolver.
 - Validate final-document output paths and bind results after advancing each call.
@@ -200,6 +199,14 @@ rejects alias declarations with `aliases_not_supported` instead of ignoring them
 - Use test operations to cover scalar/collection outputs, identical Node instances
   at different paths, existing-ref/alias coexistence, movement, invalidation,
   duplicate declarations, forward references, nested selectors, and rollback.
+
+The local batch runner reports invalid syntax as `invalid_arguments`, repeated
+names as `duplicate_alias`, unresolved names as `unknown_alias`, and lost
+occurrences as `alias_invalidated`. Unsupported result requests use
+`alias_not_supported`; mismatched binding shapes or counts use
+`invalid_alias_binding`. Invalid or missing handler outputs use
+`invalid_operation_result`. Local single-call APIs reject declarations with
+`aliases_require_batch`.
 
 ### BA3 — Basic operations
 

@@ -223,8 +223,14 @@ document: `{ node: { kind: "node", path: [0] } }`, for example.
 The wire contract accepts `alias: "$name"` or named `aliases` bindings, including
 arrays of aliases/nulls for collections. Node selectors accept `$` aliases;
 mark selectors and published discovery targets continue to require `@` refs.
-Only the contracts and discovery are implemented at present: execution rejects
-alias declarations until the batch runtime milestone is complete. See
+`dispatchOperations` binds aliases after validating each handler's results and
+tracks them through later calls in that batch. Duplicate declarations, unknown
+or invalidated aliases, and invalid outputs fail the batch before dispatch.
+Aliases are never published as document labels. `dispatchOperation` and
+`createOperationTransaction` reject alias declarations.
+
+Custom operations can use aliases now by declaring and returning outputs. The
+basic operations will report outputs in BA3. See
 [the implementation plan](../../docs/batch-aliases.md).
 
 Result names must be nonempty and cannot be `__proto__`; declarations and named
