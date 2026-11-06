@@ -62,16 +62,33 @@ for (const renamed of [false, true]) {
       )
       expect(failed.exitCode).toBe(1)
       expect(JSON.parse((await harness.cli(["get"])).stdout)).toEqual(view)
-      const split = await harness.cli(["run", "splitCell", "--ref", cell.$ref])
+      const split = await harness.cli(
+        ["run-batch", "--file", "-"],
+        JSON.stringify({
+          calls: [
+            {
+              target: cell.$ref,
+              operation: "splitCell",
+              aliases: { cells: [null, "$topRight", null, null, null, "$bottomRight"] },
+            },
+            { target: "$topRight", operation: "clear", args: { contentArgs: { text: "Top" } } },
+            {
+              target: "$bottomRight",
+              operation: "clear",
+              args: { contentArgs: { text: "Bottom" } },
+            },
+          ],
+        }),
+      )
       expect(split.exitCode, split.stderr).toBe(0)
       expectDocument(
         JSON.parse(split.stdout),
         f
           .doc(
             f.table(
-              f.row(f.cell(f.p("A"), f.p("B"), f.p("C"), f.p("D")), f.cell()),
+              f.row(f.cell(f.p("A"), f.p("B"), f.p("C"), f.p("D")), f.cell(f.p("Top"))),
               f.row(f.cell(), f.cell()),
-              f.row(f.cell(), f.cell()),
+              f.row(f.cell(), f.cell(f.p("Bottom"))),
             ),
           )
           .toJSON(),

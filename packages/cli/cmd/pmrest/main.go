@@ -279,6 +279,7 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 	if response.StatusCode != http.StatusOK {
 		var failure struct {
 			Error     string `json:"error"`
+			Snapshot  string `json:"snapshot"`
 			CallIndex *int   `json:"callIndex"`
 			Target    string `json:"target"`
 			Operation string `json:"operation"`
@@ -287,6 +288,9 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 		}
 		if json.NewDecoder(io.LimitReader(response.Body, 64*1024)).Decode(&failure) == nil && failure.Error != "" {
 			detail := failure.Error
+			if failure.Snapshot != "" {
+				detail += fmt.Sprintf("; snapshot=%s", failure.Snapshot)
+			}
 			if failure.CallIndex != nil {
 				detail += fmt.Sprintf("; callIndex=%d", *failure.CallIndex)
 				if failure.Target != "" {

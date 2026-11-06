@@ -73,25 +73,36 @@ Use the returned document/labels when selecting targets for a later request.
 
 ## Batches
 
+Save this JSON as `batch.json` on a host with paragraph creation and editing
+registered.
+
 ```json
 {
   "calls": [
-    { "operation": "appendChild", "args": { "type": "paragraph", "text": "New" } },
-    { "target": "@n1", "operation": "insertText", "args": { "edge": "end", "text": "!" } }
+    { "operation": "appendChild", "alias": "$p", "args": { "type": "paragraph" } },
+    { "target": "$p", "operation": "insertText", "args": { "edge": "end", "text": "Hello" } }
   ]
 }
 ```
 
 ```sh
 pmrest run-batch --file batch.json
-cat batch.json | pmrest run-batch --file -
+pmrest run-batch --file - < batch.json
 ```
 
-The envelope optionally includes `snapshot`. Missing call targets mean `@d1`;
-missing arguments mean `{}`. Batch JSON uses `args.type` directly. Calls refer to
-the starting labels, tracked through prior edits; no intermediate relabelling
-occurs. New nodes require readback. A staging failure publishes nothing. Success
-sends one transaction to the host and prints its actual readback.
+`pmrest get operations --ref '@n1'` shows the result metadata for operations
+available on that receiver. Use `alias` for a primary result or `aliases` to
+bind named outputs, such as `{"left":"$left","right":"$right"}` for list-item
+`split`. A collection binding has one entry per result, with `null` for any
+entry to skip. Names must be unique within the batch. Later calls can use
+bound aliases as targets or inside node selectors. Published documents use
+fresh `@` labels for subsequent requests.
+
+The envelope optionally includes `snapshot`. A stale-snapshot error prints
+the server's current ID. Omission uses the current document. Missing call
+targets mean `@d1` and missing arguments mean `{}`. Batch JSON uses
+`args.type` directly. A staging failure discards every call in the batch.
+Success sends one transaction to the host and prints its actual readback.
 
 All calls use POST `/execute`, including single calls as one-element batches.
 Handlers see pluginless staged state and cannot return transaction metadata.

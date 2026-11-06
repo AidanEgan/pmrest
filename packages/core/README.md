@@ -142,8 +142,8 @@ snapshot. Wire batches must be nonempty.
 
 Resolve receivers immediately before each staged call. Existing labels follow
 mapped occurrences; deletion, splits/merges, type replacement, and ambiguity can
-invalidate them. New occurrences get labels only on readback, with no aliases
-inside the creating batch. `refs.node`, `refs.mark`, and `refs.point` resolve
+invalidate them. A batch can name reported occurrences with aliases. Readback
+assigns published labels. `refs.node`, `refs.mark`, and `refs.point` resolve
 internal nodes, owners, and semantic before/after/start/end positions. Marks
 identify one occurrence on one owner, including atoms, rather than a visual range.
 
@@ -228,6 +228,16 @@ tracks them through later calls in that batch. Duplicate declarations, unknown
 or invalidated aliases, and invalid outputs fail the batch before dispatch.
 Aliases are never published as document labels. `dispatchOperation` and
 `createOperationTransaction` reject alias declarations.
+
+With the built-in document and paragraph tools registered, this batch appends
+a paragraph and edits it before publication.
+
+```ts
+core.dispatchOperations([
+  { operation: "appendChild", alias: "$p", args: { type: "paragraph" } },
+  { operation: "insertText", target: "$p", args: { edge: "end", text: "Hello" } },
+])
+```
 
 Custom operations support aliases by declaring and returning outputs. Built-in
 creation and structural operations declare their outputs in discovery. See

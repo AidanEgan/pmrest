@@ -268,8 +268,23 @@ Errors distinguish `unregistered_type`, `creation_not_available`,
 `invalid_creation_location`, `invalid_node_creation`, `invalid_attributes`,
 `invalid_placement`, and ordinary argument/applicability errors. A later batch
 failure discards staged edits. The host still owns final publication and plugins;
-read the actual document after dispatch. New content gets labels on that read,
-not aliases within the creating batch.
+read the actual document after dispatch. Built-in creation and structural
+operations expose results for aliases within the batch. For example, with
+paragraph creation and editing registered:
+
+```sh
+pmrest run-batch --file - <<'JSON'
+{
+  "calls": [
+    { "operation": "appendChild", "alias": "$p", "args": { "type": "paragraph" } },
+    { "operation": "insertText", "target": "$p", "args": { "edge": "end", "text": "Hello" } }
+  ]
+}
+JSON
+```
+
+List and table operations also expose named results and collections. See the
+[output inventory](../../docs/batch-aliases.md#basic-operation-coverage).
 
 ## Remote receiver commands
 

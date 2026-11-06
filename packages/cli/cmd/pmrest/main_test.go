@@ -182,7 +182,7 @@ func TestRunDocumentOperation(t *testing.T) {
 }
 
 func TestRunBatch(t *testing.T) {
-	body := `{"snapshot":"s1","calls":[{"operation":"custom/name","args":{"number":9007199254740993,"__proto__":{"safe":true}}}]}`
+	body := `{"snapshot":"s1","calls":[{"operation":"custom/name","aliases":{"cells":["$first",null]},"args":{"number":9007199254740993,"__proto__":{"safe":true}}},{"operation":"edit","target":"$first"}]}`
 	for _, source := range []string{"file", "stdin"} {
 		for _, reject := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/reject=%v", source, reject), func(t *testing.T) {

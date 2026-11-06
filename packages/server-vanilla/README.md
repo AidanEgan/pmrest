@@ -32,7 +32,10 @@ The `/tools` resources and all named-tool routes have been removed (404).
 
 ```json
 {
-  "calls": [{ "operation": "appendChild", "args": { "type": "paragraph", "text": "Hello" } }]
+  "calls": [
+    { "operation": "appendChild", "alias": "$p", "args": { "type": "paragraph" } },
+    { "operation": "insertText", "target": "$p", "args": { "edge": "end", "text": "Hello" } }
+  ]
 }
 ```
 
@@ -46,6 +49,13 @@ Require `Content-Type: application/json`, strict envelope fields, valid UTF-8,
 and at most 1 MiB. Validate original parsed data without adopting Zod's record
 clone so reserved JSON keys are retained. Deep JSON validation failures return
 400 and do not invoke handlers. Named call shapes are invalid input.
+
+Calls can declare `alias` for a primary result or `aliases` for named results.
+A declared alias becomes available to later calls in the same request. Discovery
+returns result metadata, and readback uses published `@` labels. Malformed alias
+fields fail envelope validation with HTTP 400 and `invalid_request`. Alias errors
+during batch execution include the call index and operation, plus reference
+details when available.
 
 Single and multi-call requests use `core.dispatchOperations`. Staging is
 pluginless and metadata-free, labels track existing occurrences, and the host

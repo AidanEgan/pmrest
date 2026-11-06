@@ -1,7 +1,7 @@
 # Batch aliases
 
-Status: BA1–BA3 complete. BA4 planned. This extends the single invocation model without changing how
-published `@` references work.
+Status: BA1–BA4 complete. Batch aliases extend the single invocation model alongside
+published `@` references.
 
 ## Goal
 
@@ -219,7 +219,7 @@ occurrences as `alias_invalidated`. Unsupported result requests use
   outputs with spanning cells, merge/split continuity, custom creators, renamed
   schemas, and nested tables. Assert exact documents and one final dispatch.
 
-### BA4 — CLI, server integration, and documentation
+### BA4 — CLI, server integration, and documentation (complete)
 
 - Keep `run-batch --file PATH|-` as the interface; aliases are JSON call metadata.
   No new `run --alias` flag in this increment.

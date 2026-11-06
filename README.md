@@ -67,8 +67,9 @@ Document reads and editing success return labelled JSON:
 
 Real output retains text, attributes, children, and marks. Node/mark labels are
 projection metadata, not editor attributes. Use labels from returned documents;
-new nodes become targetable after readback. A batch tracks existing labels through
-its staged edits without relabelling between calls.
+a batch can also assign aliases to reported outputs for later calls within that
+batch. Both kinds of targets follow their occurrences through staged edits. See
+[CLI batches](packages/cli/README.md#batches).
 
 Snapshots are optional preconditions. A matching explicit ID proceeds; omission
 proceeds on the current document; an incorrect ID fails with `stale_snapshot`.

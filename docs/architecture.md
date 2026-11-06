@@ -60,8 +60,16 @@ changes run at publication, and are reflected in HTTP readback.
 
 Mapped surviving occurrences retain labels; removed, replaced, split, merged,
 or ambiguous targets can be invalidated. Continuity declarations are trusted
-handler output validated by core, never client input. New nodes become targetable
-on readback. Host dispatch/readback exceptions cannot undo already published
+handler output validated by core. Handlers describe their outputs for discovery
+and report occurrence paths in the final transaction document. The runner
+validates those paths and binds any requested aliases after advancing reference
+tracking. Aliases share tracked occurrences with existing labels and stay in the
+current batch's tracker. Publication assigns normal document labels.
+
+The CLI sends file or stdin batch JSON to `POST /execute`. The server validates
+the envelope and delegates to `dispatchOperations`. For a runnable creation
+and editing example, see [CLI batches](../packages/cli/README.md#batches).
+Host dispatch/readback exceptions cannot undo already published
 side effects and do not imply rollback.
 
 ## Transport and contracts
