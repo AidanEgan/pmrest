@@ -14,6 +14,7 @@ import { ReplaceStep } from "prosemirror-transform"
 import * as z from "zod"
 import { attributes } from "./attributes.js"
 import { TextMatchSelectorSchema } from "@pmrest/core/protocol"
+import { pathAt, primaryResult } from "./results.js"
 import { blockOperations } from "./structure.js"
 
 const empty = z.strictObject({})
@@ -33,6 +34,7 @@ function insertRelative(edge: "before" | "after" | "start" | "end") {
   return defineNodeOperation({
     description: `Create a registered node at the receiver's ${edge} edge, without fitting or filler.`,
     input: descriptor,
+    results: primaryResult("node", "Inserted node."),
     execute(context, { type, ...args }) {
       const { receiver, state, refs, target } = context
       if ((edge === "start" || edge === "end") && (receiver.node.isLeaf || receiver.node.isAtom)) {
@@ -44,7 +46,11 @@ function insertRelative(edge: "before" | "after" | "start" | "end") {
       const position = refs.point({ ref: target, edge })
       const parent = state.doc.resolve(position).parent
       const node = context.createNode(type, args, { parent, position })
-      return replaceExactly(context, position, position, node)
+      const transaction = replaceExactly(context, position, position, node)
+      return {
+        transaction,
+        results: { node: { kind: "node", path: pathAt(transaction.doc, position) } },
+      }
     },
   })
 }

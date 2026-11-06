@@ -52,3 +52,24 @@ export function reshape(
   replacements.set(old, node)
   entry.node = node
 }
+
+export function cellPaths(
+  tablePath: readonly number[],
+  entries: readonly CellEntry[],
+  selected: readonly CellEntry[],
+): number[][] {
+  const wanted = new Set(selected)
+  const paths: number[][] = []
+  const ordered = [...entries].sort((a, b) => a.top - b.top || a.left - b.left)
+  let row = -1
+  let index = 0
+  for (const cell of ordered) {
+    if (cell.top !== row) {
+      row = cell.top
+      index = 0
+    }
+    if (wanted.has(cell)) paths.push([...tablePath, row, index])
+    index++
+  }
+  return paths
+}

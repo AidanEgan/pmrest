@@ -6,6 +6,8 @@ import { Fragment, NodeRange, Slice } from "prosemirror-model"
 import { liftTarget, ReplaceAroundStep } from "prosemirror-transform"
 import * as z from "zod"
 
+import { pathAt, primaryResult } from "./results.js"
+
 const targets = z.array(NodeSelectorSchema).min(1).optional()
 const destination = { type: z.string().min(1), args: z.unknown().optional() }
 
@@ -52,6 +54,7 @@ const wrap = defineNodeOperation({
   description:
     "Wrap this block or explicit contiguous siblings in one registered node, preserving content.",
   input: z.strictObject({ ...destination, targets }),
+  results: primaryResult("wrapper", "Created wrapper."),
   execute(context, { type, args = {}, targets }) {
     const { point, nodes, from, to } = siblings(context, targets)
     const wrapper = context.createNode(type, args, {
@@ -74,7 +77,7 @@ const wrap = defineNodeOperation({
       ),
     )
     if (result.failed) throw new ToolError("invalid_placement", result.failed)
-    return tr
+    return { transaction: tr, results: { wrapper: { kind: "node", path: pathAt(tr.doc, from) } } }
   },
 })
 
@@ -103,6 +106,7 @@ const convertTo = defineNodeOperation({
   description:
     "Convert this block using the destination creator, preserving content, shared attributes, and node marks.",
   input: z.strictObject(destination),
+  results: primaryResult("node", "Converted block."),
   execute(context, { type, args = {} }) {
     const point = block(context)
     const { receiver } = context
@@ -117,7 +121,13 @@ const convertTo = defineNodeOperation({
       throw new ToolError("not_applicable", "Conversion requires a non-atomic block destination")
     if (!point.parent.canReplace(point.index(), point.index() + 1, Fragment.from(node)))
       throw new ToolError("invalid_placement", "The parent does not accept the destination block")
-    return context.state.tr.setNodeMarkup(receiver.from, node.type, node.attrs, node.marks)
+    const transaction = context.state.tr.setNodeMarkup(
+      receiver.from,
+      node.type,
+      node.attrs,
+      node.marks,
+    )
+    return { transaction, results: { node: { kind: "node", path: receiver.path } } }
   },
 })
 

@@ -18,6 +18,7 @@ import { Fragment, Slice } from "prosemirror-model"
 import { ReplaceStep } from "prosemirror-transform"
 import * as z from "zod"
 import { genericNode } from "./nodes.js"
+import type { NodeResults, OperationResults } from "@pmrest/core"
 import { attributes } from "./attributes.js"
 
 export interface ListBindings {
@@ -193,11 +194,27 @@ function itemLocation(
     end = start + selected.length
   return { selected, point, list, start, end }
 }
+const listOutputs: OperationResults = {
+  primary: "list",
+  nodes: {
+    list: { kind: "node", description: "Resulting list." },
+    items: { kind: "nodes", description: "Direct list items in document order." },
+  },
+}
+
+function listResults(path: readonly number[], list: Node) {
+  return {
+    list: { kind: "node", path },
+    items: { kind: "nodes", paths: children(list).map((_, index) => [...path, index]) },
+  } satisfies NodeResults
+}
+
 export function createWrapInListOperation(bindings: ListBindings = standardListBindings) {
   const b = snapshot(bindings)
   return defineNodeOperation({
     description:
       "Wrap an inclusive sibling block range through registered list/item creators; the schema decides accepted content.",
+    results: listOutputs,
     input: z.strictObject({
       type: z.string().min(1),
       range: SiblingRangeSelectorSchema,
@@ -235,7 +252,11 @@ export function createWrapInListOperation(bindings: ListBindings = standardListB
         "list.wrap",
         parent,
       )
-      return edit(context, selected[0]!.from, selected.at(-1)!.to, [list])
+      const first = selected[0]!
+      return {
+        ...edit(context, first.from, selected.at(-1)!.to, [list]),
+        results: listResults(first.path, list),
+      }
     },
   })
 }
@@ -263,6 +284,7 @@ function containerOperations(b: ListBindings) {
     }),
     setKind: defineNodeOperation({
       description: "Convert an entire bound list using destination list and item creators.",
+      results: listOutputs,
       input: z.strictObject({
         type: z.string().min(1),
         args: value,
@@ -305,7 +327,10 @@ function containerOperations(b: ListBindings) {
           "list.convert",
           point.parent,
         )
-        return edit(context, context.receiver.from, context.receiver.to, [converted], replacements)
+        return {
+          ...edit(context, context.receiver.from, context.receiver.to, [converted], replacements),
+          results: listResults(context.receiver.path, converted),
+        }
       },
     }),
   }
@@ -412,6 +437,7 @@ function itemOperations(b: ListBindings) {
       },
     }),
     split: defineNodeOperation({
+      results: { nodes: { left: { kind: "node" }, right: { kind: "node" } } },
       description:
         "Split a direct textblock at a semantic point; preceding blocks stay left and following blocks stay right.",
       input: z.strictObject({ at, itemArgs: parts, paragraphArgs: parts, textblockArgs: parts }),
@@ -532,7 +558,14 @@ function itemOperations(b: ListBindings) {
         const tr = edit(context, context.receiver.from, context.receiver.to, [left, right])
         // Split wrappers and split text have no unique surviving identity.
         point.parent.check()
-        return tr
+        const path = context.receiver.path
+        return {
+          ...tr,
+          results: {
+            left: { kind: "node", path },
+            right: { kind: "node", path: [...path.slice(0, -1), path.at(-1)! + 1] },
+          },
+        }
       },
     }),
   }

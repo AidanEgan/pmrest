@@ -1,6 +1,6 @@
 # Batch aliases
 
-Status: BA1 and BA2 complete; BA3 and BA4 planned. This extends the single invocation model without changing how
+Status: BA1–BA3 complete. BA4 planned. This extends the single invocation model without changing how
 published `@` references work.
 
 ## Goal
@@ -169,6 +169,8 @@ does not automatically expose every descendant.
 | `splitCell`                                                                          | `cells` collection, including retained top-left cell; no primary |
 | Text/attribute/mark edits, removal, clear, list indent/outdent/unwrap, header toggle | No alias outputs initially                                       |
 
+When inserted text coalesces with neighboring text, its output identifies the resulting text run.
+
 Creation outputs are reported by the enclosing operation after exact placement,
 not by node creators whose positions may still be unknown. Refactor shared
 structural edit helpers as needed to return final output locations alongside
@@ -208,7 +210,7 @@ occurrences as `alias_invalidated`. Unsupported result requests use
 `invalid_operation_result`. Local single-call APIs reject declarations with
 `aliases_require_batch`.
 
-### BA3 — Basic operations
+### BA3 — Basic operations (complete)
 
 - Implement the output inventory above in generic, list, and table operations.
 - Preserve Transaction-only behavior where no outputs are declared; adapt internal

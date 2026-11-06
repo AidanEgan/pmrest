@@ -395,9 +395,17 @@ test("destination creators remain authoritative and structural content cannot be
   expect(() => h.edit(ref, "convertTo", { type: "heading", args: { approval: "no" } })).toThrow(
     /Approval/,
   )
-  h.edit(ref, "convertTo", { type: "heading", args: { approval: "yes" } })
+  h.core.dispatchOperations([
+    {
+      operation: "convertTo",
+      target: ref,
+      alias: "$heading",
+      args: { type: "heading", args: { approval: "yes" } },
+    },
+    { operation: "insertText", target: "$heading", args: { edge: "end", text: "!" } },
+  ])
   expect(create).toHaveBeenCalledTimes(2)
-  expect(h.state().doc).toEqual(doc(f.build.h({ level: 3 }, "Keep")))
+  expect(h.state().doc).toEqual(doc(f.build.h({ level: 3 }, "Keep!")))
   for (const creator of [
     false,
     defineNodeCreation({
@@ -607,4 +615,64 @@ test("a structural target can use a different name for the receiver occurrence",
   expect(h.state().doc.childCount).toBe(1)
   expect(h.state().doc.firstChild?.type.name).toBe("blockquote")
   expect(h.state().doc.firstChild?.childCount).toBe(2)
+})
+
+test("insertion, wrapping, and conversion report their final occurrences", () => {
+  const f = structuralDefinitions()
+  const h = setup(f)
+  h.core.dispatchOperations([
+    { operation: "appendChild", alias: "$p", args: { type: "paragraph", text: "Three" } },
+    {
+      operation: "insertBefore",
+      target: "$p",
+      alias: "$before",
+      args: { type: "paragraph", text: "Before" },
+    },
+    { operation: "wrap", target: "$p", alias: "$quote", args: { type: "blockquote" } },
+    {
+      operation: "prependChild",
+      target: "$quote",
+      alias: "$child",
+      args: { type: "paragraph", text: "Start" },
+    },
+    { operation: "convertTo", target: "$child", alias: "$heading", args: { type: "heading" } },
+    { operation: "insertText", target: "$heading", args: { edge: "end", text: "!" } },
+    {
+      operation: "insertAfter",
+      target: "$before",
+      alias: "$after",
+      args: { type: "paragraph", text: "After" },
+    },
+    { operation: "insertText", target: "$after", args: { edge: "end", text: "!" } },
+  ])
+  expect(h.state().doc.toJSON()).toEqual(
+    f.schema
+      .node("doc", null, [
+        f.build.p("One"),
+        f.build.p("Two"),
+        f.build.p("Before"),
+        f.build.p("After!"),
+        f.schema.node("blockquote", null, [
+          f.schema.node("heading", null, f.schema.text("Start!")),
+          f.build.p("Three"),
+        ]),
+      ])
+      .toJSON(),
+  )
+  expect(h.dispatch).toHaveBeenCalledTimes(1)
+})
+
+test("inserted text aliases address the text run after adjacent text coalesces", () => {
+  const h = setup()
+  h.core.dispatchOperations([
+    {
+      operation: "appendChild",
+      target: h.refs("paragraph")[0]!,
+      alias: "$text",
+      args: { type: "text", text: " more" },
+    },
+    { operation: "insertText", target: "$text", args: { edge: "end", text: "!" } },
+  ])
+  expect(h.state().doc.firstChild!.textContent).toBe("One more!")
+  expect(h.dispatch).toHaveBeenCalledTimes(1)
 })

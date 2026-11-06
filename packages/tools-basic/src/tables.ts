@@ -1,4 +1,4 @@
-import { cellEntries, layoutRows, reshape } from "./table-layout.js"
+import { cellEntries, layoutRows, reshape, cellPaths } from "./table-layout.js"
 import {
   defineNodeTool,
   defineNodeCreation,
@@ -6,7 +6,12 @@ import {
   ToolError,
   assertKnownNodeAttributes,
 } from "@pmrest/core"
-import type { NodeCreationContext, NodeOperationContext } from "@pmrest/core"
+import type {
+  NodeCreationContext,
+  NodeOperationContext,
+  NodeResults,
+  OperationResults,
+} from "@pmrest/core"
 import type { Node, NodeType, Schema } from "prosemirror-model"
 import type { Transaction } from "prosemirror-state"
 import { Fragment, Slice, Mark } from "prosemirror-model"
@@ -16,6 +21,8 @@ import { genericNode } from "./nodes.js"
 import { attributes } from "./attributes.js"
 import { validateTable, validateRow, validateCell, tableLimits } from "./table-geometry.js"
 import type { TableBindings } from "./table-geometry.js"
+
+import { pathAt, primaryResult } from "./results.js"
 
 export { validateTable, tableLimits } from "./table-geometry.js"
 export type { TableBindings } from "./table-geometry.js"
@@ -459,7 +466,14 @@ function insertionArguments(input: InsertionInput, b: TableBindings, count: numb
 function structuralEdit(
   context: NodeOperationContext,
   b: TableBindings,
-  update: (table: Node, replacements: Map<Node, Node>) => readonly Node[],
+  update: (
+    table: Node,
+    replacements: Map<Node, Node>,
+    path: readonly number[],
+  ) => {
+    rows: readonly Node[]
+    results?: NodeResults
+  },
 ) {
   const table = containingTable(context, b)
   const point = context.state.doc.resolve(context.receiver.from)
@@ -469,17 +483,23 @@ function structuralEdit(
     fail("not_applicable", "Expected an enclosing table")
   if (context.receiver.node === table && context.receiver.position !== null) depth = -1
   const replacements = new Map<Node, Node>()
-  const next = table.copy(Fragment.fromArray([...update(table, replacements)]))
-  validateTable(next, b)
-  replacements.set(table, next)
   const root = table === context.state.doc
   const from = root ? 0 : depth === -1 ? context.receiver.from : point.before(depth)
+  const path = root ? [] : pathAt(context.state.doc, from)
+  const { rows, results } = update(table, replacements, path)
+  const next = table.copy(Fragment.fromArray([...rows]))
+  validateTable(next, b)
+  replacements.set(table, next)
   const to = root ? table.content.size : from + table.nodeSize
   const content = root ? next.content : Fragment.from(next)
   const tr = context.state.tr
   const result = tr.maybeStep(new ReplaceStep(from, to, new Slice(content, 0, 0)))
   if (result.failed) fail("invalid_placement", result.failed)
-  return { transaction: tr, referenceEffects: context.refs.preserve(tr.doc, replacements) }
+  return {
+    transaction: tr,
+    referenceEffects: context.refs.preserve(tr.doc, replacements),
+    ...(results === undefined ? {} : { results }),
+  }
 }
 function rowIndex(context: NodeOperationContext, table: Node) {
   const point = context.state.doc.resolve(context.receiver.from)
@@ -492,7 +512,7 @@ function insertRow(
   input: InsertionInput,
   after: boolean,
 ) {
-  return structuralEdit(context, b, (table, replacements) => {
+  return structuralEdit(context, b, (table, replacements, path) => {
     const entries = cellEntries(table),
       rows = childNodes(table)
     const width = validateTable(table, b).width
@@ -561,7 +581,14 @@ function insertRow(
       },
     })
     rows.splice(boundary, 0, row)
-    return layoutRows(rows, entries, replacements)
+    const rowPath = [...path, boundary]
+    return {
+      rows: layoutRows(rows, entries, replacements),
+      results: {
+        row: { kind: "node", path: rowPath },
+        cells: { kind: "nodes", paths: columns.map((_, index) => [...rowPath, index]) },
+      },
+    }
   })
 }
 function removeRow(context: NodeOperationContext, b: TableBindings) {
@@ -582,7 +609,7 @@ function removeRow(context: NodeOperationContext, b: TableBindings) {
       }
     }
     rows.splice(index, 1)
-    return layoutRows(rows, entries, replacements)
+    return { rows: layoutRows(rows, entries, replacements) }
   })
 }
 
@@ -591,6 +618,13 @@ function rowOperations(b: TableBindings) {
     return defineNodeOperation({
       description:
         "Insert a logical row; crossing rowspans expand. Inputs cover uncovered columns only.",
+      results: {
+        primary: "row",
+        nodes: {
+          row: { kind: "node", description: "Inserted row." },
+          cells: { kind: "nodes", description: "New cells in the inserted row, left to right." },
+        },
+      },
       input: insertionInput,
       execute: (context, input) => insertRow(context, b, input, after),
     })
@@ -605,13 +639,17 @@ function rowOperations(b: TableBindings) {
     }),
   }
 }
+function cellOutputs(description: string): OperationResults {
+  return { nodes: { cells: { kind: "nodes", description } } }
+}
+
 function editColumn(
   context: NodeOperationContext,
   b: TableBindings,
   mode: ColumnMode,
   input: InsertionInput,
 ) {
-  return structuralEdit(context, b, (table, replacements) => {
+  return structuralEdit(context, b, (table, replacements, path) => {
     const entries = cellEntries(table),
       rows = childNodes(table),
       map = validateTable(table, b)
@@ -637,7 +675,7 @@ function editColumn(
         cell.right -= Math.max(0, Math.min(cell.right, end) - boundary)
         if (overlap) reshape(cell, replacements, nextWidths)
       }
-      return layoutRows(rows, kept, replacements)
+      return { rows: layoutRows(rows, kept, replacements) }
     }
     if (map.width >= tableLimits.columns || (map.width + 1) * map.height > tableLimits.slots)
       fail("invalid_table", "Table size limit exceeded")
@@ -676,7 +714,19 @@ function editColumn(
         position: -1,
       })
     })
-    return layoutRows(rows, entries, replacements)
+    return {
+      rows: layoutRows(rows, entries, replacements),
+      results: {
+        cells: {
+          kind: "nodes",
+          paths: cellPaths(
+            path,
+            entries,
+            entries.filter((cell) => cell.position === -1),
+          ),
+        },
+      },
+    }
   })
 }
 
@@ -685,6 +735,7 @@ function columnOperations(b: TableBindings) {
     return defineNodeOperation({
       description:
         "Insert a logical column at the cell edge; crossing colspans expand. Inputs cover uncovered rows only.",
+      results: cellOutputs("New cells in document order, excluding expanded spans."),
       input: insertionInput,
       execute: (context, input) => editColumn(context, b, mode, input),
     })
@@ -704,6 +755,7 @@ function columnOperations(b: TableBindings) {
 function mergedOperations(b: TableBindings) {
   return {
     mergeCells: defineNodeOperation({
+      results: primaryResult("cell", "Merged cell."),
       description:
         "Merge a closed rectangle of at least two same-type cells. Either endpoint order is accepted; boundaries cannot cut merged cells.",
       input: z.strictObject({
@@ -714,7 +766,7 @@ function mergedOperations(b: TableBindings) {
         args: optionalInput,
       }),
       execute(context, input) {
-        return structuralEdit(context, b, (table, replacements) => {
+        return structuralEdit(context, b, (table, replacements, path) => {
           const entries = cellEntries(table),
             map = validateTable(table, b)
           const start = context.receiver.position === null ? 0 : context.receiver.from + 1
@@ -797,11 +849,13 @@ function mergedOperations(b: TableBindings) {
           const merged = { ...first, ...rect, node: node.mark(first.node.marks) }
           reshape(merged, new Map(), widths.some(Boolean) ? widths : null)
           replacements.set(first.node, merged.node)
-          return layoutRows(
-            childNodes(table),
-            [...entries.filter((cell) => !selected.includes(cell)), merged],
-            replacements,
-          )
+          const finalEntries = [...entries.filter((cell) => !selected.includes(cell)), merged]
+          return {
+            rows: layoutRows(childNodes(table), finalEntries, replacements),
+            results: {
+              cell: { kind: "node", path: cellPaths(path, finalEntries, [merged])[0]! },
+            },
+          }
         })
       },
     }),
@@ -809,6 +863,7 @@ function mergedOperations(b: TableBindings) {
 }
 function splitOperation(b: TableBindings) {
   return defineNodeOperation({
+    results: cellOutputs("Unit cells in document order, including the retained top-left cell."),
     description:
       "Split a spanning cell into unit cells; retain all original content at top-left. Arrays cover new cells only, in row-major order.",
     input: z.strictObject({
@@ -816,7 +871,7 @@ function splitOperation(b: TableBindings) {
       contentArgs: z.array(z.unknown()).optional(),
     }),
     execute(context, input) {
-      return structuralEdit(context, b, (table, replacements) => {
+      return structuralEdit(context, b, (table, replacements, path) => {
         const entries = cellEntries(table),
           point = context.state.doc.resolve(context.receiver.from)
         const start = point.start(point.depth - 1)
@@ -857,7 +912,16 @@ function splitOperation(b: TableBindings) {
         original.right = original.left + 1
         original.bottom = original.top + 1
         reshape(original, replacements, widths === null ? null : [widths[0]])
-        return layoutRows(childNodes(table), [...entries, ...additions], replacements)
+        const finalEntries = [...entries, ...additions]
+        return {
+          rows: layoutRows(childNodes(table), finalEntries, replacements),
+          results: {
+            cells: {
+              kind: "nodes",
+              paths: cellPaths(path, finalEntries, [original, ...additions]),
+            },
+          },
+        }
       })
     },
   })

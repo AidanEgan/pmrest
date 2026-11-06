@@ -289,3 +289,45 @@ test("heading/paragraph alternatives work in CommonJS hosts without permitting n
       .toJSON(),
   )
 })
+
+test.each([false, true])(
+  "list aliases address wrapped, converted, and split items (%s)",
+  (renamed) => {
+    const f = generalizedFixture(renamed)
+    const h = setup(f, f.doc(f.p("One Two"), f.p("Three")))
+    const [one, three] = h.view().content!
+    h.core.dispatchOperations([
+      {
+        operation: "wrapInList",
+        aliases: { list: "$list", items: ["$first", "$second"] },
+        args: {
+          type: f.b.bulletList,
+          range: { from: { ref: one!.$ref }, to: { ref: three!.$ref } },
+        },
+      },
+      { operation: "setAttrs", target: "$second", args: { id: "wrapped" } },
+      {
+        operation: "setKind",
+        target: "$list",
+        aliases: { list: "$ordered", items: ["$item", null] },
+        args: { type: f.b.orderedList },
+      },
+      { operation: "setAttrs", target: "$ordered", args: { [f.b.orderAttribute ?? "order"]: 3 } },
+      {
+        operation: "split",
+        target: "$item",
+        aliases: { left: "$left", right: "$right" },
+        args: { at: { match: { text: "Two" }, edge: "before" } },
+      },
+      { operation: "setAttrs", target: "$left", args: { id: "left" } },
+      { operation: "setAttrs", target: "$right", args: { id: "right" } },
+    ])
+    const list = f.schema.node(f.b.orderedList, { [f.b.orderAttribute ?? "order"]: 3 }, [
+      f.schema.node(f.b.listItem, { id: "left" }, f.p("One ")),
+      f.schema.node(f.b.listItem, { id: "right" }, f.p("Two")),
+      f.schema.node(f.b.listItem, { id: "wrapped" }, f.p("Three")),
+    ])
+    expect(h.doc().toJSON()).toEqual(f.doc(list).toJSON())
+    expect(h.dispatches()).toBe(1)
+  },
+)

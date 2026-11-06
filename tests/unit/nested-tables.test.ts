@@ -74,9 +74,18 @@ for (const renamed of [false, true]) {
       {
         target: inner!.content![0]!.$ref,
         operation: "insertRowAfter",
+        aliases: { row: "$innerRow", cells: ["$x", null] },
         args: { contentArgs: [{ text: "X" }, { text: "Y" }] },
       },
-      { target: a.$ref, operation: "insertColumnAfter" },
+      {
+        target: a.$ref,
+        operation: "insertColumnAfter",
+        aliases: { cells: ["$topCell", "$bottomCell"] },
+      },
+      { target: "$innerRow", operation: "setAttrs", args: { note: "inner row" } },
+      { target: "$x", operation: "setAttrs", args: { note: "X" } },
+      { target: "$topCell", operation: "clear", args: { contentArgs: { text: "Top" } } },
+      { target: "$bottomCell", operation: "clear", args: { contentArgs: { text: "Bottom" } } },
       { target: a.content![0]!.$ref, operation: "insertText", args: { edge: "end", text: "!" } },
     ])
     expect(h.dispatches()).toBe(1)
@@ -86,7 +95,19 @@ for (const renamed of [false, true]) {
     expect(out.childCount).toBe(3)
     expect(validateTable(inside, h.f.t).width).toBe(3)
     expect(inside.childCount).toBe(2)
-    expect(inside.firstChild!.firstChild!.textContent).toBe("Inner A!")
+    const f = h.f
+    expect(inside.toJSON()).toEqual(
+      f
+        .table(
+          f.row(f.cell(f.p("Inner A!")), f.cell(f.p("Top")), f.cell(f.p("Inner B"))),
+          f.schema.node(f.t.row, { note: "inner row" }, [
+            f.schema.node(f.t.cell, { note: "X" }, f.p("X")),
+            f.cell(f.p("Bottom")),
+            f.cell(f.p("Y")),
+          ]),
+        )
+        .toJSON(),
+    )
     expect(out.firstChild!.child(1).attrs.note).toBe("peer")
   })
   test(`outer merge/split carries inner tables, marks and lists intact ${renamed}`, () => {

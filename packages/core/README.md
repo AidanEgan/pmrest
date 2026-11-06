@@ -229,8 +229,8 @@ or invalidated aliases, and invalid outputs fail the batch before dispatch.
 Aliases are never published as document labels. `dispatchOperation` and
 `createOperationTransaction` reject alias declarations.
 
-Custom operations can use aliases now by declaring and returning outputs. The
-basic operations will report outputs in BA3. See
+Custom operations support aliases by declaring and returning outputs. Built-in
+creation and structural operations declare their outputs in discovery. See
 [the implementation plan](../../docs/batch-aliases.md).
 
 Result names must be nonempty and cannot be `__proto__`; declarations and named

@@ -55,14 +55,18 @@ for (const renamed of [false, true]) {
       {
         target: v.$ref,
         operation: "mergeCells",
+        alias: "$merged",
         args: { range: { from: { ref: d.$ref }, to: { ref: a.$ref } } },
       },
       {
-        target: a.$ref,
+        target: "$merged",
         operation: "splitCell",
+        aliases: { cells: ["$retained", "$right", null, "$last"] },
         args: { contentArgs: [{ text: "X" }, { text: "Y" }, { text: "Z" }] },
       },
-      { target: a.$ref, operation: "setAttrs", args: { note: "retained" } },
+      { target: "$retained", operation: "setAttrs", args: { note: "retained" } },
+      { target: "$right", operation: "setAttrs", args: { note: "right" } },
+      { target: "$last", operation: "setAttrs", args: { note: "last" } },
       { target: d.content![0]!.$ref, operation: "insertText", args: { edge: "end", text: "!" } },
     ])
     expect(h.dispatches()).toBe(1)
@@ -78,9 +82,9 @@ for (const renamed of [false, true]) {
                 f.p("C"),
                 f.p("D!"),
               ]),
-              f.cell(f.p("X")),
+              f.schema.node(f.b.cell, { note: "right" }, f.p("X")),
             ),
-            f.row(f.cell(f.p("Y")), f.cell(f.p("Z"))),
+            f.row(f.cell(f.p("Y")), f.schema.node(f.b.cell, { note: "last" }, f.p("Z"))),
           ),
         )
         .toJSON(),
@@ -122,14 +126,24 @@ for (const renamed of [false, true]) {
       bottom = v.content![1]!,
       a = top.content![0]!
     h.core.dispatchOperations([
-      { target: top.$ref, operation: "insertRowAfter", args: { contentArgs: [{ text: "X" }] } },
+      {
+        target: top.$ref,
+        operation: "insertRowAfter",
+        aliases: { row: "$row", cells: ["$x"] },
+        args: { contentArgs: [{ text: "X" }] },
+      },
+      { target: "$row", operation: "setAttrs", args: { note: "new row" } },
+      { target: "$x", operation: "setAttrs", args: { note: "new cell" } },
       { target: top.$ref, operation: "remove" },
       { target: a.$ref, operation: "setAttrs", args: { note: "moved" } },
       { target: bottom.$ref, operation: "setAttrs", args: { note: "bottom" } },
     ])
     expect(h.table().childCount).toBe(2)
     expect(h.table().firstChild!.firstChild!.attrs).toMatchObject({ rowspan: 2, note: "moved" })
+    expect(h.table().firstChild!.attrs.note).toBe("new row")
+    expect(h.table().firstChild!.child(1).attrs.note).toBe("new cell")
     expect(h.table().firstChild!.child(1).textContent).toBe("X")
+    expect(h.dispatches()).toBe(1)
     expect(h.table().lastChild!.firstChild!.textContent).toBe("C")
     validateTable(h.table(), h.f.b)
   })
@@ -151,8 +165,10 @@ for (const renamed of [false, true]) {
       {
         target: anchor.$ref,
         operation: "insertColumnAfter",
+        aliases: { cells: ["$x"] },
         args: { contentArgs: [{ text: "X" }] },
       },
+      { target: "$x", operation: "clear", args: { contentArgs: { text: "Replaced" } } },
       { target: span.$ref, operation: "setAttrs", args: { note: "expanded" } },
       { target: span.$ref, operation: "deleteColumn" },
       { target: d.$ref, operation: "setAttrs", args: { note: "survives" } },
