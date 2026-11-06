@@ -118,6 +118,7 @@ to custom local schemas. Invalid explicit targets fail, rather than defaulting.
 Local inputs may be non-JSON; wire inputs in the `./protocol` export are JSON-only.
 
 - `createOperationTransaction(call, options?)` validates/builds without dispatch.
+- `prepareOperations(calls, options?)` stages a batch without dispatch.
 - `dispatchOperation(call, options?)` validates and calls the host dispatcher.
 - `dispatchOperations(calls, options?)` stages in order and dispatches once.
 
@@ -137,6 +138,21 @@ happen at final publication; observe the returned/read document as the actual
 result. Dispatch/readback failure may follow host effects and cannot undo them.
 Empty local batches do not dispatch but still check the dispatcher and optional
 snapshot. Wire batches must be nonempty.
+
+### Preparing a batch for host-managed persistence
+
+`prepareOperations` works without a dispatcher and returns a
+`PreparedOperations` result. `transactions` contains one transaction per call
+in order, including no-ops. Each transaction starts from the preceding result,
+or from the captured host state for the first call. `combined` is the transaction
+that `dispatchOperations` would pass to the host. An empty batch returns an
+empty list and an unmodified transaction.
+
+Preparation runs the same validation, snapshot checks, and alias tracking as
+dispatch. Failures report the same indexed errors. The core does not dispatch
+or run host plugin hooks during preparation. A host can read the staged
+`transaction.doc` values in order for its own persistence adapter and owns
+freshness checks or merging when it commits the result.
 
 ## References and errors
 
@@ -223,7 +239,7 @@ document: `{ node: { kind: "node", path: [0] } }`, for example.
 The wire contract accepts `alias: "$name"` or named `aliases` bindings, including
 arrays of aliases/nulls for collections. Node selectors accept `$` aliases;
 mark selectors and published discovery targets continue to require `@` refs.
-`dispatchOperations` binds aliases after validating each handler's results and
+Batch preparation binds aliases after validating each handler's results and
 tracks them through later calls in that batch. Duplicate declarations, unknown
 or invalidated aliases, and invalid outputs fail the batch before dispatch.
 Aliases are never published as document labels. `dispatchOperation` and

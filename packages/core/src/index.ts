@@ -106,6 +106,11 @@ export type {
   ReferenceEffect,
 } from "./references.js"
 
+export interface PreparedOperations {
+  readonly transactions: readonly Transaction[]
+  readonly combined: Transaction
+}
+
 export interface Core {
   read(): ReadDocumentResponse
   readSchemaOverview(): ReadSchemaOverviewResponse
@@ -115,6 +120,10 @@ export interface Core {
   readMarkType(name: string): ReadMarkTypeResponse
   readOperations(target?: string, options?: ToolExecutionOptions): ReadOperationsResponse
   createOperationTransaction(call: OperationCall, options?: ToolExecutionOptions): Transaction
+  prepareOperations(
+    calls: readonly OperationCall[],
+    options?: ToolExecutionOptions,
+  ): PreparedOperations
   dispatchOperation(call: OperationCall, options?: ToolExecutionOptions): void
   dispatchOperations(calls: readonly OperationCall[], options?: ToolExecutionOptions): void
 }
@@ -219,7 +228,10 @@ export function createCore(options: {
     batch = false,
   ): Transaction {
     if (!batch && (parsed.alias !== undefined || parsed.aliases !== undefined))
-      throw new ToolError("aliases_require_batch", "Alias declarations require dispatchOperations")
+      throw new ToolError(
+        "aliases_require_batch",
+        "Alias declarations require dispatchOperations or prepareOperations",
+      )
     const refs = tracker.resolver(state.doc)
     const applyMark: MarkApplicator = (name, args, range) => {
       const tool = typeRegistry?.mark(name)
@@ -401,10 +413,12 @@ export function createCore(options: {
     }
     return dispatchTransaction
   }
-  function dispatchBatch(calls: readonly OperationCall[], options?: ToolExecutionOptions) {
-    const dispatch = requireDispatcher()
+  function prepareOperations(
+    calls: readonly OperationCall[],
+    options?: ToolExecutionOptions,
+  ): PreparedOperations {
     const { state: initial, references } = beginExecution(options)
-    if (!calls.length) return
+    if (!calls.length) return { transactions: [], combined: initial.tr }
     const declared = new Set<string>()
     const parsedCalls = Array.from(calls, (call, index) => {
       try {
@@ -419,6 +433,7 @@ export function createCore(options: {
       }
     })
     const combined = initial.tr
+    const transactions: Transaction[] = []
     // Plugin hooks run once in the host, never against intermediate candidates.
     let candidate = initial.reconfigure({ plugins: [] })
     const tracker = createReferenceTracker(initial.doc, references)
@@ -439,15 +454,16 @@ export function createCore(options: {
         if (transaction.storedMarksSet || combined.storedMarks !== candidate.storedMarks)
           combined.setStoredMarks(candidate.storedMarks)
         if (transaction.scrolledIntoView) combined.scrollIntoView()
+        transactions.push(transaction)
       } catch (error) {
         throw batchFailure(index, call, error)
       }
     }
     combined.doc.check()
-    dispatch(combined)
-    observe(getState().doc)
+    return { transactions, combined }
   }
   return {
+    prepareOperations,
     createOperationTransaction(call, options) {
       const { state, references } = beginExecution(options)
       return executeOperation(
@@ -468,7 +484,13 @@ export function createCore(options: {
       )
       observe(getState().doc)
     },
-    dispatchOperations: dispatchBatch,
+    dispatchOperations(calls, options) {
+      const dispatch = requireDispatcher()
+      const { transactions, combined } = prepareOperations(calls, options)
+      if (!transactions.length) return
+      dispatch(combined)
+      observe(getState().doc)
+    },
     read() {
       return observe(getState().doc)
     },

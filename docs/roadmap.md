@@ -1,5 +1,10 @@
 # Implementation milestones
 
+## Complete: batch preparation — BP1
+
+The [batch preparation plan](batch-preparation.md) exposes ordered command
+transactions to host adapters while preserving combined dispatch.
+
 ## Complete: single invocation model — SI1-SI4
 
 The [single invocation model](single-invocation-model.md) is implemented across
