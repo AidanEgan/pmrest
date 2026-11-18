@@ -98,6 +98,51 @@ func TestGetPretty(t *testing.T) {
 	}
 }
 
+func TestGetDepthRequiresAcknowledgment(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		pretty bool
+		depths []string
+	}{
+		{"missing JSON acknowledgment", false, nil},
+		{"missing pretty acknowledgment", true, nil},
+		{"wrong applied depth", false, []string{"1"}},
+		{"ambiguous applied depth", true, []string{"0", "1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if got := r.URL.Query().Get("depth"); got != "0" {
+					t.Errorf("expected depth 0, got %q", got)
+				}
+				for _, depth := range tc.depths {
+					w.Header().Add("PMRest-Depth", depth)
+				}
+				if tc.pretty {
+					w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+					_, _ = io.WriteString(w, "snapshot \"fixture\"\n@d1 doc\n  @n1 paragraph\n")
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"snapshot":"fixture","document":{"$ref":"@d1","type":"doc","content":[{"$ref":"@n1","type":"paragraph"}]}}`)
+			}))
+			defer server.Close()
+			host, port, err := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"get", "--depth=0", "--host", host, "--port", port}
+			if tc.pretty {
+				args = append(args, "--pretty")
+			}
+			var stdout, stderr bytes.Buffer
+			err = run(args, &stdout, &stderr)
+			if err == nil || !strings.Contains(err.Error(), "server did not confirm requested depth 0") || stdout.Len() != 0 {
+				t.Fatalf("expected a depth error and empty stdout, got %v and %q", err, stdout.String())
+			}
+		})
+	}
+}
+
 func TestInvalidArgumentsAndConnectionFailure(t *testing.T) {
 	for _, args := range [][]string{
 		{"unknown"}, {"get", "extra"}, {"get", "--port", "0"},
@@ -109,6 +154,8 @@ func TestInvalidArgumentsAndConnectionFailure(t *testing.T) {
 		{"get", "schema", "--pretty"}, {"get", "--pretty", "operations"}, {"run", "a", "--pretty"},
 		{"get", "--slice="}, {"get", "--slice", "@m1"}, {"get", "--slice", "@n0"},
 		{"get", "--slice", "@n3", "--snapshot="}, {"get", "schema", "--slice", "@n1"},
+		{"get", "--depth="}, {"get", "--depth=-1"}, {"get", "--depth=1.5"},
+		{"get", "--depth=9007199254740992"}, {"get", "operations", "--depth=1"},
 		{"run"}, {"run", ""}, {"run", "a", "b"}, {"run", "a"},
 		{"run", "a", "--snapshot", "s1", "--args", "{broken"},
 	} {

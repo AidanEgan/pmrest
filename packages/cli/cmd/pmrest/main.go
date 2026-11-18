@@ -25,7 +25,7 @@ func main() {
 	}
 }
 
-const usage = "Usage: pmrest get [--pretty] [--slice REF [--snapshot ID]] [connection flags]\n       pmrest get schema [nodes|marks [name]] [connection flags]\n       pmrest get operations [--ref REF] [--snapshot ID] [connection flags]\n       pmrest run OPERATION [--ref REF] [--type TYPE] [--range FROM..TO] [--snapshot ID] [--args JSON] [connection flags]\n       pmrest run-batch --file PATH|- [connection flags]\nConnection flags: --host localhost --port 3000 --base-path /pmrest"
+const usage = "Usage: pmrest get [--pretty] [--depth N] [--slice REF [--snapshot ID]] [connection flags]\n       pmrest get schema [nodes|marks [name]] [connection flags]\n       pmrest get operations [--ref REF] [--snapshot ID] [connection flags]\n       pmrest run OPERATION [--ref REF] [--type TYPE] [--range FROM..TO] [--snapshot ID] [--args JSON] [connection flags]\n       pmrest run-batch --file PATH|- [connection flags]\nConnection flags: --host localhost --port 3000 --base-path /pmrest"
 
 type operationCall struct {
 	Target    string          `json:"target"`
@@ -67,9 +67,11 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 	var nodeRange *string
 	var pretty bool
 	var sliceRef string
+	var depth string
 	if command == "get" {
 		flags.BoolVar(&pretty, "pretty", false, "Read the document as a compact text outline")
 		flags.StringVar(&sliceRef, "slice", "", "Read just the subtree at a document or node reference")
+		flags.StringVar(&depth, "depth", "", "Maximum levels below the read root (0 shows only the root)")
 	}
 	if command == "run-batch" {
 		batchFile = flags.String("file", "", "Batch JSON file, or - to read from stdin (includes snapshot and calls)")
@@ -220,23 +222,33 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 		method = http.MethodPost
 		segments = []string{"execute"}
 	} else {
-		sliceProvided, snapshotProvided := false, false
+		sliceProvided, snapshotProvided, depthProvided := false, false, false
 		flags.Visit(func(f *flag.Flag) {
 			switch f.Name {
 			case "slice":
 				sliceProvided = true
 			case "snapshot":
 				snapshotProvided = true
+			case "depth":
+				depthProvided = true
 			}
 		})
-		if len(resources) > 0 && (pretty || sliceProvided) {
-			return errors.New("--pretty and --slice apply only to document reads")
+		if len(resources) > 0 && (pretty || sliceProvided || depthProvided) {
+			return errors.New("--pretty, --slice, and --depth apply only to document reads")
 		}
 		if sliceProvided {
 			if sliceRef != "@d1" && !nodeReferencePattern.MatchString(sliceRef) {
 				return errors.New("slice must be a valid document or node reference")
 			}
 			query.Set("slice", sliceRef)
+		}
+		if depthProvided {
+			// JavaScript can represent integers exactly through 2^53 - 1.
+			value, err := strconv.ParseUint(depth, 10, 53)
+			if err != nil {
+				return errors.New("depth must be a nonnegative safe integer")
+			}
+			query.Set("depth", strconv.FormatUint(value, 10))
 		}
 		if pretty {
 			segments = append(segments, "pretty")
@@ -330,6 +342,12 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 			return fmt.Errorf("%s %s: HTTP %s (%s)", command, resource, response.Status, detail)
 		}
 		return fmt.Errorf("%s %s: HTTP %s", command, resource, response.Status)
+	}
+	if requestedDepth := query.Get("depth"); requestedDepth != "" {
+		appliedDepth := response.Header.Values("PMRest-Depth")
+		if len(appliedDepth) != 1 || appliedDepth[0] != requestedDepth {
+			return fmt.Errorf("server did not confirm requested depth %s", requestedDepth)
+		}
 	}
 	body, err := io.ReadAll(response.Body)
 	if err != nil {

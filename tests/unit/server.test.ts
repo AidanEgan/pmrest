@@ -129,6 +129,45 @@ test("HTTP serves both slice formats with document-wide references and snapshot 
   }
 })
 
+test("both document routes support depth with and without a slice", async () => {
+  const state = EditorState.create({ doc: runtimeAttributesDocument.document })
+  const { url } = await serve(createCore({ getState: () => state }))
+  const shallow = await fetch(`${url}?depth=1`)
+  expect(shallow.status).toBe(200)
+  expect(shallow.headers.get("pmrest-depth")).toBe("1")
+  const { snapshot, document } = await shallow.json()
+  expect(document.content).toEqual([
+    { $ref: "@n1", type: "paragraph" },
+    { $ref: "@n3", type: "paragraph" },
+  ])
+  const root = await fetch(`${url}/pretty?depth=0`)
+  expect(root.status).toBe(200)
+  expect(root.headers.get("pmrest-depth")).toBe("0")
+  expect(await root.text()).toBe(`snapshot "${snapshot}"\n@d1 doc\n`)
+
+  const slice = await fetch(`${url}?slice=%40n1&depth=0&snapshot=${snapshot}`)
+  expect(slice.status).toBe(200)
+  expect(slice.headers.get("pmrest-depth")).toBe("0")
+  expect(await slice.json()).toEqual({ snapshot, node: document.content[0] })
+  const pretty = await fetch(`${url}/pretty?slice=%40n3&depth=1&snapshot=${snapshot}`)
+  expect(pretty.status).toBe(200)
+  expect(pretty.headers.get("pmrest-depth")).toBe("1")
+  expect(await pretty.text()).toBe(`snapshot "${snapshot}"\n@n3 paragraph\n  @n4 text "Visible"\n`)
+
+  for (const [route, params] of [
+    [url, "depth=-1"],
+    [url, "depth=1.5"],
+    [url, "depth=9007199254740992"],
+    [`${url}/pretty`, "depth="],
+    [`${url}/pretty`, "slice=%40n3&depth=0&depth=1"],
+  ]) {
+    const invalid = await fetch(`${route}?${params}`)
+    expect(invalid.status).toBe(400)
+    expect(invalid.headers.has("pmrest-depth")).toBe(false)
+    expect(await invalid.json()).toEqual({ error: "invalid_request" })
+  }
+})
+
 test("HTTP slice reads survive replacement of unrelated cyclic attributes", async () => {
   let state = EditorState.create({ doc: cyclicPreviewDocument("Before") })
   const { url } = await serve(createCore({ getState: () => state }))

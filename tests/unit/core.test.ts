@@ -53,6 +53,62 @@ test("slice reads preserve document-wide node and mark references in both views"
   expect(core.readOperations("@m2", { snapshot })).toMatchObject({ type: "strong" })
 })
 
+test("depth counts from the read root and preserves references across omitted branches", () => {
+  const state = EditorState.create({ doc: prettyDocuments[2].document })
+  const core = createCore({ getState: () => state })
+  const full = core.read()
+  const { snapshot } = full
+  expect(core.read({ depth: 0 })).toEqual({ snapshot, document: { $ref: "@d1", type: "doc" } })
+  expect(core.readPretty({ depth: 1 })).toBe(
+    `snapshot "${snapshot}"\n@d1 doc\n  @n1 heading\n  @n3 bullet_list\n`,
+  )
+  expect(core.read({ depth: Number.MAX_SAFE_INTEGER })).toEqual(full)
+
+  const list = core.readSlice("@n3", { depth: 1, snapshot })
+  expect(list.node.content).toEqual([
+    { $ref: "@n4", type: "list_item", attrs: { id: null } },
+    { $ref: "@n15", type: "list_item", attrs: { id: null } },
+  ])
+  expect(core.readPrettySlice("@n3", { depth: 1, snapshot })).toBe(
+    `snapshot "${snapshot}"\n@n3 bullet_list\n  @n4 list_item\n  @n15 list_item\n`,
+  )
+  const cell = core.readSlice("@n10", { depth: 2 }).node
+  expect(cell.content?.[0]?.content?.[0]).toEqual({
+    $ref: "@n12",
+    type: "text",
+    text: "Approved",
+    marks: [{ $ref: "@m2", type: "strong" }],
+  })
+  expect(core.readSlice("@n12", { depth: 0 }).node).toEqual(cell.content?.[0]?.content?.[0])
+})
+
+test("depth-limited JSON validates only visible nodes and marks", () => {
+  const state = EditorState.create({ doc: runtimeAttributesDocument.document })
+  const core = createCore({ getState: () => state })
+  const { snapshot, document } = core.read({ depth: 1 })
+  expect(document.content).toEqual([
+    { $ref: "@n1", type: "paragraph" },
+    { $ref: "@n3", type: "paragraph" },
+  ])
+  expect(core.readSlice("@n1", { depth: 0, snapshot }).node).toEqual(document.content?.[0])
+  expect(() => core.read({ depth: 2 })).toThrow()
+  expect(() => core.readOperations("@n1", { snapshot })).toThrow()
+  expect(core.readPretty({ depth: 2 })).toBe(
+    `snapshot "${snapshot}"\n${runtimeAttributesDocument.outline}`,
+  )
+})
+
+test.each([-1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])(
+  "core rejects invalid depth %s",
+  (depth) => {
+    const core = createCore({ getState: () => EditorState.create({ doc: markedDocument() }) })
+    expect(() => core.read({ depth })).toThrow(expect.objectContaining({ code: "invalid_request" }))
+    expect(() => core.readPrettySlice("@n1", { depth })).toThrow(
+      expect.objectContaining({ code: "invalid_request" }),
+    )
+  },
+)
+
 test("a stale snapshot prevents a slice from silently reading a different node", () => {
   let state = EditorState.create({ doc: doc(p("First"), p("Second")) })
   const core = createCore({ getState: () => state })

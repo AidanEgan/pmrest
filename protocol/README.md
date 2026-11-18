@@ -37,6 +37,13 @@ references from the same document projection. See the [core read format](../pack
 descendants and marks keep their document-wide references. The `slice` and
 optional `snapshot` query parameters also apply to `/document/pretty`.
 
+Both document routes accept the optional `depth` query parameter. Its value is
+a nonnegative safe integer that counts levels below the document or slice root.
+At depth `0`, only the read root and its marks are included. Depth-limited reads
+use the same response contracts and preserve the original references. Their
+successful responses include `PMRest-Depth` with the applied depth as a decimal
+integer.
+
 `ExecuteOperationsRequest` is `{ snapshot?, calls: [{ operation, target?, args? }] }`.
 Calls are nonempty and use only receiver operations. Omitted target means `@d1`;
 absent args mean `{}`. Explicit null or primitives are preserved for custom

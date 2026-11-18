@@ -37,6 +37,12 @@ Append `&snapshot=ID` to guard against a reference changing after an edit.
 Invalid or duplicate parameters return 400, an unknown node reference returns
 404, and a mismatched snapshot returns 409 with the current snapshot ID.
 
+Both document routes accept `depth=N`, with or without `slice`. Use `0` for
+the read root alone, `1` to add direct children, and `2` to add grandchildren.
+Omitting `depth` returns the full tree or subtree. A malformed, out-of-range,
+or duplicate `depth` returns 400. Successful depth-limited responses confirm
+the applied depth as a decimal integer in the `PMRest-Depth` header.
+
 ## Execution
 
 ```json

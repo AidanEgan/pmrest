@@ -86,7 +86,6 @@ export async function startServer({
   }
   const prefix = basePath.replace(/\/+$/, "")
   const routes: Record<string, () => unknown> = {
-    [`${prefix}/document`]: () => core.read(),
     [`${prefix}/schema`]: () => core.readSchemaOverview(),
     [`${prefix}/schema/nodes`]: () => core.listNodeTypes(),
     [`${prefix}/schema/marks`]: () => core.listMarkTypes(),
@@ -130,7 +129,7 @@ export async function startServer({
       }
     }
     const batchPath = path === `${prefix}/execute`
-    if (!read && !batchPath && !prettyRead) {
+    if (!read && !batchPath && !documentRead) {
       response.writeHead(404).end(JSON.stringify({ error: "not_found" }))
       return
     }
@@ -201,22 +200,31 @@ export async function startServer({
     const query = documentRead
       ? new URLSearchParams(request.url!.slice(path!.length + 1))
       : undefined
-    const sliceQuery = query?.has("slice") ? query : undefined
+    const filteredRead = query?.has("slice") || query?.has("depth")
     try {
       let body: string
-      if (sliceQuery) {
-        const ref = queryParameter(sliceQuery, "slice")!
-        const options = { snapshot: queryParameter(sliceQuery, "snapshot") }
-        body = prettyRead
-          ? core.readPrettySlice(ref, options)
-          : JSON.stringify(core.readSlice(ref, options))
+      if (query) {
+        const ref = queryParameter(query, "slice")
+        const rawDepth = queryParameter(query, "depth")
+        if (rawDepth !== undefined && !/^\d+$/.test(rawDepth))
+          throw new ToolError("invalid_request", "Depth must be a nonnegative safe integer")
+        const depth = rawDepth === undefined ? undefined : Number(rawDepth)
+        if (ref === undefined) {
+          body = prettyRead ? core.readPretty({ depth }) : JSON.stringify(core.read({ depth }))
+        } else {
+          const options = { snapshot: queryParameter(query, "snapshot"), depth }
+          body = prettyRead
+            ? core.readPrettySlice(ref, options)
+            : JSON.stringify(core.readSlice(ref, options))
+        }
+        if (depth !== undefined) response.setHeader("PMRest-Depth", String(depth))
       } else {
-        body = prettyRead ? core.readPretty() : JSON.stringify(read!())
+        body = JSON.stringify(read!())
       }
       if (prettyRead) response.setHeader("Content-Type", "text/plain; charset=utf-8")
       response.writeHead(200).end(body)
     } catch (error) {
-      if (sliceQuery && error instanceof ToolError) {
+      if (filteredRead && error instanceof ToolError) {
         const failure = executionFailure(error)
         const status =
           error.code === "unknown_reference"

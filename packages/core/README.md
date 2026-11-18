@@ -58,6 +58,13 @@ the reference against the current document. JSON reads of slices validate the
 selected subtree's attributes. Core assigns a fresh snapshot if runtime
 attributes prevent it from comparing the previous and current documents.
 
+All four document read methods accept an optional `depth`. At depth `0`, the
+response includes only the document or slice root. Depth `1` adds its direct
+children and depth `2` adds grandchildren. Omit `depth` to read the full tree
+or subtree. Depth must be a nonnegative safe integer. Visible nodes and marks
+retain their document-wide references, and JSON validation covers their
+attributes.
+
 `readSchemaOverview()`, `listNodeTypes()`, `listMarkTypes()`, `readNodeType(name)`,
 and `readMarkType(name)` use the current runtime schema. Lists retain declaration
 order; drilldowns describe groups, content expressions, resolved mark permissions

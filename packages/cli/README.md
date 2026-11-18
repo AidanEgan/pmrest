@@ -4,7 +4,7 @@ A Go 1.24+ CLI using the standard library. Build with `npm run build:cli` from
 repo root; the executable is `bin/pmrest`.
 
 ```text
-pmrest get [--pretty] [--slice REF [--snapshot ID]]
+pmrest get [--pretty] [--depth N] [--slice REF [--snapshot ID]]
 pmrest get schema [nodes|marks [name]]
 pmrest get operations [--ref REF] [--snapshot ID]
 pmrest run OPERATION [--ref REF] [--type TYPE] [--range FROM..TO] [--snapshot ID] [--args JSON]
@@ -24,6 +24,8 @@ pmrest get
 pmrest get --pretty
 pmrest get --slice='@n3'
 pmrest get --slice='@n3' --pretty --snapshot ID_FROM_GET
+pmrest get --depth=1
+pmrest get --slice='@n3' --depth=2 --pretty
 pmrest get schema
 pmrest get schema nodes
 pmrest get schema nodes paragraph
@@ -40,6 +42,13 @@ the full document attributes.
 references. JSON slice responses contain `{ snapshot, node }`. Use `@d1` to
 select the whole tree. Supply `--snapshot` when the reference comes from an
 earlier read and the document may have changed.
+
+`--depth` counts levels from the document root or the selected slice node.
+Depth `0` shows only that node, `1` adds all direct children, and `2` adds
+grandchildren. The flag takes a nonnegative safe integer. Omitting it shows
+the full tree or subtree. JSON and pretty output both keep the original
+snapshot and references. The CLI prints a depth-limited response only when
+the server confirms the requested depth.
 
 `get operations` defaults to `@d1` and returns the receiver's actual kind/type,
 snapshot, and effective operations. Creation/application inputs live in schema

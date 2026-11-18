@@ -98,6 +98,32 @@ slicedTable("CLI reads a nested table slice in JSON and pretty formats", async (
   expect(stale.stderr).toContain(`stale_snapshot; snapshot=${snapshot}`)
 })
 
+slicedTable("CLI limits depth relative to the document or slice root", async ({ harness }) => {
+  const shallow = await harness.cli(["get", "--depth=1"])
+  expect(shallow.exitCode).toBe(0)
+  const { snapshot, document } = JSON.parse(shallow.stdout)
+  expect(document.content.map((node: { $ref: string }) => node.$ref)).toEqual(["@n1", "@n3"])
+  expect(document.content.every((node: object) => !("content" in node))).toBe(true)
+
+  const root = await harness.cli(["get", "--depth", "0", "--pretty"])
+  expect(root.exitCode).toBe(0)
+  expect(root.stdout).toBe(`snapshot "${snapshot}"\n@d1 doc\n`)
+
+  const slice = await harness.cli([
+    "get",
+    "--slice=@n3",
+    "--depth=1",
+    "--pretty",
+    "--snapshot",
+    snapshot,
+  ])
+  expect(slice.exitCode).toBe(0)
+  expect(slice.stderr).toBe("")
+  expect(slice.stdout).toBe(
+    `snapshot "${snapshot}"\n@n3 bullet_list\n  @n4 list_item\n  @n15 list_item\n`,
+  )
+})
+
 runtimeAttributes(
   "CLI can read a JSON slice next to runtime-only attributes",
   async ({ harness }) => {

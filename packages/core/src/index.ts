@@ -120,11 +120,17 @@ export interface PreparedOperations {
   readonly combined: Transaction
 }
 
+export interface DocumentReadOptions {
+  readonly depth?: number | undefined
+}
+
+export type SliceReadOptions = DocumentReadOptions & ToolExecutionOptions
+
 export interface Core {
-  read(): ReadDocumentResponse
-  readPretty(): string
-  readSlice(ref: string, options?: ToolExecutionOptions): ReadSliceResponse
-  readPrettySlice(ref: string, options?: ToolExecutionOptions): string
+  read(options?: DocumentReadOptions): ReadDocumentResponse
+  readPretty(options?: DocumentReadOptions): string
+  readSlice(ref: string, options?: SliceReadOptions): ReadSliceResponse
+  readPrettySlice(ref: string, options?: SliceReadOptions): string
   readSchemaOverview(): ReadSchemaOverviewResponse
   listNodeTypes(): ListNodeTypesResponse
   listMarkTypes(): ListMarkTypesResponse
@@ -230,19 +236,32 @@ export function createCore(options: {
       jsonValidated: false,
     }
   }
-  function observe(source: Node, projection: DocumentProjection = "json") {
+  function observe(source: Node, projection: DocumentProjection = "json", depth?: number) {
     const current = observation(source)
-    const { document } = labelDocument(source, projection, current.index)
+    const { document } = labelDocument(source, projection, current.index, depth)
     const response = { snapshot: current.snapshot, document }
     // Validate without using Zod's clone, which drops reserved JSON keys.
     ReadDocumentResponseSchema.parse(response)
     // Only a full projection can satisfy the validation used before operations.
-    observed = { ...current, jsonValidated: projection === "json" || current.jsonValidated }
+    observed = {
+      ...current,
+      jsonValidated: (projection === "json" && depth === undefined) || current.jsonValidated,
+    }
     return response
   }
-  function expectedSnapshot(options: ToolExecutionOptions): string | undefined {
+  function checkOptions(options: object) {
     if (!options || typeof options !== "object" || Array.isArray(options))
       throw new ToolError("invalid_request", "Options must be an object")
+  }
+  function readDepth(options: DocumentReadOptions = {}): number | undefined {
+    checkOptions(options)
+    const { depth } = options
+    if (depth !== undefined && (!Number.isSafeInteger(depth) || depth < 0))
+      throw new ToolError("invalid_request", "Depth must be a nonnegative safe integer")
+    return depth
+  }
+  function expectedSnapshot(options: ToolExecutionOptions): string | undefined {
+    checkOptions(options)
     return options.snapshot
   }
   function checkSnapshot(snapshot: string, expected: string | undefined) {
@@ -257,10 +276,11 @@ export function createCore(options: {
   function readSliceProjection(
     ref: string,
     projection: DocumentProjection,
-    options: ToolExecutionOptions = {},
+    options: SliceReadOptions = {},
   ): ReadSliceResponse {
     if (!NodeReferenceSchema.safeParse(ref).success)
       throw new ToolError("invalid_reference", "A slice requires a document or node reference")
+    const depth = readDepth(options)
     const expected = expectedSnapshot(options)
     const current = observation(getState().doc)
     observed = current
@@ -272,7 +292,7 @@ export function createCore(options: {
     for (const index of target.path) source = source.child(index)
     return {
       snapshot: current.snapshot,
-      node: labelSlice(source, projection, current.index, ref),
+      node: labelSlice(source, projection, current.index, ref, depth),
     }
   }
   function beginExecution(options: ToolExecutionOptions = {}) {
@@ -555,11 +575,13 @@ export function createCore(options: {
       dispatch(combined)
       observe(getState().doc)
     },
-    read() {
-      return observe(getState().doc)
+    read(options) {
+      const depth = readDepth(options)
+      return observe(getState().doc, "json", depth)
     },
-    readPretty() {
-      const { snapshot, document } = observe(getState().doc, "pretty")
+    readPretty(options) {
+      const depth = readDepth(options)
+      const { snapshot, document } = observe(getState().doc, "pretty", depth)
       return formatPrettyDocument(snapshot, document)
     },
     readSlice(ref, options) {
