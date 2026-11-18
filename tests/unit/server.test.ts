@@ -9,6 +9,7 @@ import { startServer } from "@pmrest/server-vanilla"
 import type { ServerOptions } from "@pmrest/server-vanilla"
 import { closeServer } from "../helpers/harness.js"
 import { markedDocument } from "../fixtures/documents.js"
+import { prettyDocuments, runtimeAttributesDocument } from "../fixtures/pretty-documents.js"
 
 async function serve(core: ServerOptions["core"]) {
   const server = await startServer({ core, host: "127.0.0.1", port: 0 })
@@ -40,9 +41,47 @@ test("HTTP reads use fresh state and return 404, 405, and safe 500 errors", asyn
   expect(method.status).toBe(405)
   expect(method.headers.get("allow")).toBe("GET")
   fail = true
-  const failure = await fetch(url)
-  expect(failure.status).toBe(500)
-  expect(await failure.json()).toEqual({ error: "document_read_failed" })
+  for (const path of [url, `${url}/pretty`]) {
+    const failure = await fetch(path)
+    expect(failure.status).toBe(500)
+    expect(failure.headers.get("content-type")).toBe("application/json; charset=utf-8")
+    expect(await failure.json()).toEqual({ error: "document_read_failed" })
+  }
+})
+
+test.each(prettyDocuments)(
+  "HTTP serves $name as UTF-8 plain text",
+  async ({ document, outline }) => {
+    const state = EditorState.create({ doc: document })
+    const core = createCore({ getState: () => state })
+    const { url } = await serve(core)
+    const response = await fetch(`${url}/pretty`)
+    expect(response.status).toBe(200)
+    expect(response.headers.get("content-type")).toBe("text/plain; charset=utf-8")
+    expect(response.headers.get("cache-control")).toBe("no-store")
+    expect(await response.text()).toBe(`snapshot "${core.read().snapshot}"\n${outline}`)
+
+    const method = await fetch(`${url}/pretty`, { method: "POST" })
+    expect(method.status).toBe(405)
+    expect(method.headers.get("allow")).toBe("GET")
+    expect(await method.json()).toEqual({ error: "method_not_allowed" })
+  },
+)
+
+test("HTTP serves the pretty view of a document with runtime-only attributes", async () => {
+  const { document, outline } = runtimeAttributesDocument
+  const state = EditorState.create({ doc: document })
+  const { url } = await serve(createCore({ getState: () => state }))
+
+  const pretty = await fetch(`${url}/pretty`)
+  expect(pretty.status).toBe(200)
+  expect(pretty.headers.get("content-type")).toBe("text/plain; charset=utf-8")
+  const text = await pretty.text()
+  expect(text.slice(text.indexOf("\n") + 1)).toBe(outline)
+
+  const json = await fetch(url)
+  expect(json.status).toBe(500)
+  expect(await json.json()).toEqual({ error: "document_read_failed" })
 })
 
 test("server rejects invalid paths and reports occupied ports", async () => {

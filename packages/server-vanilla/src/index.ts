@@ -90,6 +90,8 @@ export async function startServer({
     response.setHeader("Content-Type", "application/json; charset=utf-8")
     response.setHeader("Cache-Control", "no-store")
     const path = request.url?.split("?", 1)[0]
+    const prettyRead = path === `${prefix}/document/pretty`
+    const documentRead = prettyRead || path === `${prefix}/document`
     let read = path && Object.hasOwn(routes, path) ? routes[path] : undefined
     let invalidTypeName = false
     let operationRead = false
@@ -123,7 +125,7 @@ export async function startServer({
       }
     }
     const batchPath = path === `${prefix}/execute`
-    if (!read && !batchPath) {
+    if (!read && !batchPath && !prettyRead) {
       response.writeHead(404).end(JSON.stringify({ error: "not_found" }))
       return
     }
@@ -192,7 +194,8 @@ export async function startServer({
       return
     }
     try {
-      const body = JSON.stringify(read!())
+      const body = prettyRead ? core.readPretty() : JSON.stringify(read!())
+      if (prettyRead) response.setHeader("Content-Type", "text/plain; charset=utf-8")
       response.writeHead(200).end(body)
     } catch (error) {
       if (operationRead) {
@@ -204,12 +207,12 @@ export async function startServer({
               failure.status === 500 ? { error: "operation_read_failed" } : failure.body,
             ),
           )
-      } else if (path !== `${prefix}/document` && error instanceof UnknownSchemaTypeError) {
+      } else if (!documentRead && error instanceof UnknownSchemaTypeError) {
         response.writeHead(404).end(JSON.stringify({ error: `unknown_${error.kind}_type` }))
       } else {
         response.writeHead(500).end(
           JSON.stringify({
-            error: path === `${prefix}/document` ? "document_read_failed" : "schema_read_failed",
+            error: documentRead ? "document_read_failed" : "schema_read_failed",
           }),
         )
       }

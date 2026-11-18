@@ -30,7 +30,8 @@ import {
 import { parseToolInput, ToolError, OperationBatchError, ToolInputError } from "./tools.js"
 import type { OperationCall, ToolExecutionOptions, ToolResult } from "./tools.js"
 import { labelDocument } from "./labeling.js"
-import type { LabelTarget } from "./labeling.js"
+import type { DocumentProjection, LabelTarget } from "./labeling.js"
+import { formatPrettyDocument } from "./pretty-print.js"
 import { createReferenceTracker } from "./reference-tracker.js"
 import { createTypeToolRegistry } from "./type-tools.js"
 import type {
@@ -113,6 +114,7 @@ export interface PreparedOperations {
 
 export interface Core {
   read(): ReadDocumentResponse
+  readPretty(): string
   readSchemaOverview(): ReadSchemaOverviewResponse
   listNodeTypes(): ListNodeTypesResponse
   listMarkTypes(): ListMarkTypesResponse
@@ -192,15 +194,23 @@ export function createCore(options: {
       ? createTypeToolRegistry(getState().schema, nodeTools, markTools)
       : undefined
   let observed:
-    | { document: Node; snapshot: string; references: ReadonlyMap<string, LabelTarget> }
+    | {
+        document: Node
+        snapshot: string
+        references: ReadonlyMap<string, LabelTarget>
+        jsonValidated: boolean
+      }
     | undefined
-  function observe(source: Node) {
-    const { document, references } = labelDocument(source)
+  function observe(source: Node, projection: DocumentProjection = "json") {
+    const { document, references } = labelDocument(source, projection)
     const unchanged = observed?.document.eq(source)
     const response = { snapshot: unchanged ? observed!.snapshot : crypto.randomUUID(), document }
     // Validate without using Zod's clone, which drops reserved JSON keys.
     ReadDocumentResponseSchema.parse(response)
-    observed = { document: source, snapshot: response.snapshot, references }
+    // Only a full projection can satisfy the validation used before operations.
+    const jsonValidated =
+      projection === "json" || (observed?.document === source && observed.jsonValidated)
+    observed = { document: source, snapshot: response.snapshot, references, jsonValidated }
     return response
   }
   function beginExecution(options: ToolExecutionOptions = {}) {
@@ -208,7 +218,7 @@ export function createCore(options: {
       throw new ToolError("invalid_request", "Execution options must be an object")
     const state = getState()
     typeRegistry?.assertSchema(state.schema)
-    if (!observed?.document.eq(state.doc)) {
+    if (!observed?.jsonValidated || !observed.document.eq(state.doc)) {
       observe(state.doc)
     }
     if (options.snapshot !== undefined) {
@@ -493,6 +503,9 @@ export function createCore(options: {
     },
     read() {
       return observe(getState().doc)
+    },
+    readPretty() {
+      return formatPrettyDocument(observe(getState().doc, "pretty"))
     },
     readSchemaOverview() {
       return ReadSchemaOverviewResponseSchema.parse({

@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
@@ -24,7 +25,7 @@ func main() {
 	}
 }
 
-const usage = "Usage: pmrest get [schema [nodes|marks [name]] | operations] [--ref REF] [--snapshot ID] [connection flags]\n       pmrest run OPERATION [--ref REF] [--type TYPE] [--range FROM..TO] [--snapshot ID] [--args JSON] [connection flags]\n       pmrest run-batch --file PATH|- [connection flags]\nConnection flags: --host localhost --port 3000 --base-path /pmrest"
+const usage = "Usage: pmrest get [--pretty | schema [nodes|marks [name]] | operations [--ref REF] [--snapshot ID]] [connection flags]\n       pmrest run OPERATION [--ref REF] [--type TYPE] [--range FROM..TO] [--snapshot ID] [--args JSON] [connection flags]\n       pmrest run-batch --file PATH|- [connection flags]\nConnection flags: --host localhost --port 3000 --base-path /pmrest"
 
 type operationCall struct {
 	Target    string          `json:"target"`
@@ -64,6 +65,10 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 	var receiverRef *string
 	var typeName *string
 	var nodeRange *string
+	var pretty bool
+	if command == "get" {
+		flags.BoolVar(&pretty, "pretty", false, "Read the document as a compact text outline")
+	}
 	if command == "run-batch" {
 		batchFile = flags.String("file", "", "Batch JSON file, or - to read from stdin (includes snapshot and calls)")
 	}
@@ -212,6 +217,11 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 		requestBody = bytes.NewReader(body)
 		method = http.MethodPost
 		segments = []string{"execute"}
+	} else if pretty {
+		if len(resources) > 0 {
+			return errors.New("--pretty applies only to document reads")
+		}
+		segments = append(segments, "pretty")
 	} else if len(resources) > 0 {
 		validSchema := resources[0] == "schema" && len(resources) <= 3 &&
 			(len(resources) == 1 || resources[1] == "nodes" || resources[1] == "marks") &&
@@ -310,6 +320,14 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 	body, err := io.ReadAll(response.Body)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", resource, err)
+	}
+	if pretty {
+		contentType, _, err := mime.ParseMediaType(response.Header.Get("Content-Type"))
+		if err != nil || contentType != "text/plain" {
+			return errors.New("expected a plain-text response from the server")
+		}
+		_, err = stdout.Write(body)
+		return err
 	}
 	var formatted bytes.Buffer
 	if err := json.Indent(&formatted, body, "", "  "); err != nil {

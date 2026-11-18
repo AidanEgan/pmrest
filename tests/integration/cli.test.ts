@@ -11,6 +11,7 @@ import { test } from "../helpers/integration.js"
 import { doc, p, markedDocument } from "../fixtures/documents.js"
 import { discoveryDocument } from "../fixtures/discovery.js"
 import { insertText } from "../fixtures/document-operations.js"
+import { prettyDocuments, runtimeAttributesDocument } from "../fixtures/pretty-documents.js"
 
 for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
   const scenario = test.extend({ basePath })
@@ -21,6 +22,37 @@ for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
     expectDocument(JSON.parse(result.stdout), document.toJSON())
   })
 }
+
+for (const [{ name, document, outline }, basePath] of [
+  [prettyDocuments[0], "/pmrest"],
+  [prettyDocuments[1], "/api/pmrest/"],
+  [prettyDocuments[2], "/"],
+] as const) {
+  const scenario = test.extend({ document, basePath })
+  scenario(`get --pretty reads ${name} at ${basePath}`, async ({ harness }) => {
+    const json = await harness.cli(["get"])
+    expect(json.exitCode).toBe(0)
+    const { snapshot } = JSON.parse(json.stdout)
+
+    const pretty = await harness.cli(["get", "--pretty"])
+    expect(pretty.exitCode).toBe(0)
+    expect(pretty.stderr).toBe("")
+    expect(pretty.stdout).toBe(`snapshot "${snapshot}"\n${outline}`)
+  })
+}
+
+const runtimeAttributes = test.extend({ document: runtimeAttributesDocument.document })
+runtimeAttributes(
+  "get --pretty reads documents with runtime-only attributes",
+  async ({ harness }) => {
+    const result = await harness.cli(["get", "--pretty"])
+    expect(result.exitCode).toBe(0)
+    expect(result.stderr).toBe("")
+    expect(result.stdout.slice(result.stdout.indexOf("\n") + 1)).toBe(
+      runtimeAttributesDocument.outline,
+    )
+  },
+)
 
 for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
   const discovery = test.extend({ document: discoveryDocument(), basePath })

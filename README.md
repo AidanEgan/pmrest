@@ -18,6 +18,7 @@ In another terminal:
 
 ```sh
 ./bin/pmrest get
+./bin/pmrest get --pretty
 ./bin/pmrest get schema nodes
 ./bin/pmrest get schema nodes paragraph
 ./bin/pmrest get schema marks link
@@ -29,9 +30,10 @@ In another terminal:
 
 The default connection is `http://localhost:3000/pmrest`. Commands accept
 `--host`, `--port`, and `--base-path`; the example uses `HOST`, `PORT`, and
-`BASE_PATH` environment variables. Output is formatted JSON on stdout; errors
-use stderr and a nonzero exit status. Raw JSON numbers and custom fields survive
-CLI transport without Go floating-point conversion.
+`BASE_PATH` environment variables. The CLI prints formatted JSON by default.
+`get --pretty` prints a compact document outline with snapshot and occurrence
+references. Errors use stderr and a nonzero exit status. Raw JSON numbers and
+custom fields survive CLI transport without Go floating-point conversion.
 
 ## Single invocation model
 
@@ -52,7 +54,7 @@ application-wide command is an operation on the document definition. Missing or
 disabled operations never fall back to another registry. The old positional
 `run REF OPERATION` syntax is removed.
 
-Document reads and editing success return labelled JSON:
+By default, document reads and editing successes return labelled JSON.
 
 ```json
 {

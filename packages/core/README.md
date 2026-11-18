@@ -27,6 +27,28 @@ are output metadata, never schema attributes. Reserved attribute keys and nested
 custom JSON values remain intact. The result is detached from editor state.
 Selection and plugin state are not included.
 
+`readPretty()` returns a plain-text outline of the current document. The first
+line contains the snapshot ID, followed by one line per node, indented two spaces
+per level. Each node line shows its `$ref`, type, nonempty string `label`
+attribute, and text if present. Marks appear in brackets on the owning node's
+line with their own `$ref`, type, and any nonempty string `label` attribute.
+
+```text
+snapshot "opaque-current-id"
+@d1 doc
+  @n1 paragraph
+    @n2 text "Hello" [@m1 strong]
+    @n3 mention label="Ada"
+```
+
+The same rules apply to custom types, including atoms with children. Text and
+labels are quoted, as are type names containing characters outside ASCII
+letters, digits, underscores, and hyphens. Control characters and line breaks
+inside quoted values are escaped. The outline also supports runtime-only
+attributes such as `Date` and `undefined`, which it skips. Read the JSON view
+for full JSON-compatible attributes. Both views use the same snapshot and
+occurrence references for the same observed document.
+
 `readSchemaOverview()`, `listNodeTypes()`, `listMarkTypes()`, `readNodeType(name)`,
 and `readMarkType(name)` use the current runtime schema. Lists retain declaration
 order; drilldowns describe groups, content expressions, resolved mark permissions

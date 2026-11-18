@@ -56,6 +56,48 @@ func TestGet(t *testing.T) {
 	}
 }
 
+func TestGetPretty(t *testing.T) {
+	const outline = "snapshot \"fixture\"\n@d1 doc\n  @n1 paragraph\n    @n2 text \"Hello ✓\"\n"
+	for _, tc := range []struct {
+		name        string
+		status      int
+		contentType string
+		body        string
+		wantError   string
+	}{
+		{"preserves the server's text", 200, "text/plain; charset=utf-8", outline, ""},
+		{"HTTP rejection", 500, "application/json", `{"error":"document_read_failed"}`, "document_read_failed"},
+		{"wrong media type", 200, "application/json", `{"unexpected":true}`, "expected a plain-text response"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.URL.Path != "/api/pmrest/document/pretty" {
+					t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+				}
+				w.Header().Set("Content-Type", tc.contentType)
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			defer server.Close()
+			host, port, err := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var stdout, stderr bytes.Buffer
+			err = run([]string{"get", "--pretty", "--host", host, "--port", port, "--base-path", "/api/pmrest/"}, &stdout, &stderr)
+			if tc.wantError != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantError) || stdout.Len() != 0 {
+					t.Fatalf("expected %q and empty stdout, got %v and %q", tc.wantError, err, stdout.String())
+				}
+				return
+			}
+			if err != nil || stdout.String() != tc.body || stderr.Len() != 0 {
+				t.Fatalf("unexpected output: %v %q %q", err, stdout.String(), stderr.String())
+			}
+		})
+	}
+}
+
 func TestInvalidArgumentsAndConnectionFailure(t *testing.T) {
 	for _, args := range [][]string{
 		{"unknown"}, {"get", "extra"}, {"get", "--port", "0"},
@@ -64,6 +106,7 @@ func TestInvalidArgumentsAndConnectionFailure(t *testing.T) {
 		{"get", "schema", "nodes", "paragraph", "extra"},
 		{"get", "schema", "marks", "--unknown"},
 		{"get", "tools", ""}, {"get", "tools", "text.insert", "extra"},
+		{"get", "schema", "--pretty"}, {"get", "--pretty", "operations"}, {"run", "a", "--pretty"},
 		{"run"}, {"run", ""}, {"run", "a", "b"}, {"run", "a"},
 		{"run", "a", "--snapshot", "s1", "--args", "{broken"},
 	} {

@@ -4,7 +4,7 @@ A Go 1.24+ CLI using the standard library. Build with `npm run build:cli` from
 repo root; the executable is `bin/pmrest`.
 
 ```text
-pmrest get [schema [nodes|marks [name]] | operations] [--ref REF] [--snapshot ID]
+pmrest get [--pretty | schema [nodes|marks [name]] | operations [--ref REF] [--snapshot ID]]
 pmrest run OPERATION [--ref REF] [--type TYPE] [--range FROM..TO] [--snapshot ID] [--args JSON]
 pmrest run-batch --file PATH|-
 ```
@@ -12,13 +12,14 @@ pmrest run-batch --file PATH|-
 All commands accept `--host localhost --port 3000 --base-path /pmrest`.
 Flags can occur before/between/after positional resources; `--` ends flag parsing.
 Route prefixes and escaped type names are supported. Requests have a 10-second
-HTTP timeout. Errors write to stderr and return exit status 1; successes print
-formatted raw response JSON without discarding fields or rounding large numbers.
+HTTP timeout. Errors write to stderr and return exit status 1. By default, the
+CLI formats raw response JSON without discarding fields or rounding large numbers.
 
 ## Read and discover
 
 ```sh
 pmrest get
+pmrest get --pretty
 pmrest get schema
 pmrest get schema nodes
 pmrest get schema nodes paragraph
@@ -26,6 +27,10 @@ pmrest get schema marks link
 pmrest get operations
 pmrest get operations --ref '@n1'
 ```
+
+`get --pretty` prints the server's plain-text outline. Use its snapshot ID and
+`@` references when targeting nodes or marks in later operations. Use `get` for
+the full document attributes.
 
 `get operations` defaults to `@d1` and returns the receiver's actual kind/type,
 snapshot, and effective operations. Creation/application inputs live in schema

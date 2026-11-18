@@ -29,6 +29,9 @@ named `$ref`) stay intact. Labels identify occurrences in an observed document,
 not durable identities. The CLI formats original response bytes to retain JSON
 precision and unknown application attributes.
 
+`GET /document/pretty` serves a UTF-8 plain-text outline with the snapshot and
+references from the same document projection. See the [core read format](../packages/core/README.md#reads-and-schema-discovery).
+
 `ExecuteOperationsRequest` is `{ snapshot?, calls: [{ operation, target?, args? }] }`.
 Calls are nonempty and use only receiver operations. Omitted target means `@d1`;
 absent args mean `{}`. Explicit null or primitives are preserved for custom

@@ -11,13 +11,15 @@ const server = await startServer({ core, host: "localhost", port: 3000, basePath
 `host` defaults to `localhost`, `port` to 3000, and `basePath` to `/pmrest`.
 Prefixes must be absolute paths without dot segments, queries, or fragments.
 Trailing slashes are normalized. Port 0 is supported for tests; callers own
-server shutdown. All responses use JSON and `Cache-Control: no-store`.
+server shutdown. All responses use `Cache-Control: no-store`. The pretty outline
+uses `text/plain; charset=utf-8` on success. Other responses use JSON.
 
 ## Routes
 
 | Method | Route beneath basePath                       | Result                                                            |
 | ------ | -------------------------------------------- | ----------------------------------------------------------------- |
 | GET    | `/document`                                  | Current `{ snapshot, document }` with embedded labels             |
+| GET    | `/document/pretty`                           | Compact text outline with the same snapshot and occurrence labels |
 | GET    | `/schema`                                    | Top-node type and schema resource names                           |
 | GET    | `/schema/nodes`, `/schema/marks`             | Ordered type names                                                |
 | GET    | `/schema/nodes/:name`, `/schema/marks/:name` | Type/schema and effective tool descriptors                        |
