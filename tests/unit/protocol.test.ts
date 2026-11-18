@@ -12,6 +12,7 @@ import {
   PointSelectorSchema,
   TextMatchSelectorSchema,
   ReadDocumentResponseSchema,
+  ReadSliceResponseSchema,
   ReadMarkTypeResponseSchema,
   ReadNodeTypeResponseSchema,
   ReadSchemaOverviewResponseSchema,
@@ -108,6 +109,19 @@ test("the labeled document fixture validates node and mark labels recursively", 
     assert.equal(ReadDocumentResponseSchema.safeParse(invalid).success, false)
   }
   assert.equal(ReadDocumentResponseSchema.safeParse(fixture.document).success, false)
+})
+
+test("a labeled slice permits a document or node reference only at its root", async () => {
+  const fixture = JSON.parse(
+    await readFile(new URL("../../protocol/fixtures/labeled-slice.json", import.meta.url), "utf8"),
+  )
+  assert.deepEqual(ReadSliceResponseSchema.parse(fixture), fixture)
+  for (const ref of ["@d1", "@m1", "@n0"]) {
+    const value = { ...fixture, node: { ...fixture.node, $ref: ref } }
+    assert.equal(ReadSliceResponseSchema.safeParse(value).success, ref === "@d1")
+  }
+  fixture.node.content[0].$ref = "@d1"
+  assert.equal(ReadSliceResponseSchema.safeParse(fixture).success, false)
 })
 
 test("operation calls are strict, JSON-only, and distinct from named calls", () => {

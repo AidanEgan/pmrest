@@ -107,6 +107,8 @@ func TestInvalidArgumentsAndConnectionFailure(t *testing.T) {
 		{"get", "schema", "marks", "--unknown"},
 		{"get", "tools", ""}, {"get", "tools", "text.insert", "extra"},
 		{"get", "schema", "--pretty"}, {"get", "--pretty", "operations"}, {"run", "a", "--pretty"},
+		{"get", "--slice="}, {"get", "--slice", "@m1"}, {"get", "--slice", "@n0"},
+		{"get", "--slice", "@n3", "--snapshot="}, {"get", "schema", "--slice", "@n1"},
 		{"run"}, {"run", ""}, {"run", "a", "b"}, {"run", "a"},
 		{"run", "a", "--snapshot", "s1", "--args", "{broken"},
 	} {

@@ -32,6 +32,11 @@ precision and unknown application attributes.
 `GET /document/pretty` serves a UTF-8 plain-text outline with the snapshot and
 references from the same document projection. See the [core read format](../packages/core/README.md#reads-and-schema-discovery).
 
+`GET /document?slice=%40n3` returns `ReadSliceResponse`, shaped as
+`{ snapshot, node }`. The selected root can carry `@d1` or an `@n` label, and its
+descendants and marks keep their document-wide references. The `slice` and
+optional `snapshot` query parameters also apply to `/document/pretty`.
+
 `ExecuteOperationsRequest` is `{ snapshot?, calls: [{ operation, target?, args? }] }`.
 Calls are nonempty and use only receiver operations. Omitted target means `@d1`;
 absent args mean `{}`. Explicit null or primitives are preserved for custom

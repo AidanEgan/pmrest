@@ -49,6 +49,15 @@ attributes such as `Date` and `undefined`, which it skips. Read the JSON view
 for full JSON-compatible attributes. Both views use the same snapshot and
 occurrence references for the same observed document.
 
+`readSlice(ref, { snapshot }?)` returns `{ snapshot, node }` for the referenced
+node and its descendants. `readPrettySlice(ref, { snapshot }?)` returns the same
+subtree as an outline. Both use the original document-wide node and mark labels.
+Use `@d1` to select the whole tree. Other valid roots include text nodes and
+atoms. The optional snapshot must match the current document. Omit it to resolve
+the reference against the current document. JSON reads of slices validate the
+selected subtree's attributes. Core assigns a fresh snapshot if runtime
+attributes prevent it from comparing the previous and current documents.
+
 `readSchemaOverview()`, `listNodeTypes()`, `listMarkTypes()`, `readNodeType(name)`,
 and `readMarkType(name)` use the current runtime schema. Lists retain declaration
 order; drilldowns describe groups, content expressions, resolved mark permissions

@@ -19,6 +19,7 @@ In another terminal:
 ```sh
 ./bin/pmrest get
 ./bin/pmrest get --pretty
+./bin/pmrest get --slice='@n1' --pretty
 ./bin/pmrest get schema nodes
 ./bin/pmrest get schema nodes paragraph
 ./bin/pmrest get schema marks link
@@ -32,8 +33,9 @@ The default connection is `http://localhost:3000/pmrest`. Commands accept
 `--host`, `--port`, and `--base-path`; the example uses `HOST`, `PORT`, and
 `BASE_PATH` environment variables. The CLI prints formatted JSON by default.
 `get --pretty` prints a compact document outline with snapshot and occurrence
-references. Errors use stderr and a nonzero exit status. Raw JSON numbers and
-custom fields survive CLI transport without Go floating-point conversion.
+references. Add `--slice REF` to read just one node and its descendants in
+either format. Errors use stderr and a nonzero exit status. Raw JSON numbers
+and custom fields survive CLI transport without Go floating-point conversion.
 
 ## Single invocation model
 

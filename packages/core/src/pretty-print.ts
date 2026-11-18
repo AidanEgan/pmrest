@@ -1,4 +1,4 @@
-import type { LabeledMark, LabeledNode, ReadDocumentResponse } from "./protocol.js"
+import type { LabeledMark, LabeledNode } from "./protocol.js"
 
 function quote(value: string): string {
   return JSON.stringify(value).replace(
@@ -13,7 +13,7 @@ function describe({ $ref, type, attrs }: LabeledNode | LabeledMark): string {
   return `${$ref} ${name}${typeof label === "string" && label.length ? ` label=${quote(label)}` : ""}`
 }
 
-export function formatPrettyDocument({ snapshot, document }: ReadDocumentResponse): string {
+export function formatPrettyDocument(snapshot: string, node: LabeledNode): string {
   const lines = [`snapshot ${quote(snapshot)}`]
   function visit(node: LabeledNode, indent: string) {
     let line = indent + describe(node)
@@ -22,6 +22,6 @@ export function formatPrettyDocument({ snapshot, document }: ReadDocumentRespons
     lines.push(line)
     for (const child of node.content ?? []) visit(child, `${indent}  `)
   }
-  visit(document, "")
+  visit(node, "")
   return `${lines.join("\n")}\n`
 }

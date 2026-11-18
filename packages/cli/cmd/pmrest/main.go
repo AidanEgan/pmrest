@@ -25,7 +25,7 @@ func main() {
 	}
 }
 
-const usage = "Usage: pmrest get [--pretty | schema [nodes|marks [name]] | operations [--ref REF] [--snapshot ID]] [connection flags]\n       pmrest run OPERATION [--ref REF] [--type TYPE] [--range FROM..TO] [--snapshot ID] [--args JSON] [connection flags]\n       pmrest run-batch --file PATH|- [connection flags]\nConnection flags: --host localhost --port 3000 --base-path /pmrest"
+const usage = "Usage: pmrest get [--pretty] [--slice REF [--snapshot ID]] [connection flags]\n       pmrest get schema [nodes|marks [name]] [connection flags]\n       pmrest get operations [--ref REF] [--snapshot ID] [connection flags]\n       pmrest run OPERATION [--ref REF] [--type TYPE] [--range FROM..TO] [--snapshot ID] [--args JSON] [connection flags]\n       pmrest run-batch --file PATH|- [connection flags]\nConnection flags: --host localhost --port 3000 --base-path /pmrest"
 
 type operationCall struct {
 	Target    string          `json:"target"`
@@ -66,8 +66,10 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 	var typeName *string
 	var nodeRange *string
 	var pretty bool
+	var sliceRef string
 	if command == "get" {
 		flags.BoolVar(&pretty, "pretty", false, "Read the document as a compact text outline")
+		flags.StringVar(&sliceRef, "slice", "", "Read just the subtree at a document or node reference")
 	}
 	if command == "run-batch" {
 		batchFile = flags.String("file", "", "Batch JSON file, or - to read from stdin (includes snapshot and calls)")
@@ -217,38 +219,50 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) erro
 		requestBody = bytes.NewReader(body)
 		method = http.MethodPost
 		segments = []string{"execute"}
-	} else if pretty {
-		if len(resources) > 0 {
-			return errors.New("--pretty applies only to document reads")
+	} else {
+		sliceProvided, snapshotProvided := false, false
+		flags.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "slice":
+				sliceProvided = true
+			case "snapshot":
+				snapshotProvided = true
+			}
+		})
+		if len(resources) > 0 && (pretty || sliceProvided) {
+			return errors.New("--pretty and --slice apply only to document reads")
 		}
-		segments = append(segments, "pretty")
-	} else if len(resources) > 0 {
-		validSchema := resources[0] == "schema" && len(resources) <= 3 &&
+		if sliceProvided {
+			if sliceRef != "@d1" && !nodeReferencePattern.MatchString(sliceRef) {
+				return errors.New("slice must be a valid document or node reference")
+			}
+			query.Set("slice", sliceRef)
+		}
+		if pretty {
+			segments = append(segments, "pretty")
+		}
+		validSchema := len(resources) > 0 && resources[0] == "schema" && len(resources) <= 3 &&
 			(len(resources) == 1 || resources[1] == "nodes" || resources[1] == "marks") &&
 			(len(resources) < 3 || resources[2] != "")
-		validOperations := resources[0] == "operations" && len(resources) == 1
+		validOperations := len(resources) == 1 && resources[0] == "operations"
 		if validOperations {
 			if !referencePattern.MatchString(*receiverRef) {
 				return errors.New("ref must be a valid reference")
 			}
 			resources = []string{"operations", *receiverRef}
-			provided := false
-			flags.Visit(func(f *flag.Flag) {
-				if f.Name == "snapshot" {
-					provided = true
-				}
-			})
-			if provided {
-				if strings.TrimSpace(*snapshot) == "" {
-					return errors.New("snapshot must not be empty")
-				}
-				query.Set("snapshot", *snapshot)
+		}
+		if snapshotProvided && (sliceProvided || validOperations) {
+			if strings.TrimSpace(*snapshot) == "" {
+				return errors.New("snapshot must not be empty")
 			}
+			query.Set("snapshot", *snapshot)
 		}
-		if !validSchema && !validOperations {
-			return fmt.Errorf("unexpected resource: %s; %s", strings.Join(resources, " "), usage)
+		if len(resources) > 0 {
+			if !validSchema && !validOperations {
+				return fmt.Errorf("unexpected resource: %s; %s", strings.Join(resources, " "), usage)
+			}
+			segments = resources
 		}
-		segments = resources
 	}
 	if *host == "" || strings.ContainsAny(*host, "/?#@[]") || (*port < 1 || *port > 65535) {
 		return errors.New("provide a hostname or IP address and a port between 1 and 65535")

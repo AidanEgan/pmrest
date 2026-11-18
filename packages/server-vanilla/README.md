@@ -30,6 +30,13 @@ Type names and receiver path segments are URL-encoded. Operation discovery takes
 an optional `snapshot` query parameter. Repeating that parameter is invalid.
 The `/tools` resources and all named-tool routes have been removed (404).
 
+Append `?slice=%40n3` to `/document` or `/document/pretty` to read `@n3` and its
+descendants. The JSON response is `{ snapshot, node }`. Both formats preserve
+the full document's labels and snapshot. Use `slice=%40d1` for the whole tree.
+Append `&snapshot=ID` to guard against a reference changing after an edit.
+Invalid or duplicate parameters return 400, an unknown node reference returns
+404, and a mismatched snapshot returns 409 with the current snapshot ID.
+
 ## Execution
 
 ```json

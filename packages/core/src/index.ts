@@ -10,12 +10,14 @@ import {
   ReadNodeTypeResponseSchema,
   ReadSchemaOverviewResponseSchema,
   OperationCallSchema,
+  NodeReferenceSchema,
   PublishedReferenceSchema,
 } from "./protocol.js"
 import type {
   ListMarkTypesResponse,
   ListNodeTypesResponse,
   ReadDocumentResponse,
+  ReadSliceResponse,
   ReadMarkTypeResponse,
   ReadNodeTypeResponse,
   ReadSchemaOverviewResponse,
@@ -27,10 +29,16 @@ import {
   nodeTypeNames,
   UnknownSchemaTypeError,
 } from "./schema.js"
-import { parseToolInput, ToolError, OperationBatchError, ToolInputError } from "./tools.js"
+import {
+  parseToolInput,
+  ToolError,
+  OperationBatchError,
+  ToolInputError,
+  ToolReferenceError,
+} from "./tools.js"
 import type { OperationCall, ToolExecutionOptions, ToolResult } from "./tools.js"
-import { labelDocument } from "./labeling.js"
-import type { DocumentProjection, LabelTarget } from "./labeling.js"
+import { indexDocument, labelDocument, labelSlice } from "./labeling.js"
+import type { DocumentIndex, DocumentProjection } from "./labeling.js"
 import { formatPrettyDocument } from "./pretty-print.js"
 import { createReferenceTracker } from "./reference-tracker.js"
 import { createTypeToolRegistry } from "./type-tools.js"
@@ -115,6 +123,8 @@ export interface PreparedOperations {
 export interface Core {
   read(): ReadDocumentResponse
   readPretty(): string
+  readSlice(ref: string, options?: ToolExecutionOptions): ReadSliceResponse
+  readPrettySlice(ref: string, options?: ToolExecutionOptions): string
   readSchemaOverview(): ReadSchemaOverviewResponse
   listNodeTypes(): ListNodeTypesResponse
   listMarkTypes(): ListMarkTypesResponse
@@ -193,43 +203,87 @@ export function createCore(options: {
     nodeTools.length || markTools.length
       ? createTypeToolRegistry(getState().schema, nodeTools, markTools)
       : undefined
-  let observed:
-    | {
-        document: Node
-        snapshot: string
-        references: ReadonlyMap<string, LabelTarget>
-        jsonValidated: boolean
-      }
-    | undefined
+  type Observation = {
+    document: Node
+    snapshot: string
+    index: DocumentIndex
+    jsonValidated: boolean
+  }
+  let observed: Observation | undefined
+  function sameDocument(previous: Node, current: Node): boolean {
+    try {
+      return previous.eq(current)
+    } catch {
+      // Runtime attributes can make equality fail. Treat uncertain snapshots as changed.
+      return false
+    }
+  }
+  function observation(source: Node): Observation {
+    if (observed?.document === source) return observed
+    return {
+      document: source,
+      snapshot:
+        observed && sameDocument(observed.document, source)
+          ? observed.snapshot
+          : crypto.randomUUID(),
+      index: indexDocument(source),
+      jsonValidated: false,
+    }
+  }
   function observe(source: Node, projection: DocumentProjection = "json") {
-    const { document, references } = labelDocument(source, projection)
-    const unchanged = observed?.document.eq(source)
-    const response = { snapshot: unchanged ? observed!.snapshot : crypto.randomUUID(), document }
+    const current = observation(source)
+    const { document } = labelDocument(source, projection, current.index)
+    const response = { snapshot: current.snapshot, document }
     // Validate without using Zod's clone, which drops reserved JSON keys.
     ReadDocumentResponseSchema.parse(response)
     // Only a full projection can satisfy the validation used before operations.
-    const jsonValidated =
-      projection === "json" || (observed?.document === source && observed.jsonValidated)
-    observed = { document: source, snapshot: response.snapshot, references, jsonValidated }
+    observed = { ...current, jsonValidated: projection === "json" || current.jsonValidated }
     return response
   }
-  function beginExecution(options: ToolExecutionOptions = {}) {
+  function expectedSnapshot(options: ToolExecutionOptions): string | undefined {
     if (!options || typeof options !== "object" || Array.isArray(options))
-      throw new ToolError("invalid_request", "Execution options must be an object")
+      throw new ToolError("invalid_request", "Options must be an object")
+    return options.snapshot
+  }
+  function checkSnapshot(snapshot: string, expected: string | undefined) {
+    if (expected === undefined) return
+    if (typeof expected !== "string" || !expected.trim())
+      throw new ToolError("invalid_request", "Snapshot must be a nonempty string")
+    if (expected !== snapshot)
+      throw new ToolError("stale_snapshot", "The document snapshot is no longer current", {
+        cause: { snapshot },
+      })
+  }
+  function readSliceProjection(
+    ref: string,
+    projection: DocumentProjection,
+    options: ToolExecutionOptions = {},
+  ): ReadSliceResponse {
+    if (!NodeReferenceSchema.safeParse(ref).success)
+      throw new ToolError("invalid_reference", "A slice requires a document or node reference")
+    const expected = expectedSnapshot(options)
+    const current = observation(getState().doc)
+    observed = current
+    checkSnapshot(current.snapshot, expected)
+    const target = current.index.references.get(ref)
+    if (target?.kind !== "node")
+      throw new ToolReferenceError(ref, "unknown_reference", "unknown_reference")
+    let source = current.document
+    for (const index of target.path) source = source.child(index)
+    return {
+      snapshot: current.snapshot,
+      node: labelSlice(source, projection, current.index, ref),
+    }
+  }
+  function beginExecution(options: ToolExecutionOptions = {}) {
+    const expected = expectedSnapshot(options)
     const state = getState()
     typeRegistry?.assertSchema(state.schema)
-    if (!observed?.jsonValidated || !observed.document.eq(state.doc)) {
+    if (!observed?.jsonValidated || !sameDocument(observed.document, state.doc)) {
       observe(state.doc)
     }
-    if (options.snapshot !== undefined) {
-      if (typeof options.snapshot !== "string" || !options.snapshot.trim())
-        throw new ToolError("invalid_request", "Snapshot must be a nonempty string")
-      if (options.snapshot !== observed!.snapshot)
-        throw new ToolError("stale_snapshot", "The document snapshot is no longer current", {
-          cause: { snapshot: observed!.snapshot },
-        })
-    }
-    return { state, references: observed!.references, snapshot: observed!.snapshot }
+    checkSnapshot(observed!.snapshot, expected)
+    return { state, references: observed!.index.references, snapshot: observed!.snapshot }
   }
   function executeOperation(
     parsed: ParsedOperationCall,
@@ -505,7 +559,15 @@ export function createCore(options: {
       return observe(getState().doc)
     },
     readPretty() {
-      return formatPrettyDocument(observe(getState().doc, "pretty"))
+      const { snapshot, document } = observe(getState().doc, "pretty")
+      return formatPrettyDocument(snapshot, document)
+    },
+    readSlice(ref, options) {
+      return readSliceProjection(ref, "json", options)
+    },
+    readPrettySlice(ref, options) {
+      const { snapshot, node } = readSliceProjection(ref, "pretty", options)
+      return formatPrettyDocument(snapshot, node)
     },
     readSchemaOverview() {
       return ReadSchemaOverviewResponseSchema.parse({

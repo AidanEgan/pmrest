@@ -54,6 +54,65 @@ runtimeAttributes(
   },
 )
 
+const slicedTable = test.extend({ document: prettyDocuments[2].document, basePath: "/api/pmrest/" })
+slicedTable("CLI reads a nested table slice in JSON and pretty formats", async ({ harness }) => {
+  const full = await harness.cli(["get"])
+  expect(full.exitCode).toBe(0)
+  const { snapshot } = JSON.parse(full.stdout)
+  const slice = await harness.cli(["get", "--slice=@n10", "--snapshot", snapshot])
+  expect(slice.exitCode).toBe(0)
+  expect(slice.stderr).toBe("")
+  expect(JSON.parse(slice.stdout)).toMatchObject({
+    snapshot,
+    node: {
+      $ref: "@n10",
+      type: "table_cell",
+      content: [
+        {
+          $ref: "@n11",
+          type: "paragraph",
+          content: [
+            {
+              $ref: "@n12",
+              type: "text",
+              text: "Approved",
+              marks: [{ $ref: "@m2", type: "strong" }],
+            },
+          ],
+        },
+      ],
+    },
+  })
+
+  const pretty = await harness.cli(["get", "--pretty", "--slice", "@n10"])
+  expect(pretty.exitCode).toBe(0)
+  expect(pretty.stdout).toBe(`snapshot "${snapshot}"
+@n10 table_cell
+  @n11 paragraph
+    @n12 text "Approved" [@m2 strong]
+`)
+
+  const stale = await harness.cli(["get", "--slice", "@n10", "--snapshot", "old", "--pretty"])
+  expect(stale.exitCode).toBe(1)
+  expect(stale.stdout).toBe("")
+  expect(stale.stderr).toContain(`stale_snapshot; snapshot=${snapshot}`)
+})
+
+runtimeAttributes(
+  "CLI can read a JSON slice next to runtime-only attributes",
+  async ({ harness }) => {
+    const result = await harness.cli(["get", "--slice", "@n3"])
+    expect(result.exitCode).toBe(0)
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      node: {
+        $ref: "@n3",
+        type: "paragraph",
+        content: [{ $ref: "@n4", type: "text", text: "Visible" }],
+      },
+    })
+  },
+)
+
 for (const basePath of ["/pmrest", "/api/pmrest/", "/"]) {
   const discovery = test.extend({ document: discoveryDocument(), basePath })
   discovery(

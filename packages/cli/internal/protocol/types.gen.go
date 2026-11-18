@@ -71,6 +71,9 @@
 //
 //    executionError, err := UnmarshalExecutionError(bytes)
 //    bytes, err = executionError.Marshal()
+//
+//    readSliceResponse, err := UnmarshalReadSliceResponse(bytes)
+//    bytes, err = readSliceResponse.Marshal()
 
 package protocol
 
@@ -308,6 +311,16 @@ func UnmarshalExecutionError(data []byte) (ExecutionError, error) {
 }
 
 func (r *ExecutionError) Marshal() ([]byte, error) {
+	return json.Marshal(r)
+}
+
+func UnmarshalReadSliceResponse(data []byte) (ReadSliceResponse, error) {
+	var r ReadSliceResponse
+	err := json.Unmarshal(data, &r)
+	return r, err
+}
+
+func (r *ReadSliceResponse) Marshal() ([]byte, error) {
 	return json.Marshal(r)
 }
 
@@ -598,6 +611,26 @@ type ExecutionError struct {
 	Ref       *string  `json:"ref,omitempty"`
 	Snapshot  *string  `json:"snapshot,omitempty"`
 	Target    *string  `json:"target,omitempty"`
+}
+
+type ReadSliceResponse struct {
+	Node     ReadSliceResponseNode `json:"node"`
+	Snapshot string                `json:"snapshot"`
+}
+
+type ReadSliceResponseNode struct {
+	Ref     string                  `json:"$ref"`
+	Attrs   map[string]*Auxiliary13 `json:"attrs,omitempty"`
+	Content []Auxiliary16           `json:"content,omitempty"`
+	Marks   []NodeMark              `json:"marks,omitempty"`
+	Text    *string                 `json:"text,omitempty"`
+	Type    string                  `json:"type"`
+}
+
+type NodeMark struct {
+	Ref   string                  `json:"$ref"`
+	Attrs map[string]*Auxiliary15 `json:"attrs,omitempty"`
+	Type  string                  `json:"type"`
 }
 
 type NodeKind string

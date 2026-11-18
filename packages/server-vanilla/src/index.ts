@@ -19,6 +19,12 @@ function isOperationBatchRequest(value: unknown): value is ExecuteOperationsRequ
   }
 }
 
+function queryParameter(query: URLSearchParams, name: string): string | undefined {
+  const values = query.getAll(name)
+  if (values.length > 1) throw new ToolError("invalid_request", `Supply one ${name}`)
+  return values[0]
+}
+
 function executionFailure(error: unknown): { status: number; body: ExecutionError } {
   const batch = error instanceof OperationBatchError ? error : undefined
   const cause = batch ? batch.cause : error
@@ -119,9 +125,8 @@ export async function startServer({
         invalidTypeName = true
       }
       read = () => {
-        const snapshots = new URL(request.url!, "http://localhost").searchParams.getAll("snapshot")
-        if (snapshots.length > 1) throw new ToolError("invalid_request", "Supply one snapshot")
-        return core.readOperations(target, snapshots.length ? { snapshot: snapshots[0]! } : {})
+        const query = new URL(request.url!, "http://localhost").searchParams
+        return core.readOperations(target, { snapshot: queryParameter(query, "snapshot") })
       }
     }
     const batchPath = path === `${prefix}/execute`
@@ -193,11 +198,37 @@ export async function startServer({
       }
       return
     }
+    const query = documentRead
+      ? new URLSearchParams(request.url!.slice(path!.length + 1))
+      : undefined
+    const sliceQuery = query?.has("slice") ? query : undefined
     try {
-      const body = prettyRead ? core.readPretty() : JSON.stringify(read!())
+      let body: string
+      if (sliceQuery) {
+        const ref = queryParameter(sliceQuery, "slice")!
+        const options = { snapshot: queryParameter(sliceQuery, "snapshot") }
+        body = prettyRead
+          ? core.readPrettySlice(ref, options)
+          : JSON.stringify(core.readSlice(ref, options))
+      } else {
+        body = prettyRead ? core.readPretty() : JSON.stringify(read!())
+      }
       if (prettyRead) response.setHeader("Content-Type", "text/plain; charset=utf-8")
       response.writeHead(200).end(body)
     } catch (error) {
+      if (sliceQuery && error instanceof ToolError) {
+        const failure = executionFailure(error)
+        const status =
+          error.code === "unknown_reference"
+            ? 404
+            : error.code === "invalid_reference"
+              ? 400
+              : failure.status
+        if (status === 400 || status === 404 || status === 409) {
+          response.writeHead(status).end(JSON.stringify(failure.body))
+          return
+        }
+      }
       if (operationRead) {
         const failure = executionFailure(error)
         response

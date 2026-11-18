@@ -312,3 +312,23 @@ export interface ExecutionError {
     ref?: string | undefined;
     reason?: string | undefined;
 }
+
+export interface ReadSliceResponse {
+    snapshot: string;
+    node: {
+        $ref: string;
+        type: string;
+        text?: string | undefined;
+        attrs?: {
+            [key: string]: Auxiliary_13;
+        } | undefined;
+        marks?: {
+            $ref: string;
+            type: string;
+            attrs?: {
+                [key: string]: Auxiliary_15;
+            } | undefined;
+        }[] | undefined;
+        content?: Auxiliary_16[] | undefined;
+    };
+}

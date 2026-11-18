@@ -81,16 +81,29 @@ const attachmentSchema = new Schema({
   marks: { annotation: { attrs: { label: {}, created: {} } } },
 })
 
-export const runtimeAttributesDocument = {
-  document: attachmentSchema.node("doc", null, [
+function attachmentDocument(text: string, preview?: unknown) {
+  return attachmentSchema.node("doc", null, [
     attachmentSchema.node("paragraph", null, [
-      attachmentSchema.node("attachment", { label: "Report" }, undefined, [
+      attachmentSchema.node("attachment", { label: "Report", preview }, undefined, [
         attachmentSchema.mark("annotation", { label: "Reviewed", created: new Date(0) }),
       ]),
     ]),
-  ]),
+    attachmentSchema.node("paragraph", null, attachmentSchema.text(text)),
+  ])
+}
+
+export function cyclicPreviewDocument(text: string) {
+  const preview: { parent?: unknown } = {}
+  preview.parent = preview
+  return attachmentDocument(text, preview)
+}
+
+export const runtimeAttributesDocument = {
+  document: attachmentDocument("Visible"),
   outline: `@d1 doc
   @n1 paragraph
     @n2 attachment label="Report" [@m1 annotation label="Reviewed"]
+  @n3 paragraph
+    @n4 text "Visible"
 `,
 }

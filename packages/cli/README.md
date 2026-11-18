@@ -4,7 +4,9 @@ A Go 1.24+ CLI using the standard library. Build with `npm run build:cli` from
 repo root; the executable is `bin/pmrest`.
 
 ```text
-pmrest get [--pretty | schema [nodes|marks [name]] | operations [--ref REF] [--snapshot ID]]
+pmrest get [--pretty] [--slice REF [--snapshot ID]]
+pmrest get schema [nodes|marks [name]]
+pmrest get operations [--ref REF] [--snapshot ID]
 pmrest run OPERATION [--ref REF] [--type TYPE] [--range FROM..TO] [--snapshot ID] [--args JSON]
 pmrest run-batch --file PATH|-
 ```
@@ -20,6 +22,8 @@ CLI formats raw response JSON without discarding fields or rounding large number
 ```sh
 pmrest get
 pmrest get --pretty
+pmrest get --slice='@n3'
+pmrest get --slice='@n3' --pretty --snapshot ID_FROM_GET
 pmrest get schema
 pmrest get schema nodes
 pmrest get schema nodes paragraph
@@ -31,6 +35,11 @@ pmrest get operations --ref '@n1'
 `get --pretty` prints the server's plain-text outline. Use its snapshot ID and
 `@` references when targeting nodes or marks in later operations. Use `get` for
 the full document attributes.
+
+`--slice` selects a node and its descendants while keeping their document-wide
+references. JSON slice responses contain `{ snapshot, node }`. Use `@d1` to
+select the whole tree. Supply `--snapshot` when the reference comes from an
+earlier read and the document may have changed.
 
 `get operations` defaults to `@d1` and returns the receiver's actual kind/type,
 snapshot, and effective operations. Creation/application inputs live in schema

@@ -9,7 +9,11 @@ import { startServer } from "@pmrest/server-vanilla"
 import type { ServerOptions } from "@pmrest/server-vanilla"
 import { closeServer } from "../helpers/harness.js"
 import { markedDocument } from "../fixtures/documents.js"
-import { prettyDocuments, runtimeAttributesDocument } from "../fixtures/pretty-documents.js"
+import {
+  cyclicPreviewDocument,
+  prettyDocuments,
+  runtimeAttributesDocument,
+} from "../fixtures/pretty-documents.js"
 
 async function serve(core: ServerOptions["core"]) {
   const server = await startServer({ core, host: "127.0.0.1", port: 0 })
@@ -82,6 +86,69 @@ test("HTTP serves the pretty view of a document with runtime-only attributes", a
   const json = await fetch(url)
   expect(json.status).toBe(500)
   expect(await json.json()).toEqual({ error: "document_read_failed" })
+})
+
+test("HTTP serves both slice formats with document-wide references and snapshot checks", async () => {
+  let state = EditorState.create({ doc: runtimeAttributesDocument.document })
+  const { url } = await serve(createCore({ getState: () => state }))
+  const slice = await fetch(`${url}?slice=%40n3`)
+  expect(slice.status).toBe(200)
+  expect(slice.headers.get("cache-control")).toBe("no-store")
+  const { snapshot, node } = await slice.json()
+  expect(node).toEqual({
+    $ref: "@n3",
+    type: "paragraph",
+    content: [{ $ref: "@n4", type: "text", text: "Visible" }],
+  })
+  const pretty = await fetch(`${url}/pretty?slice=%40n3&snapshot=${snapshot}`)
+  expect(pretty.status).toBe(200)
+  expect(pretty.headers.get("content-type")).toBe("text/plain; charset=utf-8")
+  expect(await pretty.text()).toBe(`snapshot "${snapshot}"\n@n3 paragraph\n  @n4 text "Visible"\n`)
+
+  state = state.apply(state.tr.insertText(" now", state.doc.content.size - 1))
+  const current = await (await fetch(`${url}?slice=%40n3`)).json()
+  expect(current.snapshot).not.toBe(snapshot)
+  expect(current.node.content[0].text).toBe("Visible now")
+  for (const route of [url, `${url}/pretty`]) {
+    const stale = await fetch(`${route}?slice=%40n3&snapshot=${snapshot}`)
+    expect(stale.status).toBe(409)
+    expect(stale.headers.get("content-type")).toBe("application/json; charset=utf-8")
+    expect(await stale.json()).toEqual({ error: "stale_snapshot", snapshot: current.snapshot })
+    for (const [params, status, error] of [
+      ["slice=", 400, "invalid_reference"],
+      ["slice=%40m1", 400, "invalid_reference"],
+      ["slice=%40n999", 404, "unknown_reference"],
+      ["slice=%40n3&slice=%40d1", 400, "invalid_request"],
+      ["slice=%40n3&snapshot=", 400, "invalid_request"],
+      ["slice=%40n3&snapshot=a&snapshot=b", 400, "invalid_request"],
+    ] as const) {
+      const response = await fetch(`${route}?${params}`)
+      expect(response.status).toBe(status)
+      expect(await response.json()).toMatchObject({ error })
+    }
+  }
+})
+
+test("HTTP slice reads survive replacement of unrelated cyclic attributes", async () => {
+  let state = EditorState.create({ doc: cyclicPreviewDocument("Before") })
+  const { url } = await serve(createCore({ getState: () => state }))
+  const endpoint = `${url}?slice=%40n3`
+  const before = await fetch(endpoint)
+  expect(before.status).toBe(200)
+  const { snapshot } = await before.json()
+  state = EditorState.create({ doc: cyclicPreviewDocument("After") })
+
+  const guarded = await fetch(`${endpoint}&snapshot=${snapshot}`)
+  expect(guarded.status).toBe(409)
+  const conflict = await guarded.json()
+  expect(conflict.error).toBe("stale_snapshot")
+  expect(conflict.snapshot).not.toBe(snapshot)
+  const fresh = await fetch(endpoint)
+  expect(fresh.status).toBe(200)
+  expect(await fresh.json()).toMatchObject({
+    snapshot: conflict.snapshot,
+    node: { content: [{ text: "After" }] },
+  })
 })
 
 test("server rejects invalid paths and reports occupied ports", async () => {

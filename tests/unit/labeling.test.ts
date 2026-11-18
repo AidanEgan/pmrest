@@ -6,7 +6,7 @@ import { EditorState, Plugin, TextSelection } from "prosemirror-state"
 import { expect, test } from "vitest"
 
 import type { LabeledNode } from "@pmrest/core/protocol"
-import { labelDocument } from "../../packages/core/src/labeling.js"
+import { indexDocument, labelDocument } from "../../packages/core/src/labeling.js"
 import { doc, p, markedDocument } from "../fixtures/documents.js"
 import { expectDocument, stripLabels } from "../helpers/labeled-document.js"
 
@@ -16,7 +16,8 @@ const fixture = JSON.parse(
 
 test("projection labels nodes and mark occurrences in deterministic traversal order", () => {
   const source = markedDocument()
-  const projection = labelDocument(source)
+  const index = indexDocument(source)
+  const projection = labelDocument(source, "json", index)
   expect(projection.document).toEqual(fixture.document)
   expect(stripLabels(projection.document)).toEqual(source.toJSON())
   expect([...projection.references]).toEqual([
@@ -28,6 +29,13 @@ test("projection labels nodes and mark occurrences in deterministic traversal or
     ["@m2", { kind: "mark", path: [0, 1], markIndex: 0 }],
     ["@m3", { kind: "mark", path: [0, 1], markIndex: 1 }],
   ])
+  expect([...index.nodeOffsets]).toEqual([
+    ["@d1", 0],
+    ["@n1", 1],
+    ["@n2", 2],
+    ["@n3", 4],
+  ])
+  expect(index.labels).toEqual([...projection.references.keys()])
   expect(labelDocument(source)).toEqual(projection)
 })
 

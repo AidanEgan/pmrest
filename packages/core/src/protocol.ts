@@ -58,10 +58,15 @@ export const ReadDocumentResponseSchema = z.strictObject({
   snapshot: z.string().min(1),
   document: LabeledNodeSchema.extend({ $ref: z.literal("@d1") }),
 })
+export const ReadSliceResponseSchema = z.strictObject({
+  snapshot: z.string().min(1),
+  node: LabeledNodeSchema.extend({ $ref: NodeReferenceSchema }),
+})
 export type LabeledNode = z.infer<typeof LabeledNodeSchema>
 export type LabeledDocument = z.infer<typeof ReadDocumentResponseSchema>["document"]
 export type LabeledMark = z.infer<typeof LabeledMarkSchema>
 export type ReadDocumentResponse = z.infer<typeof ReadDocumentResponseSchema>
+export type ReadSliceResponse = z.infer<typeof ReadSliceResponseSchema>
 
 export const AttributeDefaultSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("none"), value: z.null() }),
@@ -250,4 +255,5 @@ export const protocolSchemas = {
   ReadOperationsResponse: ReadOperationsResponseSchema,
   ExecuteOperationsRequest: ExecuteOperationsRequestSchema,
   ExecutionError: ExecutionErrorSchema,
+  ReadSliceResponse: ReadSliceResponseSchema,
 }

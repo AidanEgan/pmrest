@@ -1,0 +1,22 @@
+{
+  "snapshot": "fixture-snapshot",
+  "node": {
+    "$ref": "@n10",
+    "type": "table_cell",
+    "attrs": { "colspan": 1, "rowspan": 1, "colwidth": null },
+    "content": [
+      {
+        "$ref": "@n11",
+        "type": "paragraph",
+        "content": [
+          {
+            "$ref": "@n12",
+            "type": "text",
+            "text": "Approved",
+            "marks": [{ "$ref": "@m2", "type": "strong" }]
+          }
+        ]
+      }
+    ]
+  }
+}
