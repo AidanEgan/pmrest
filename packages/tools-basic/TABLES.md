@@ -1,4 +1,4 @@
-# Table tools (TB1–TB3)
+# Table tools
 
 Import the opt-in family from `@pmrest/tools-basic/tables`. It targets the
 `prosemirror-tables` schema model without installing schemas, selections, or
@@ -101,14 +101,14 @@ pmrest run setAttrs --ref '@n3' --args '{"note":"Reviewed"}'
   expose validated ordinary attribute patches.
 - Whole-table `remove` remains available when the parent schema accepts exact
   deletion. It can remove malformed tables; deleting the document's only required
-  block fails. Row removal is available through TB2 below. Individual cell removal
-  and raw structural insertion/wrap/lift/conversion remain unavailable.
+  block fails. Individual cell removal and raw structural
+  insertion/wrap/lift/conversion remain unavailable.
 
 Ordinary registered block/text/mark tools edit cell contents. They remain subject
 to schema validation. The host owns any broader policy for trusted custom
 transactions or indirect ancestor edits.
 
-## Row and column operations (TB2)
+## Row and column operations
 
 Rows are targeted by their own references. Columns use a cell reference as an
 anchor: insertion is before its left edge or after its right edge; deletion
@@ -192,9 +192,7 @@ conversion preserves descendant labels and invalidates the changed cell type.
 New content requires readback; snapshot preconditions remain optional. Host
 filtering/appended changes are reflected in actual readback.
 
-TB1–TB3 are implemented. See the [table plan](../../docs/list-and-table-tools.md).
-
-## Merge, split, and spanning edits (TB3)
+## Merge, split, and spanning edits
 
 ```sh
 pmrest run mergeCells --ref '@n1' --range '@n3..@n12'
@@ -245,8 +243,7 @@ All operations stage atomically and validate geometry after each call. Surviving
 unique references remain usable; deleted or ambiguous references fail. Newly
 generated cells require readback. Snapshot IDs remain optional preconditions.
 
-
-## Nested tables (LT1)
+## Nested tables
 
 A cell can contain tables, lists, blockquotes, and other blocks when allowed by
 its schema. Create a nested table with the usual registered relative creation:
@@ -272,5 +269,4 @@ content where its owning footprint survives. Split retains all existing content
 in top-left. Explicit deletion/clearing removes nested content and invalidates
 its references. Surviving unique nested nodes and marks remain targetable during
 the same batch; ambiguous references fail conservatively. Inner edits leave
-outer geometry untouched. Default and renamed roles, CommonJS/root-table hosts,
-and real CLI rollback are covered by the LT1 tests.
+outer geometry untouched.

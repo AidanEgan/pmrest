@@ -141,5 +141,4 @@ owner and an equal surviving mark. Split or type-changed wrappers invalidate;
 new nodes receive labels on readback. A later batch failure discards everything
 without host dispatch. Host plugins/publication remain the host's responsibility.
 
-Tables may be preserved as ordinary item content. Partial top-level item
-extraction and keyboard/Enter behavior remain separate work. See the [plan](../../docs/list-and-table-tools.md).
+Tables may be preserved as ordinary item content.

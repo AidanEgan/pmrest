@@ -75,13 +75,10 @@ Nested descriptors/data retain their original type fields. The runner's Zod
 schema still validates required inputs and requested creators/applications.
 
 `--range '@n1..@n3'` supplies top-level `args.range` as
-`{ "from": { "ref": "@n1" }, "to": { "ref": "@n3" } }`. It requires object
-arguments and rejects collisions with an own `range` field. The CLI checks syntax;
-the operation checks existence, scope, roles, and endpoint geometry. List
-operations require inclusive ordered siblings; planned table merging interprets
-endpoints as opposite corners and accepts either order.
-Endpoints must be node references below the root. Batches use `args.range`
-directly. This flag does not select text matches. Table operations remain planned.
+`{ "from": { "ref": "@n1" }, "to": { "ref": "@n3" } }`. Use node references
+below the root and object arguments without a separate `range` field. List
+operations select inclusive ordered siblings. Table merging accepts opposite
+cell corners in either order. Batches use `args.range` directly.
 
 A snapshot may be supplied to editing or operation discovery:
 
@@ -134,6 +131,5 @@ zero-based `callIndex`, resolved `target`, operation, and reference details when
 available. Dispatch/readback failures can happen after publication, so they do
 not imply rollback. Batch input is limited to 1 MiB.
 
-Run `go test ./...` and `go vet ./...` in this directory, or use root npm scripts.
-Generated Go contracts come from core's Zod schemas; they are not an HTTP client.
-See [protocol generation](../../protocol/README.md) and [the harness](../../tests/README.md).
+Run `go test ./...` and `go vet ./...` in this directory. The root README covers
+integration tests and protocol generation. [Development](../../README.md#development)

@@ -283,8 +283,8 @@ pmrest run-batch --file - <<'JSON'
 JSON
 ```
 
-List and table operations also expose named results and collections. See the
-[output inventory](../../docs/batch-aliases.md#basic-operation-coverage).
+Use `pmrest get operations --ref REF` to see the receiver's available results,
+including named results and collections for list and table operations.
 
 ## Remote receiver commands
 
@@ -295,26 +295,14 @@ pmrest run insertText --ref '@n1' --args '{"edge":"end","text":"Hello"}'
 ```
 
 Remote single calls are one-element staged batches. Use returned labels for
-subsequent requests. Snapshot is optional: omission uses the current document;
-an explicitly supplied stale ID fails. `--type` supplies top-level `args.type`
-for creation, conversion, wrapping, and mark application. The example registers document, paragraph,
-heading, blockquote, text, mention, strong, and link definitions. The former named `insertText` export
-and shipped `text.insert` tool have been removed. Custom application-wide behavior is registered as an operation on the actual
-document definition. There is no named-tool fallback.
+subsequent requests. See the [CLI command reference](../cli/README.md).
 
 ## Lists
 
 Standard nested lists and optional task bindings are available from
-`@pmrest/tools-basic/lists`. LT1 allows schema-defined item blocks and splitting
-any direct textblock. See [list definitions and commands](LISTS.md) for
-registration, `--range`, creator inputs, splitting, and reference semantics.
+`@pmrest/tools-basic/lists`. See [list definitions and commands](LISTS.md).
 
 ## Tables
 
-TB1 foundations are available from `@pmrest/tools-basic/tables`: explicit role
-bindings, registered creation, bounded unit-cell geometry, clearing, and header
-conversion. TB2 adds creator-controlled unit-cell row/column insertion/removal.
-TB3 adds merging/splitting and span-aware row/column edits. LT1 supports nested
-tables when allowed by the host schema, with geometry and targeting scoped to
-the affected table.
-See [table definitions and commands](TABLES.md).
+Table creation and editing, including spans and nested tables, are available
+from `@pmrest/tools-basic/tables`. See [table definitions and commands](TABLES.md).

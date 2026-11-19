@@ -250,10 +250,6 @@ transforms, preprocessors, callbacks, lazy schemas, and default/prefault/catch
 providers are not executed to describe an operation; unsafe/unrepresentable
 schemas produce null. The compiled Zod input still runs during execution.
 
-See [single invocation model](../../docs/single-invocation-model.md),
-[reference design](../../docs/reference-targeting.md), and
-[protocol generation](../../protocol/README.md).
-
 ## Batch alias contracts
 
 Operations can declare discoverable node outputs with optional `results` metadata:
@@ -294,8 +290,7 @@ core.dispatchOperations([
 ```
 
 Custom operations support aliases by declaring and returning outputs. Built-in
-creation and structural operations declare their outputs in discovery. See
-[the implementation plan](../../docs/batch-aliases.md).
+creation and structural operations declare their outputs in discovery.
 
 Result names must be nonempty and cannot be `__proto__`; declarations and named
 alias bindings reject that reserved key instead of silently dropping it.
