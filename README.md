@@ -4,7 +4,34 @@ Command-based ProseMirror editing: a TypeScript core, a vanilla Node HTTP server
 optional node/mark definitions, and a Go CLI. Core runs without networking and
 uses the host's live `EditorState`, schema, and transaction dispatcher.
 
-## Run the example
+## Try the browser editor
+
+Requires Node.js 24+, npm, and Go 1.24+.
+
+```sh
+npm ci
+npm run build:cli
+npm run example:app
+```
+
+Open [localhost:3000](http://localhost:3000) and edit the document. In another
+terminal, run these commands from the repository root to read your browser edits
+and add a paragraph that appears in the editor.
+
+```sh
+./bin/pmrest get --pretty
+./bin/pmrest run appendChild --type paragraph --args '{"text":"Hello from the CLI"}'
+```
+
+The browser syncs automatically. Reloading the page keeps the document, and
+restarting the server resets it. Set `PORT=3001` before starting the app and
+append `--port 3001` to CLI commands if port 3000 is in use.
+
+To edit the example with an agent, point it at the [pmrest CLI skill](skills/pmrest/SKILL.md).
+For example, ask it to use that skill to inspect the document and append a
+paragraph to the running demo.
+
+## Run the server-only example
 
 Requires Node.js 24+, npm, and Go 1.24+.
 
@@ -120,13 +147,14 @@ names and leave validation/mark permissions to that schema.
   construction, dispatch, reference tracking, and errors.
 - [Basic definitions](packages/tools-basic/README.md): optional node/mark factories.
 - [Vanilla server](packages/server-vanilla/README.md): GET discovery and POST execution.
+- [Browser example](packages/example-app): a ProseMirror editor sharing a document with the CLI.
 - [CLI](packages/cli/README.md): connection flags, calls, batches, and diagnostics.
 - [Protocol generation](protocol/README.md): Zod -> TypeScript -> Quicktype -> Go.
 - [Architecture](docs/architecture.md), [roadmap](docs/roadmap.md), and
   [single invocation contract](docs/single-invocation-model.md).
 
 There is no OpenAPI/generated HTTP client. The packages are private at version
-0.0.0. Persistence, durable drafts, authentication, HTTPS hosting, and browser bridges
+0.0.0. Persistence, durable drafts, authentication, and HTTPS hosting
 remain future work. Standard nested list operations
 and optional task bindings are implemented in `@pmrest/tools-basic/lists`; see
 [the list guide](packages/tools-basic/LISTS.md). Table foundations and unit-cell structure (creation, validation, clearing,

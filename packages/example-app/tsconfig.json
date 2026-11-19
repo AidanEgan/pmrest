@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "types": ["node", "vite/client"],
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": "dist/example-app.tsbuildinfo"
+  },
+  "references": [
+    { "path": "../core" },
+    { "path": "../server-vanilla" },
+    { "path": "../tools-basic" }
+  ],
+  "include": ["src/**/*.ts"]
+}

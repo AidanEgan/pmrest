@@ -1,5 +1,5 @@
 import { createServer } from "node:http"
-import type { Server } from "node:http"
+import type { IncomingMessage, Server, ServerResponse } from "node:http"
 import { ExecuteOperationsRequestSchema } from "@pmrest/core/protocol"
 import type { ExecuteOperationsRequest, ExecutionError } from "@pmrest/core/protocol"
 import type { Core } from "@pmrest/core"
@@ -67,6 +67,7 @@ export interface ServerOptions {
   host?: string
   port?: number
   basePath?: string
+  fallback?: (request: IncomingMessage, response: ServerResponse) => void | Promise<void>
 }
 
 export async function startServer({
@@ -74,6 +75,7 @@ export async function startServer({
   host = "localhost",
   port = 3000,
   basePath = "/pmrest",
+  fallback,
 }: ServerOptions): Promise<Server> {
   if (
     !basePath.startsWith("/") ||
@@ -130,6 +132,18 @@ export async function startServer({
     }
     const batchPath = path === `${prefix}/execute`
     if (!read && !batchPath && !documentRead) {
+      if (fallback) {
+        try {
+          await fallback(request, response)
+        } catch {
+          if (response.headersSent) response.destroy()
+          else {
+            response.setHeader("Content-Type", "application/json; charset=utf-8")
+            response.writeHead(500).end(JSON.stringify({ error: "request_failed" }))
+          }
+        }
+        return
+      }
       response.writeHead(404).end(JSON.stringify({ error: "not_found" }))
       return
     }

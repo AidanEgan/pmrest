@@ -1,0 +1,164 @@
+:root {
+  color: #202920;
+  background: #f0f2eb;
+  font:
+    16px / 1.5 system-ui,
+    sans-serif;
+  --muted: #566456;
+  --border: #d5ded2;
+  --green: #2d6946;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  width: min(760px, calc(100% - 32px));
+  margin: clamp(32px, 8vw, 96px) auto 48px;
+}
+
+.page-heading {
+  margin-bottom: 24px;
+}
+
+.wordmark {
+  margin: 0 0 8px;
+  color: var(--green);
+  font:
+    700 0.875rem / 1.5 ui-monospace,
+    monospace;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(2rem, 6vw, 3.25rem);
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+}
+
+.editor-panel {
+  background: #fffefa;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 4px 16px #263e2410;
+}
+
+.editor-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.formatting {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+button {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+button:enabled:hover,
+button[aria-pressed="true"] {
+  background: #e4ede0;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+#italic {
+  font-style: italic;
+}
+
+#bold {
+  font-weight: 700;
+}
+
+#status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+#status[data-state="ready"] {
+  color: var(--green);
+}
+
+#status[data-state="error"] {
+  color: #a34128;
+}
+
+#editor,
+.ProseMirror {
+  min-height: 220px;
+}
+
+.ProseMirror {
+  box-sizing: border-box;
+  padding: clamp(20px, 6vw, 42px);
+  border-radius: 0 0 11px 11px;
+  font:
+    1.125rem / 1.6 Georgia,
+    serif;
+}
+
+.ProseMirror:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.ProseMirror > :first-child {
+  margin-top: 0;
+}
+
+.ProseMirror blockquote {
+  margin-inline: 0;
+  padding-inline-start: 1em;
+  border-inline-start: 2px solid var(--border);
+}
+
+.cli {
+  margin-top: 28px;
+}
+
+.cli h2,
+.cli p {
+  margin: 0 0 8px;
+}
+
+.cli h2 {
+  font-size: 1rem;
+}
+
+.cli p {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.cli pre {
+  margin: 8px 0;
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: #e5eae1;
+  overflow-x: auto;
+  font-size: 0.8125rem;
+}

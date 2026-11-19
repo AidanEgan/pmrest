@@ -14,6 +14,10 @@ Trailing slashes are normalized. Port 0 is supported for tests; callers own
 server shutdown. All responses use `Cache-Control: no-store`. The pretty outline
 uses `text/plain; charset=utf-8` on success. Other responses use JSON.
 
+To serve app routes on the same HTTP server, pass a Node-style
+`fallback(request, response)` handler. It handles paths outside the pmrest
+routes and must end the response. It may return a promise.
+
 ## Routes
 
 | Method | Route beneath basePath                       | Result                                                            |
