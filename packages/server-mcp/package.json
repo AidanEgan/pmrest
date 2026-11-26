@@ -1,0 +1,24 @@
+{
+  "name": "@pmrest/server-mcp",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Composable MCP tools for pmrest document services.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@pmrest/core": "0.0.0",
+    "zod": "4.6.7"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b"
+  }
+}

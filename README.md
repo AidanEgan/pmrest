@@ -34,6 +34,7 @@ For the server-only example, run `npm run example` in place of `npm run example:
 - [CLI commands](packages/cli/README.md)
 - [Core integration](packages/core/README.md)
 - [HTTP server](packages/server-vanilla/README.md)
+- [MCP tool adapter](packages/server-mcp/README.md)
 - [Built-in editing operations](packages/tools-basic/README.md)
 - [List operations](packages/tools-basic/LISTS.md) and [table operations](packages/tools-basic/TABLES.md)
 
