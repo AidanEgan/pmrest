@@ -9,7 +9,8 @@
     "packages/tools-basic",
     "packages/server-vanilla",
     "packages/example-app",
-    "packages/server-mcp"
+    "packages/server-mcp",
+    "packages/example-cloudflare"
   ],
   "engines": {
     "node": ">=24"
@@ -41,13 +42,13 @@
     "@biomejs/biome": "2.6.4",
     "@types/node": "^24.0.0",
     "prosemirror-model": "^1.25.0",
+    "prosemirror-schema-list": "1.5.1",
     "prosemirror-state": "^1.4.0",
     "prosemirror-test-builder": "1.1.1",
     "prosemirror-transform": "^1.12.4",
     "quicktype": "26.0.0",
     "typescript": "5.9.3",
     "vitest": "5.0.5",
-    "zod-to-ts": "2.1.0",
-    "prosemirror-schema-list": "1.5.1"
+    "zod-to-ts": "2.1.0"
   }
 }

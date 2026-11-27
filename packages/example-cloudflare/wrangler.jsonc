@@ -1,0 +1,11 @@
+{
+  "name": "pmrest-example-cloudflare",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-04-07",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "./dist/web" },
+  "durable_objects": {
+    "bindings": [{ "name": "DOCUMENT", "class_name": "SharedDocument" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SharedDocument"] }]
+}

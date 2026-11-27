@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Shared document · pmrest</title>
+  </head>
+  <body>
+    <main>
+      <header class="page-heading">
+        <p class="wordmark">pmrest</p>
+        <h1>Shared document</h1>
+      </header>
+
+      <section class="editor-panel" aria-label="Document editor">
+        <div class="editor-bar">
+          <fieldset class="formatting" aria-label="Text formatting">
+            <button id="bold" type="button" aria-pressed="false" disabled>Bold</button>
+            <button id="italic" type="button" aria-pressed="false" disabled>Italic</button>
+          </fieldset>
+          <p id="status" role="status" data-state="working">Connecting…</p>
+        </div>
+        <div id="editor"></div>
+      </section>
+
+      <section class="cli" aria-labelledby="sync-heading">
+        <h2 id="sync-heading">Try live editing</h2>
+        <p>Open this page in two tabs. Changes in either tab appear in the other.</p>
+      </section>
+    </main>
+    <script type="module" src="/src/editor.ts"></script>
+  </body>
+</html>
