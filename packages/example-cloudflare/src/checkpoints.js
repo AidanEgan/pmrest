@@ -1,5 +1,11 @@
-import { createCore, ToolError, ToolReferenceError } from "@pmrest/core"
+import { createCore, defineNodeTool, ToolError, ToolReferenceError } from "@pmrest/core"
 import { documentServiceFromCore } from "@pmrest/server-mcp"
+import {
+  createBulletListTool,
+  createListItemTool,
+  createOrderedListTool,
+  createWrapInListOperation,
+} from "@pmrest/tools-basic/lists"
 import { createBoldTool, createItalicTool } from "@pmrest/tools-basic/marks"
 import {
   createBlockquoteTool,
@@ -15,11 +21,18 @@ import { openReplica, projectDocument } from "./document.js"
 const maxCheckpoints = 20
 
 const nodeTools = [
-  createDocumentTool(),
+  defineNodeTool({
+    type: "doc",
+    extends: createDocumentTool(),
+    operations: { wrapInList: createWrapInListOperation() },
+  }),
   createParagraphTool(),
   createHeadingTool(),
   createBlockquoteTool(),
   createTextTool(),
+  createBulletListTool(),
+  createOrderedListTool(),
+  createListItemTool(),
 ]
 const markTools = [createBoldTool("strong"), createItalicTool("em")]
 

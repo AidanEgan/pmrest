@@ -4,10 +4,10 @@ import * as encoding from "lib0/encoding"
 import { prosemirrorToYXmlFragment } from "y-prosemirror"
 import * as sync from "y-protocols/sync"
 import * as Y from "yjs"
-import { schema } from "../../example-app/src/document.ts"
+import { schema, syncPath, syncRoom } from "./schema.ts"
 
 import { createCheckpointService } from "./checkpoints.js"
-import { fillEmptyBlocks, fragmentName, prepareBrowserUpdate } from "./document.js"
+import { fillRequiredContent, fragmentName, prepareBrowserUpdate } from "./document.js"
 import { documentFailure, serveMcp } from "./mcp.js"
 
 const syncMessage = 0
@@ -29,7 +29,7 @@ export class SharedDocument extends DurableObject {
     const [stored] = sql.exec("SELECT state FROM document WHERE id = 1").toArray()
     if (stored) {
       Y.applyUpdate(this.document, new Uint8Array(stored.state))
-      if (fillEmptyBlocks(this.document)) this.persist()
+      if (fillRequiredContent(this.document)) this.persist()
     } else {
       const initial = schema.node("doc", null, [
         schema.node("heading", { level: 2 }, schema.text("One shared document")),
@@ -48,7 +48,7 @@ export class SharedDocument extends DurableObject {
 
     this.document.on("update", (update) => {
       const frame = syncFrame((encoder) => sync.writeUpdate(encoder, update))
-      for (const peer of this.ctx.getWebSockets()) {
+      for (const peer of this.ctx.getWebSockets(syncPath)) {
         if (peer.readyState === WebSocket.OPEN) peer.send(frame)
       }
     })
@@ -75,12 +75,16 @@ export class SharedDocument extends DurableObject {
       return new Response("WebSocket upgrade required", { status: 426 })
     }
     const [client, server] = Object.values(new WebSocketPair())
-    this.ctx.acceptWebSocket(server)
+    this.ctx.acceptWebSocket(server, [syncPath])
     server.send(syncFrame((encoder) => sync.writeSyncStep1(encoder, this.document)))
     return new Response(null, { status: 101, webSocket: client })
   }
 
   webSocketMessage(socket, message) {
+    if (!this.ctx.getTags(socket).includes(syncPath)) {
+      socket.close(1008, "Reload the editor for the current schema")
+      return
+    }
     if (!(message instanceof ArrayBuffer)) return
     let decoder
     let kind
@@ -115,9 +119,9 @@ export class SharedDocument extends DurableObject {
 export default {
   fetch(request, env, ctx) {
     const path = new URL(request.url).pathname
-    const stub = env.DOCUMENT.getByName("shared")
+    const stub = env.DOCUMENT.getByName(syncRoom)
     if (path === "/mcp") return serveMcp(request, env, ctx, stub)
-    if (path === "/sync/shared") return stub.fetch(request)
+    if (path === `${syncPath}/${syncRoom}`) return stub.fetch(request)
     return new Response("Not found", { status: 404 })
   },
 }
